@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="TianShiTools.Database\TianShiTools.Database.csproj" />
+  <Project Path="TianShiTools.Playground/TianShiTools.Playground.csproj" />
+</Solution>

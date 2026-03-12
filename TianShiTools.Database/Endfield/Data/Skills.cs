@@ -1,0 +1,41 @@
+namespace TianShiTools.Database.Endfield.Data;
+
+public enum SkillCostType
+{
+    UltimateSp = 0,
+    Atb,
+    
+}
+
+public readonly record struct SkillPatchData(
+    AttributeBlackboard[] blackboard,
+    double coolDown,
+    SkillCostType costType,
+    double costValue,
+    I18nRef description,
+    IconBgType iconBgType,
+    string iconId,
+    int level,
+    int maxChargeTime,
+    string skillId,
+    I18nRef skillName,
+    string[] subDescList,
+    I18nRef[] subDescNameList,
+    string tagId
+);
+
+public readonly record struct SkillData(
+    SkillPatchData[] SkillPatchDataBundle
+)
+{
+    public SkillPatchData GetPatchData(SkillLevelBound bound, int extraSkillLevel)
+    {
+        return SkillPatchDataBundle[Math.Min(bound.upperBound, bound.lowerBound + extraSkillLevel) - 1];
+    }
+    public SkillPatchData GetBlankData()
+    {
+        return SkillPatchDataBundle.First(s => s.level == 1);
+    }
+}
+
+public class SkillPatchTable : DataTable<SkillPatchTable, SkillData>;
