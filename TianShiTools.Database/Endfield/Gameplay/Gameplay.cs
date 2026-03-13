@@ -27,6 +27,15 @@ public class Gameplay(string tableCfgPath)
             _defaultCacheEntryOptions))!;
     }
 
+    public async ValueTask<GameplayEtherBuffer> CreateBufferAsync(string bufferId,
+        CancellationToken cancellationToken = default)
+    {
+        return new GameplayEtherBuffer(
+            await LoadTableAsync<EtherSubmitBuffShowTable>(cancellationToken),
+            await LoadTableAsync<EtherSubmitGlobalEffectTable>(cancellationToken),
+            bufferId);
+    }
+
     public async ValueTask<GameplayWeapon> CreateWeapon(string weaponId, CancellationToken cancellationToken = default)
     {
         var weaponTable = await LoadTableAsync<WeaponBasicTable>(cancellationToken);

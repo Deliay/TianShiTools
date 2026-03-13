@@ -28,7 +28,10 @@ public class AttributeContainer
 {
     private readonly List<(AttributeSource, AttributeModifier)> _attributes = [];
     private readonly List<(AttributeSource, SkillPatchData)> _skills = [];
-    
+
+    public List<(AttributeSource, AttributeModifier)> Attributes => _attributes;
+    public List<(AttributeSource, SkillPatchData)> Skills => _skills;
+
     public void AddSkill(AttributeSource source, SkillPatchData skill)
     {
         _skills.Add((source, skill));
@@ -48,6 +51,7 @@ public class AttributeContainer
     {
         switch (blackboard.key)
         {
+            // TODO: move to weapon resolver
             case "agi":
                 Add(source, new EndfieldAttribute(AttributeType.Agi, blackboard.value), ModifierType.Addition);
                 break;
@@ -60,6 +64,13 @@ public class AttributeContainer
                 break;
             case "phy_dmg_up":
                 Add(source, new EndfieldAttribute(AttributeType.PhysicalDamageIncrease, blackboard.value), ModifierType.Multiplier);
+                break;
+            // TODO: move to buffer resolver
+            case "attack": 
+                Add(source, new AttributeModifier(AttributeType.Atk, blackboard.value, ModifierType.BaseMultiplier));
+                break;
+            case "duration":
+                // Skip
                 break;
             default:
                 throw new InvalidOperationException($"Blackboard attribute unsupported {blackboard.key}");

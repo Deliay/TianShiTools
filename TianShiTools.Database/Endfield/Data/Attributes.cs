@@ -94,6 +94,9 @@ public enum AttributeType
     PhysicalAndSpellInflictionEnhance = 87,
     ShieldOutputIncrease = 88,
     ShieldTakenIncrease = 89,
+    UnknownAttribute90 = 90,
+    UnknownAttribute91 = 91,
+    UnknownAttribute92 = 92,
 }
 
 public readonly record struct AttributeBlackboard(
@@ -158,6 +161,11 @@ public readonly record struct AttributeModifier(
             AttributeType.Wisd => AttributeType.AtkIncreaseFactorFromWisd,
             _ => throw new ArgumentOutOfRangeException(nameof(attributeType), attributeType, null)
         };
+    }
+
+    public override string ToString()
+    {
+        return $"{attrType} {modifierType}  {attrValue}";
     }
 }
 

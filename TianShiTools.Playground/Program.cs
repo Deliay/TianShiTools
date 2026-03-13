@@ -32,20 +32,19 @@ character.Equips.CreateEquip("item_equip_t4_suit_poise01_hand_01", [2, 0, 2]);
 
 var characterAggregate = character.Aggregate();
 
-// 武陵buff 5% atk
-// TODO 做成按照table添加
-var bufferName = new I18nRef(-6700419658891259978, "");
-characterAggregate.Add(bufferName.ToSource(), new AttributeModifier(
-    AttributeType.Atk, 0.05, ModifierType.BaseMultiplier));
+var wulingBuffer = await gameplay.CreateBufferAsync("wulingbuff1");
+characterAggregate.AddRange(wulingBuffer.Aggregate());
 
 var characterSum = characterAggregate.Sum();
 
 var i18n = await gameplay.LoadI18nAsync<Languages.Chinese>();
 
+foreach (var (source, modifier) in characterAggregate.Attributes)
+{
+    Console.WriteLine($"{source.name.ToString(i18n)}({source.remark}): {modifier}");
+}
+
 foreach (var keyValuePair in characterSum)
 {
     Console.WriteLine($"{keyValuePair.Key}: {keyValuePair.Value}");
 }
-
-
-record BriefItem(string Type, string ShowingType, string ValuableTabType);
