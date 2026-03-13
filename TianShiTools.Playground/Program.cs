@@ -32,8 +32,8 @@ character.Equips.CreateEquip("item_equip_t4_suit_poise01_hand_01", [2, 0, 2]);
 
 var characterAggregate = character.Aggregate();
 
-var wulingBuffer = await gameplay.CreateBufferAsync("wulingbuff1");
-characterAggregate.AddRange(wulingBuffer.Aggregate());
+// var wulingBuffer = await gameplay.CreateBufferAsync("wulingbuff1");
+// characterAggregate.AddRange(wulingBuffer.Aggregate());
 
 var characterSum = characterAggregate.Sum();
 

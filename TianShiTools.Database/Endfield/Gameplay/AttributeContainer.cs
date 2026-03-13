@@ -13,14 +13,15 @@ public class AttributeDictionary : Dictionary<AttributeType, double>
 {
     public void Addition(AttributeType type, double value)
     {
-        var floor = Math.Floor(value);
+        // var floor = Math.Floor(value);
         if (base.ContainsKey(type)) base[type] += value;
-        else base.Add(type, floor);
+        else base.Add(type, value);
     }
 
     public void Multiple(AttributeType type, double value)
     {
-        if (base.ContainsKey(type)) base[type] += Math.Round((base[type]) * value, MidpointRounding.AwayFromZero);
+        // if (base.ContainsKey(type)) base[type] += Math.Round((base[type]) * value, MidpointRounding.AwayFromZero);
+        if (base.ContainsKey(type)) base[type] += (base[type]) * value;
     }
 }
 
