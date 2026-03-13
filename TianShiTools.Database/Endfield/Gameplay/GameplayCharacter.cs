@@ -75,7 +75,7 @@ public class GameplayCharacter(
         var sum = container.Sum();
         var mainAttrAttackPercent = Math.Floor(sum[chara.mainAttrType]) * 0.5 / 100;
         var subAttrAttackPercent = Math.Floor(sum[chara.subAttrType]) * 0.2 / 100;
-        var strHealth = sum[AttributeType.Str] * 5;
+        var strHealth = Math.Floor(sum[AttributeType.Str]) * 5;
         
         container.Add(chara.name.ToSource("Main_Attribute"), new AttributeModifier(
             AttributeModifier.ConvertToAtkAttribute(chara.mainAttrType), 
