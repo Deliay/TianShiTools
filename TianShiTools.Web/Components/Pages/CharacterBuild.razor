@@ -57,7 +57,7 @@
                                                    Appearance="FluentInputAppearance.Filled"></FluentNumberField>
                             </FluentGridItem>
                             <FluentGridItem xs="12">
-                                <WeaponGemEditor Gem="_character.Weapon.Gem"></WeaponGemEditor>
+                                <WeaponGemEditor GemLevelChanged="OnGemLevelChanged" Gem="_character.Weapon.Gem"></WeaponGemEditor>
                             </FluentGridItem>
                         }
                     </FluentGrid>
@@ -127,5 +127,10 @@
     public void Dispose()
     {
         _cts.Dispose();
+    }
+
+    private Task OnGemLevelChanged()
+    {
+        return InvokeAsync(StateHasChanged);
     }
 }
