@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Caching.Memory;
 using TianShiTools.Database.Endfield.Data;
+using TianShiTools.Database.Endfield.Gameplay.Template;
 
 namespace TianShiTools.Database.Endfield.Gameplay;
 
@@ -83,5 +84,35 @@ public class Gameplay(string tableCfgPath)
             await LoadTableAsync<ItemTable>(cancellationToken),
             await LoadTableAsync<SkillPatchTable>(cancellationToken),
             characterTable[characterId]);
+    }
+
+    public async ValueTask<GameplayCharacter> FromTemplate(
+        CharacterTemplate characterTemplate, 
+        WeaponTemplate weaponTemplate, 
+        GemTemplate gem,
+        EquipsTemplate equips,
+        CancellationToken cancellationToken = default)
+    {
+        var chara = await CreateCharacter(characterTemplate.CharacterId, cancellationToken);
+        chara.Level = characterTemplate.Level;
+        chara.Potential = characterTemplate.Potential;
+        chara.Talents = new HashSet<string>(characterTemplate.Talents);
+        
+        chara.Weapon = await CreateWeapon(weaponTemplate.WeaponId, cancellationToken);
+        chara.Weapon.Level = weaponTemplate.Level;
+        chara.Weapon.Potential = weaponTemplate.Potential;
+        chara.Weapon.BreakthroughLevel = weaponTemplate.BreakthroughLevel;
+
+        chara.Weapon.Gem = await CreateGem(
+            gem.Skills.Select(s => s.GemId).ToArray(),
+            gem.Skills.Select(s => s.Level).ToArray(),
+            cancellationToken);
+        
+        foreach (var equipTemplate in equips.Equips)
+        {
+            chara.Equips.CreateEquip(equipTemplate.EquipId, equipTemplate.EnhanceLevels);
+        }
+
+        return chara;
     }
 }
