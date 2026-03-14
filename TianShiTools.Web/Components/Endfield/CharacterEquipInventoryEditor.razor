@@ -1,0 +1,14 @@
+
+<FluentStack Orientation="Orientation.Vertical">
+    <EquipmentSlotEditor Character="Character" Slot="EquipSlot.Body" EquipmentChanged="OnEquipChanged"></EquipmentSlotEditor>
+    <EquipmentSlotEditor Character="Character" Slot="EquipSlot.Hand" EquipmentChanged="OnEquipChanged"></EquipmentSlotEditor>
+    <EquipmentSlotEditor Character="Character" Slot="EquipSlot.Arm1" EquipmentChanged="OnEquipChanged"></EquipmentSlotEditor>
+    <EquipmentSlotEditor Character="Character" Slot="EquipSlot.Arm2" EquipmentChanged="OnEquipChanged"></EquipmentSlotEditor>
+
+</FluentStack>
+
+
+@code {
+    [Parameter] public required GameplayCharacter Character { get; set; }
+    [Parameter] public EventCallback OnEquipChanged { get; set; }
+}

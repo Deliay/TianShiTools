@@ -1,5 +1,3 @@
-using System;
-
 namespace TianShiTools.Database.Endfield.Data;
 
 public enum AttributeType

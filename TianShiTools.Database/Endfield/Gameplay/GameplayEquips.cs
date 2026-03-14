@@ -5,6 +5,7 @@ namespace TianShiTools.Database.Endfield.Gameplay;
 public class GameplayEquips(
     EquipSuitTable suitTable,
     EquipTable equipTable,
+    SkillPatchTable skillPatchTable,
     ItemTable itemTable) : IAggregatable
 {
 
@@ -13,9 +14,21 @@ public class GameplayEquips(
     public GameplayEquip? Arm1 { get; set; }
     public GameplayEquip? Arm2 { get; set; }
 
-    public void CreateEquip(string itemId, params int[] enhancements)
+    public GameplayEquip CreateEquip(string itemId, params int[] enhancements)
     {
         var equip = new GameplayEquip(equipTable[itemId]);
+
+        for (var i = 0; i < Math.Min(enhancements.Length, equip.Attributes.Length); i++)
+        {
+            equip[equip.Attributes[i]] = enhancements[i];
+        }
+
+        return equip;
+    }
+    
+    public void CreateAndSetEquip(string itemId, params int[] enhancements)
+    {
+        var equip = CreateEquip(itemId, enhancements);
         switch (equip.Equip.partType)
         {
             case EquipPartType.Body:
@@ -35,14 +48,9 @@ public class GameplayEquips(
             default:
                 throw new ArgumentOutOfRangeException(nameof(itemId), "Unsupported equip type!");
         }
-
-        for (var i = 0; i < Math.Min(enhancements.Length, equip.Attributes.Length); i++)
-        {
-            equip[equip.Attributes[i]] = enhancements[i];
-        }
     }
     
-    private IEnumerable<GameplayEquip> HandleEquips(AttributeContainer container, params GameplayEquip?[] equips)
+    private IEnumerable<GameplayEquip> GetAndHandleEquipModifiers(AttributeContainer container, params GameplayEquip?[] equips)
     {
         foreach (var equip in equips)
         {
@@ -56,7 +64,7 @@ public class GameplayEquips(
     public AttributeContainer Aggregate()
     {
         var container = new AttributeContainer();
-        var allEquips = HandleEquips(container, [Body, Hand, Arm1, Arm2]).ToList();
+        var allEquips = GetAndHandleEquipModifiers(container, [Body, Hand, Arm1, Arm2]).ToList();
 
         var suitCounts = allEquips.Select(e => e.Equip.suitID)
             .GroupBy(suitId => suitId, (key, group) => (key, count: group.Count()));
@@ -64,7 +72,12 @@ public class GameplayEquips(
         var suitSkills = suitCounts
             .SelectMany((kv) => suitTable[kv.key].list.Select(skill => (kv, skill)))
             .Where(p => p.kv.count >= p.skill.equipCnt);
-
+        
+        foreach (var (_, skill) in suitSkills)
+        {
+            
+            container.AddSkill(skill.suitName.ToSource(), skillPatchTable[skill.skillID].GetPatchByLevel(skill.skillLv));
+        }
         return container;
     }
 }

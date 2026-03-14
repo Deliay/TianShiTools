@@ -9,6 +9,7 @@ public class GameplayCharacter(
     EquipSuitTable equipSuitTable,
     EquipTable equipTable,
     ItemTable itemTable,
+    SkillPatchTable skillTable,
     Character chara) : IAggregatable
 {
     public int Level { get; set => field = Math.Min(90, Math.Max(1, value)); } = 90;
@@ -30,7 +31,7 @@ public class GameplayCharacter(
     
     public GameplayWeapon? Weapon { get; set; }
 
-    public GameplayEquips Equips { get; } = new(equipSuitTable, equipTable, itemTable);
+    public GameplayEquips Equips { get; } = new(equipSuitTable, equipTable, skillTable, itemTable);
     
     public AttributeContainer Aggregate()
     {

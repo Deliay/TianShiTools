@@ -81,6 +81,7 @@ public class Gameplay(string tableCfgPath)
             await LoadTableAsync<EquipSuitTable>(cancellationToken),
             await LoadTableAsync<EquipTable>(cancellationToken),
             await LoadTableAsync<ItemTable>(cancellationToken),
+            await LoadTableAsync<SkillPatchTable>(cancellationToken),
             characterTable[characterId]);
     }
 }

@@ -16,17 +16,11 @@
     Appearance="FluentInputAppearance.Filled">
         
     <OptionTemplate>
-        <div class="selected-item">
-            <img src="@GetWeaponAvatar(context)">
-            <div>@I18N[_itemTable[context].name]</div>
-        </div>
+        <SelectorItem Image="@GetWeaponAvatar(context)" Title="@I18N[_itemTable[context].name]"></SelectorItem>
     </OptionTemplate>
         
     <SelectedOptionTemplate>
-        <div class="selected-item">
-            <img src="@GetWeaponAvatar(context)">
-            <div>@I18N[_itemTable[context].name]</div>
-        </div>
+        <SelectorItem Image="@GetWeaponAvatar(context)" Title="@I18N[_itemTable[context].name]"></SelectorItem>
     </SelectedOptionTemplate>
 </FluentAutocomplete>
 

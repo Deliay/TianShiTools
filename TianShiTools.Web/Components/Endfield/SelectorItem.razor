@@ -1,0 +1,9 @@
+<div class="selected-item">
+    <img alt="@Title" src="@Image">
+    <div>@Title</div>
+</div>
+
+@code {
+    [Parameter] public required string Image { get; set; }
+    [Parameter] public required string Title { get; set; }
+}

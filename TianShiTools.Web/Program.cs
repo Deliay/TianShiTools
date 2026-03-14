@@ -1,6 +1,5 @@
 using TianShiTools.Web.Components;
 using Microsoft.FluentUI.AspNetCore.Components;
-using TianShiTools.Database.Endfield.Gameplay;
 using TianShiTools.Web.Configure;
 
 var builder = WebApplication.CreateBuilder(args);

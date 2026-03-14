@@ -1,0 +1,56 @@
+@inject Gameplay Gameplay
+@inject EndfieldLanguageProvider I18N
+
+<FluentAutocomplete
+    TOption="string"
+    AutoComplete="off"
+    MaximumOptionsSearch="int.MaxValue"
+    MaximumSelectedOptions="1"
+    OnOptionsSearch="OnSearch"
+    SelectedOptions="SelectedEquipment"
+    SelectedOptionsChanged="OnSelectionChanged">
+    <OptionTemplate>
+        <SelectorItem Image="@GetEquipAvatar(context)" Title="@I18N[_itemTable[context].name]"></SelectorItem>
+    </OptionTemplate>
+    <SelectedOptionTemplate>
+        <SelectorItem Image="@GetEquipAvatar(context)" Title="@I18N[_itemTable[context].name]"></SelectorItem>
+    </SelectedOptionTemplate>
+</FluentAutocomplete>
+@code {
+    [Parameter] public string? SelectedEquipId { get; set; }
+    [Parameter] public EventCallback<string?> SelectedEquipIdChanged { get; set; }
+    [Parameter] public EquipPartType EquipType { get; set; }
+    private IEnumerable<string> SelectedEquipment => SelectedEquipId is not null ? [SelectedEquipId] : [];
+    private EquipTable? _equipTable;
+    private ItemTable _itemTable = null!;
+    private IEnumerable<Equip> AllEquips => _equipTable?.Values?.Where(t => t.partType == EquipType) ?? [];
+    private Task OnSelectionChanged(IEnumerable<string>? obj)
+    {
+        return SelectedEquipIdChanged.InvokeAsync(obj?.FirstOrDefault());
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _equipTable = await Gameplay.LoadTableAsync<EquipTable>();
+        _itemTable = await Gameplay.LoadTableAsync<ItemTable>();
+        await base.OnInitializedAsync();
+    }
+    
+    private string MergeSearchStrings(Equip equip)
+    {
+        return $"{I18N[_itemTable[equip.itemId].name]}";
+    }
+
+    private void OnSearch(OptionsSearchEventArgs<string> obj)
+    {
+        obj.Items = AllEquips
+            .Where(e => MergeSearchStrings(e).Contains(obj.Text))
+            .Select(e => e.itemId);
+    }
+
+    private string GetEquipAvatar(string context)
+    {
+        return $"https://www.akedata.top/public/images/equip/iconbig/{context}.png";
+    }
+
+}

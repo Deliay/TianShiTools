@@ -23,10 +23,10 @@ character.Potential = 2;
 character.Weapon = weapon;
 character.EnableTalents([
     "chr_9000_endmin_1", "chr_9000_endmin_3", "chr_9000_endmin_5", "chr_9000_endmin_7"]);
-character.Equips.CreateEquip("item_equip_t4_suit_phy01_body_02", [3, 2, 3]);
-character.Equips.CreateEquip("item_equip_t4_suit_phy01_edc_03", [3, 1, 3]);
-character.Equips.CreateEquip("item_equip_t4_suit_phy01_edc_03", [2, 1, 2]);
-character.Equips.CreateEquip("item_equip_t4_suit_poise01_hand_01", [2, 0, 2]);
+character.Equips.CreateAndSetEquip("item_equip_t4_suit_phy01_body_02", [3, 2, 3]);
+character.Equips.CreateAndSetEquip("item_equip_t4_suit_poise01_hand_01", [2, 0, 2]);
+character.Equips.CreateAndSetEquip("item_equip_t4_suit_phy01_edc_03", [3, 1, 2]);
+character.Equips.CreateAndSetEquip("item_equip_t4_suit_phy01_edc_03", [2, 1, 2]);
 
 
 var characterAggregate = character.Aggregate();

@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace TianShiTools.Database;
 
 public interface IDataTableInFile<TSelf> where TSelf : IDataTableInFile<TSelf>

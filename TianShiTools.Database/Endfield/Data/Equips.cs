@@ -40,9 +40,9 @@ public class EquipPackTable : DataTable<EquipPackTable, EquipPack> {}
 
 public readonly record struct EquipSkill(
     int equipCnt,
-    string skillId,
+    string skillID,
     int skillLv,
-    string suitId,
+    string suitID,
     string suitLogoName,
     I18nRef suitName);
 

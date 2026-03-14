@@ -30,11 +30,17 @@ public readonly record struct SkillData(
 {
     public SkillPatchData GetPatchData(SkillLevelBound bound, int extraSkillLevel)
     {
-        return SkillPatchDataBundle[Math.Min(bound.upperBound, bound.lowerBound + extraSkillLevel) - 1];
+        var level = Math.Min(bound.upperBound, bound.lowerBound + extraSkillLevel);
+        return GetPatchByLevel(level);
     }
     public SkillPatchData GetBlankData()
     {
         return SkillPatchDataBundle.First(s => s.level == 1);
+    }
+
+    public SkillPatchData GetPatchByLevel(int level)
+    {
+        return SkillPatchDataBundle.First(s => s.level == level);
     }
 }
 

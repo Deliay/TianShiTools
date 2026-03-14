@@ -9,33 +9,37 @@
     <FluentGridItem sm="6" xs="12">
         <FluentAccordion>
             <FluentAccordionItem Expanded="true" Heading="干员设置">
-                <FluentGrid>
+                <FluentGrid Spacing="0">
                     <FluentGridItem xs="12">
                         <CharacterSelector @bind-CharacterId:get="SelectedCharacterId" @bind-CharacterId:set="OnCharacterChanged"></CharacterSelector>
                     </FluentGridItem>
                     @if (_character is not null)
                     {
-                        <FluentGridItem>
-                            <FluentNumberField @bind-Value="_character.Level" Label="等级" Max="90" Min="1"
-                                               Appearance="FluentInputAppearance.Filled"></FluentNumberField>
+                        <FluentGridItem xs="12">
+                            <FluentGrid>
+                                <FluentGridItem xs="6">
+                                    <FluentNumberField @bind-Value="_character.Level" Label="等级" Max="90" Min="1"
+                                                       Appearance="FluentInputAppearance.Filled"></FluentNumberField>
+                                </FluentGridItem>
+                                <FluentGridItem xs="6">
+                                    <FluentNumberField @bind-Value="_character.Potential" Label="潜" Max="5" Min="0"
+                                                       Appearance="FluentInputAppearance.Filled"></FluentNumberField>
+                                </FluentGridItem>
+                            </FluentGrid>
                         </FluentGridItem>
                         <FluentGridItem>
-                            <FluentNumberField @bind-Value="_character.Potential" Label="潜" Max="5" Min="0"
-                                               Appearance="FluentInputAppearance.Filled"></FluentNumberField>
+                            <CharacterTalentSelector 
+                                @bind-SelectedTalents="_character.Talents" 
+                                CharacterId="@SelectedCharacterId" 
+                                Level="@_character.Level"></CharacterTalentSelector>
                         </FluentGridItem>
                     }
                 </FluentGrid>
             </FluentAccordionItem>
             @if (_character is not null)
             {
-                <FluentAccordionItem Expanded="true" Heading="干员天赋">
-                    <CharacterTalentSelector 
-                        @bind-SelectedTalents="_character.Talents" 
-                        CharacterId="@SelectedCharacterId" 
-                        Level="@_character.Level"></CharacterTalentSelector>
-                </FluentAccordionItem>
                 <FluentAccordionItem Expanded="true" Heading="武器设置">
-                    <FluentGrid>
+                    <FluentGrid Spacing="0">
                         <FluentGridItem xs="12">
                             <WeaponSelector 
                                 CharacterId="@SelectedCharacterId"
@@ -44,23 +48,30 @@
                         </FluentGridItem>
                         @if (_character.Weapon is not null)
                         {
-                            <FluentGridItem>
-                                <FluentNumberField @bind-Value="_character.Weapon.Level" Label="等级" Max="90" Min="1"
-                                                   Appearance="FluentInputAppearance.Filled"></FluentNumberField>
-                            </FluentGridItem>
-                            <FluentGridItem>
-                                <FluentNumberField @bind-Value="_character.Weapon.BreakthroughLevel" Label="突破" Max="4" Min="0"
-                                                   Appearance="FluentInputAppearance.Filled"></FluentNumberField>
-                            </FluentGridItem>
-                            <FluentGridItem>
-                                <FluentNumberField @bind-Value="_character.Weapon.Potential" Label="潜" Max="5" Min="0"
-                                                   Appearance="FluentInputAppearance.Filled"></FluentNumberField>
+                            <FluentGridItem xs="12">
+                                <FluentGrid>
+                                    <FluentGridItem>
+                                        <FluentNumberField @bind-Value="_character.Weapon.Level" Label="等级" Max="90" Min="1"
+                                                           Appearance="FluentInputAppearance.Filled"></FluentNumberField>
+                                    </FluentGridItem>
+                                    <FluentGridItem>
+                                        <FluentNumberField @bind-Value="_character.Weapon.BreakthroughLevel" Label="突破" Max="4" Min="0"
+                                                           Appearance="FluentInputAppearance.Filled"></FluentNumberField>
+                                    </FluentGridItem>
+                                    <FluentGridItem>
+                                        <FluentNumberField @bind-Value="_character.Weapon.Potential" Label="潜" Max="5" Min="0"
+                                                           Appearance="FluentInputAppearance.Filled"></FluentNumberField>
+                                    </FluentGridItem>
+                                </FluentGrid>
                             </FluentGridItem>
                             <FluentGridItem xs="12">
-                                <WeaponGemEditor GemLevelChanged="OnGemLevelChanged" Gem="_character.Weapon.Gem"></WeaponGemEditor>
+                                <WeaponGemEditor GemLevelChanged="OnCharaPropertyChanged" Gem="_character.Weapon.Gem" />
                             </FluentGridItem>
                         }
                     </FluentGrid>
+                </FluentAccordionItem>
+                <FluentAccordionItem Expanded="true" Heading="装备设置">
+                    <CharacterEquipInventoryEditor Character="_character" OnEquipChanged="OnCharaPropertyChanged" ></CharacterEquipInventoryEditor>
                 </FluentAccordionItem>
             }
         </FluentAccordion>
@@ -83,7 +94,7 @@
 
     [Parameter] public string? SelectedWeaponId { get; set; }
 
-    private CancellationTokenSource _cts = new();
+    private readonly CancellationTokenSource _cts = new();
     private GameplayCharacter? _character;
     
     private async Task OnCharacterChanged(string? characterId)
@@ -129,7 +140,7 @@
         _cts.Dispose();
     }
 
-    private Task OnGemLevelChanged()
+    private Task OnCharaPropertyChanged()
     {
         return InvokeAsync(StateHasChanged);
     }
