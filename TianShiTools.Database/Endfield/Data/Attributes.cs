@@ -123,6 +123,7 @@ public readonly record struct AttributeShowConfigList(AttributeShowConfig[] list
 
 public class AttributeShowConfigTable : DataTable<AttributeShowConfigTable, AttributeShowConfigList>
 {
+    public AttributeShowConfigList this[AttributeType index] => base[(int)index]; 
 }
 
 public readonly record struct Attributes(

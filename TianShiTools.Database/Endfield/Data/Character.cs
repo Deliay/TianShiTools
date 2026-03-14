@@ -152,10 +152,10 @@ public readonly record struct CharacterTalentPassiveSkillNode(
 
 public readonly record struct CharacterTalentNode(
     CharacterTalentAttributeNodeInfo attributeNodeInfo,
-    CharacterTalentFactorySkillNode factorySkillNode,
+    CharacterTalentFactorySkillNode factorySkillNodeInfo,
     string nodeId,
     TalentNodeType nodeType,
-    CharacterTalentPassiveSkillNode passiveSkillNode,
+    CharacterTalentPassiveSkillNode passiveSkillNodeInfo,
     ItemStack[] requiredItem);
 
 public class CharacterTalentNodeMap : Dictionary<string, CharacterTalentNode> {}

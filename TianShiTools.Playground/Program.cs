@@ -9,8 +9,7 @@ var gem = await gameplay.CreateGem([
     "gat_passive_attr_agi",
     "gat_passive_attr_atk",
     "gst_passive_magabn"
-]);
-gem.SetLevel(6, 6, 3);
+], [6, 6, 3]);
 
 var weapon = await gameplay.CreateWeapon("wpn_sword_0021");
 weapon.Level = 90;

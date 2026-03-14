@@ -1,0 +1,65 @@
+@inject Gameplay Gameplay
+@inject EndfieldLanguageProvider I18N
+
+<FluentStack Orientation="Orientation.Vertical">
+    @foreach (var talent in Talents)
+    {
+        <FluentCheckbox Value="@SelectedTalents.Contains(talent.nodeId)" 
+                        ValueChanged="@OnCheckChanged(talent.nodeId)">
+            @switch (talent.nodeType)
+            {
+                case TalentNodeType.PassiveSkill:
+                    <div>
+                        <div>@I18N[talent.passiveSkillNodeInfo.name]</div>
+                        <div>@I18N[_effectTable[talent.passiveSkillNodeInfo.talentEffectId].desc]</div>
+                    </div>
+                    break;
+                case TalentNodeType.Attr:
+                    <div>
+                        <div>@I18N[talent.attributeNodeInfo.title]</div>
+                        <div>@I18N[talent.attributeNodeInfo.desc]</div>
+                    </div>
+                    break;
+            }
+        </FluentCheckbox>
+    }
+</FluentStack>
+
+@code {
+    [Parameter] public required string CharacterId { get; set; }
+    [Parameter] public required int Level { get; set; }
+    [Parameter] public required HashSet<string> SelectedTalents { get; set; }
+    [Parameter] public EventCallback<HashSet<string>> SelectedTalentsChanged { get; set; }
+    
+    private IEnumerable<CharacterTalentNode> Talents 
+        => (_charaGrowthTable?.GetValueOrDefault(CharacterId).talentNodeMap?.Values 
+            ?? (IEnumerable<CharacterTalentNode>)[])
+            .Where(t => t.nodeType is TalentNodeType.Attr);
+
+    public Func<bool, Task> OnCheckChanged(string nodeId)
+    {
+        return async (isChecked) =>
+        {
+            if (isChecked)
+            {
+                SelectedTalents.Add(nodeId);
+            }
+            else
+            {
+                SelectedTalents.Remove(nodeId);
+            }
+
+            await SelectedTalentsChanged.InvokeAsync(SelectedTalents);
+        };
+    }
+    
+    private CharGrowthTable _charaGrowthTable = null!;
+    private PotentialTalentEffectTable _effectTable = null!;
+    
+    protected override async Task OnInitializedAsync()
+    {
+        _charaGrowthTable = await Gameplay.LoadTableAsync<CharGrowthTable>();
+        _effectTable = await Gameplay.LoadTableAsync<PotentialTalentEffectTable>();
+        await base.OnInitializedAsync();
+    }
+}

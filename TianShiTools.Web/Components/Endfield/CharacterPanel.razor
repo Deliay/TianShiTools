@@ -1,0 +1,56 @@
+@inject Gameplay Gameplay
+@inject EndfieldLanguageProvider I18N
+
+<FluentStack Orientation="Orientation.Vertical">
+    @if (_sum is not null)
+    {
+        <FluentDataGrid TGridItem="AttributeType" Items="@_baseDisplayAttributes">
+            <PropertyColumn Title="属性" Property="a => GetAttributeName(a)"></PropertyColumn>
+            <PropertyColumn Property="a => GetAttributeValue(a)"></PropertyColumn>
+        </FluentDataGrid>
+    }
+</FluentStack>
+
+@code {
+    private AttributeContainer _container;
+    private AttributeDictionary? _sum;
+    [Parameter] public required GameplayCharacter Character { get; set; }
+
+    private string GetAttributeName(AttributeType attribute)
+    {
+        return I18N[_showConfigTable[attribute].list[0].name];
+    }
+
+    private string GetAttributeValue(AttributeType attribute)
+    {
+        return $"{Math.Floor(_sum[attribute]):#0}";
+    }
+    
+    private AttributeShowConfigTable _showConfigTable = null!;
+    private IQueryable<AttributeType> _baseDisplayAttributes = Array.Empty<AttributeType>().AsQueryable();
+    protected override async Task OnInitializedAsync()
+    {
+        _showConfigTable = await Gameplay.LoadTableAsync<AttributeShowConfigTable>();
+        _baseDisplayAttributes = new List<AttributeType>([
+            AttributeType.MaxHp,
+            AttributeType.Atk,
+            AttributeType.Str,
+            AttributeType.Agi,
+            AttributeType.Wisd,
+            AttributeType.Will,
+            AttributeType.Def
+        ]).AsQueryable();
+        await base.OnInitializedAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        Sum();
+    }
+
+    private void Sum()
+    {
+        _container = Character.Aggregate();
+        _sum = _container.Sum();
+    }
+}

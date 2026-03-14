@@ -15,9 +15,9 @@ public class GameplayCharacter(
     public int Potential { get; set => field = Math.Min(5, Math.Max(1, value)); } = 0;
     public CharacterAttributeList Attributes => chara.FindAttribute(AttributeType.Level, Level);
     public IEnumerable<CharacterPotential> AvailablePotentials => potentialTable[chara].GetPotentialByLevel(Potential);
-    public HashSet<CharacterTalentNode> Talents { get; } = [];
+    public HashSet<string> Talents { get; set; } = [];
 
-    public void EnableTalent(string talentId) => Talents.Add(charGrowthTable[chara].talentNodeMap[talentId]);
+    public void EnableTalent(string talentId) => Talents.Add(charGrowthTable[chara].talentNodeMap[talentId].nodeId);
 
     public void EnableTalents(params string[] talentIds)
     {
@@ -26,7 +26,7 @@ public class GameplayCharacter(
             EnableTalent(talentId);
         }
     }
-    public void DisableTalent(string talentId) => Talents.Remove(charGrowthTable[chara].talentNodeMap[talentId]);
+    public void DisableTalent(string talentId) => Talents.Remove(charGrowthTable[chara].talentNodeMap[talentId].nodeId);
     
     public GameplayWeapon? Weapon { get; set; }
 
@@ -66,8 +66,9 @@ public class GameplayCharacter(
         }
         
         // base attributes from talents
-        foreach (var talent in Talents)
+        foreach (var talentId in Talents)
         {
+            var talent = charGrowthTable[chara].talentNodeMap[talentId];
             container.Add(talent.attributeNodeInfo.title.ToSource(), talent.attributeNodeInfo.attributeModifier);
         }
         

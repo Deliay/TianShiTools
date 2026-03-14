@@ -7,6 +7,8 @@ public class GameplayWeapon(
     WeaponUpgradeTemplateTable weaponUpgradeTemplateTable,
     SkillPatchTable skillPatchTable,
     ItemTable itemTable,
+    GemTagIdTable gemTagIdTable,
+    GemTable gemTable,
     WeaponBasicData weapon) : IAggregatable
 {
     private static int GetBreakthroughMinimalLevel(int nextBreakthroughLevel)
@@ -58,9 +60,14 @@ public class GameplayWeapon(
             field = Math.Min(90, Math.Max(1, value));
             UpdateBreakthroughLevel();
         }
-    }
+    } = 1;
 
-    public int Potential { get; set => field = Math.Min(5, Math.Max(1, value)); }
+    public int Potential
+    {
+        get;
+        set => field = Math.Min(5, Math.Max(1, value));
+    } = 0;
+
     public int BreakthroughLevel
     {
         get;
@@ -69,10 +76,21 @@ public class GameplayWeapon(
             field = Math.Min(4, Math.Max(0, value));
             UpdateLevel();
         }
-    }
+    } = 0;
 
     public GameplayGem? Gem { get; set; }
 
+    public GameplayGem GetStableGem()
+    {
+        var gems = weapon.weaponSkillList
+            .Select((skillId) => skillPatchTable[skillId])
+            .Select((skill) => gemTagIdTable[skill.GetBlankData().tagId])
+            .Select((gemId) => gemTable[gemId])
+            .ToArray();
+
+        return new GameplayGem(gems);
+    }
+    
     public IEnumerable<SkillPatchData> GetWeaponSkills()
     {
         var breakthroughTemplate = weaponBreakThroughTemplateTable[weapon]

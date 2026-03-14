@@ -1,0 +1,88 @@
+@rendermode InteractiveServer
+@inject Gameplay Gameplay
+@inject EndfieldLanguageProvider I18N
+
+@implements IDisposable
+
+<FluentAutocomplete
+    TOption="string"
+    AutoComplete="off"
+    Label="武器"
+    OnOptionsSearch="OnSearchAsync"
+    MaximumSelectedOptions="1"
+    MaximumOptionsSearch="@int.MaxValue"
+    SelectedOptions="SelectedWeapons"
+    SelectedOptionsChanged="OnWeaponSelected"
+    Appearance="FluentInputAppearance.Filled">
+        
+    <OptionTemplate>
+        <div class="selected-item">
+            <img src="@GetWeaponAvatar(context)">
+            <div>@I18N[_itemTable[context].name]</div>
+        </div>
+    </OptionTemplate>
+        
+    <SelectedOptionTemplate>
+        <div class="selected-item">
+            <img src="@GetWeaponAvatar(context)">
+            <div>@I18N[_itemTable[context].name]</div>
+        </div>
+    </SelectedOptionTemplate>
+</FluentAutocomplete>
+
+@code {
+    [Parameter] public string? WeaponId { get; set; }
+    [Parameter] public EventCallback<string?> WeaponIdChanged { get; set; }
+    [Parameter] public required string CharacterId { get; set; }
+
+    private IEnumerable<string> SelectedWeapons => WeaponId is not null ? [WeaponId] : [];
+
+    private readonly CancellationTokenSource _cts = new();
+    private CancellationToken CancellationToken => _cts.Token;
+
+    private WeaponBasicTable _table = null!;
+    private ItemTable _itemTable = null!;
+    private CharacterTable _characterTable = null!;
+    private IEnumerable<WeaponBasicData> AllWeapons { get; set; } = [];
+    
+    private string GetWeaponAvatar(string weaponId)
+    {
+        var weapon = _table[weaponId];
+        return $"https://www.akedata.top/public/images/weapon/icon/{weapon.weaponId}.png";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _table = await Gameplay.LoadTableAsync<WeaponBasicTable>(CancellationToken);
+        _itemTable = await Gameplay.LoadTableAsync<ItemTable>(CancellationToken);
+        _characterTable = await Gameplay.LoadTableAsync<CharacterTable>(CancellationToken);
+        AllWeapons = _table.Values.Where(t => t.weaponType == _characterTable[CharacterId].weaponType);
+        await base.OnInitializedAsync();
+    }
+
+    private string MergeSearchStrings(WeaponBasicData weapon)
+    {
+        return $"{I18N[_itemTable[weapon.weaponId].name]} {I18N[weapon.weaponDesc]}";
+    }
+    
+    private void OnSearchAsync(OptionsSearchEventArgs<string> obj)
+    {
+        obj.Items = AllWeapons.Where(w => MergeSearchStrings(w).Contains(obj.Text))
+            .Select(w => w.weaponId);
+    }
+
+    private async Task OnWeaponSelected(IEnumerable<string>? obj)
+    {
+        foreach (var wpn in obj ?? [])
+        {
+            await InvokeAsync(async () => await WeaponIdChanged.InvokeAsync(wpn));
+            return;
+        }
+        await WeaponIdChanged.InvokeAsync(null);
+    }
+    
+    public void Dispose()
+    {
+        _cts.Dispose();
+    }
+}

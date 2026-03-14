@@ -1,0 +1,21 @@
+@inject EndfieldLanguageProvider I18N
+<FluentGrid>
+    @RenderField(0)
+    @RenderField(1)
+    @RenderField(2)
+</FluentGrid>
+@code {
+    [Parameter] public required GameplayGem Gem { get; set; }
+
+    private RenderFragment RenderField(int index)
+    {
+        var tagName = I18N[Gem.GetSlot(index).tagName];
+        var level = Gem[index];
+        Func<int, Task> onChange = async (value) =>
+        {
+            Gem[index] = value;
+            await InvokeAsync(StateHasChanged);
+        };
+        return (@<FluentGridItem><FluentNumberField Label="@tagName" Value="@level" ValueChanged="@onChange" /></FluentGridItem>);
+    }
+}

@@ -20,4 +20,4 @@ public readonly record struct GemData(
 
 public class GemTable : DataTable<GemTable, GemData> {}
 
-public class GemTagIdTable : Dictionary<string ,string> {}
+public class GemTagIdTable : DataTable<GemTagIdTable, string> {}

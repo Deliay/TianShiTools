@@ -8,6 +8,13 @@ public interface ILocale
     public static abstract string Locale { get; } 
 }
 
+public enum KnownLanguages
+{
+    CN,
+    EN,
+    JP,
+}
+
 public static class Languages
 {
     public abstract class Chinese : ILocale
@@ -34,11 +41,27 @@ public readonly record struct I18nRef(long id, string text)
     public AttributeSource ToSource(string? remark = null) => new(this, remark);
 }
 
-public class I18N<T> : Dictionary<long, string>, IDataTableInFile<I18N<T>> where T : ILocale
+public class I18N : Dictionary<long, string>
+{
+    public static async ValueTask<I18N> LoadFromTableCfgFolder(string dir, KnownLanguages language,
+        CancellationToken cancellationToken = default)
+    {
+        var path = Path.Join(dir, $"I18nTextTable_{language}.json");
+        
+        if (!File.Exists(path)) throw new FileNotFoundException(path);
+
+        await using var readStream = File.OpenRead(path);
+        return await JsonSerializer.DeserializeAsync<I18N>(readStream, cancellationToken: cancellationToken)
+               ?? throw new InvalidOperationException($"{path} includes invalid content!");
+    }
+
+    public string this[I18nRef index] => this[index.id];
+}
+
+public class I18N<T> : I18N, IDataTableInFile<I18N<T>> where T : ILocale
 {
     public static async ValueTask<I18N<T>> LoadFromTableCfgFolder(string dir, CancellationToken cancellationToken = default)
     {
-        // I18nTextTable_CN
         var path = Path.Join(dir, $"I18nTextTable_{T.Locale}.json");
         
         if (!File.Exists(path)) throw new FileNotFoundException(path);
@@ -48,5 +71,4 @@ public class I18N<T> : Dictionary<long, string>, IDataTableInFile<I18N<T>> where
                ?? throw new InvalidOperationException($"{path} includes invalid content!");
     }
     
-    public string this[I18nRef index] => this[index.id];
 }

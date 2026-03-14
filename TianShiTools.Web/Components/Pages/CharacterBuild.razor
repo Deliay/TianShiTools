@@ -1,0 +1,131 @@
+@rendermode InteractiveServer
+@inject Gameplay Gameplay
+@page "/build"
+@implements IDisposable
+<PageTitle>面板计算</PageTitle>
+<h3>面板计算</h3>
+
+<FluentGrid>
+    <FluentGridItem sm="6" xs="12">
+        <FluentAccordion>
+            <FluentAccordionItem Expanded="true" Heading="干员设置">
+                <FluentGrid>
+                    <FluentGridItem xs="12">
+                        <CharacterSelector @bind-CharacterId:get="SelectedCharacterId" @bind-CharacterId:set="OnCharacterChanged"></CharacterSelector>
+                    </FluentGridItem>
+                    @if (_character is not null)
+                    {
+                        <FluentGridItem>
+                            <FluentNumberField @bind-Value="_character.Level" Label="等级" Max="90" Min="1"
+                                               Appearance="FluentInputAppearance.Filled"></FluentNumberField>
+                        </FluentGridItem>
+                        <FluentGridItem>
+                            <FluentNumberField @bind-Value="_character.Potential" Label="潜" Max="5" Min="0"
+                                               Appearance="FluentInputAppearance.Filled"></FluentNumberField>
+                        </FluentGridItem>
+                    }
+                </FluentGrid>
+            </FluentAccordionItem>
+            @if (_character is not null)
+            {
+                <FluentAccordionItem Expanded="true" Heading="干员天赋">
+                    <CharacterTalentSelector 
+                        @bind-SelectedTalents="_character.Talents" 
+                        CharacterId="@SelectedCharacterId" 
+                        Level="@_character.Level"></CharacterTalentSelector>
+                </FluentAccordionItem>
+                <FluentAccordionItem Expanded="true" Heading="武器设置">
+                    <FluentGrid>
+                        <FluentGridItem xs="12">
+                            <WeaponSelector 
+                                CharacterId="@SelectedCharacterId"
+                                @bind-WeaponId:get="SelectedWeaponId"
+                                @bind-WeaponId:set="OnWeaponChanged"></WeaponSelector>
+                        </FluentGridItem>
+                        @if (_character.Weapon is not null)
+                        {
+                            <FluentGridItem>
+                                <FluentNumberField @bind-Value="_character.Weapon.Level" Label="等级" Max="90" Min="1"
+                                                   Appearance="FluentInputAppearance.Filled"></FluentNumberField>
+                            </FluentGridItem>
+                            <FluentGridItem>
+                                <FluentNumberField @bind-Value="_character.Weapon.BreakthroughLevel" Label="突破" Max="4" Min="0"
+                                                   Appearance="FluentInputAppearance.Filled"></FluentNumberField>
+                            </FluentGridItem>
+                            <FluentGridItem>
+                                <FluentNumberField @bind-Value="_character.Weapon.Potential" Label="潜" Max="5" Min="0"
+                                                   Appearance="FluentInputAppearance.Filled"></FluentNumberField>
+                            </FluentGridItem>
+                            <FluentGridItem xs="12">
+                                <WeaponGemEditor Gem="_character.Weapon.Gem"></WeaponGemEditor>
+                            </FluentGridItem>
+                        }
+                    </FluentGrid>
+                </FluentAccordionItem>
+            }
+        </FluentAccordion>
+    </FluentGridItem>
+    <FluentGridItem sm="6" xs="12">
+        @if (_character is not null)
+        {
+            <FluentAccordion>
+                <FluentAccordionItem Expanded="true" Heading="干员面板">
+                    <CharacterPanel Character="_character"></CharacterPanel>
+                </FluentAccordionItem>
+            </FluentAccordion>
+        }
+    </FluentGridItem>
+</FluentGrid>
+
+@code
+{
+    [Parameter] public string? SelectedCharacterId { get; set; }
+
+    [Parameter] public string? SelectedWeaponId { get; set; }
+
+    private CancellationTokenSource _cts = new();
+    private GameplayCharacter? _character;
+    
+    private async Task OnCharacterChanged(string? characterId)
+    {
+        if (characterId is null)
+        {
+            _character = null;
+        }
+        else
+        {
+            if (characterId != SelectedCharacterId)
+            {
+                _character = await Gameplay.CreateCharacter(characterId);
+            }
+        }
+
+        SelectedCharacterId = characterId;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OnWeaponChanged(string? weaponId)
+    {
+        if (weaponId is null)
+        {
+            _character!.Weapon = null;
+        }
+        else
+        {
+            if (SelectedWeaponId != weaponId)
+            {
+                _character!.Weapon = await Gameplay.CreateWeapon(weaponId);
+                _character.Weapon.Gem = _character.Weapon.GetStableGem();
+                _character!.Weapon.Level = 90;
+            }
+        }
+
+        SelectedWeaponId = weaponId;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _cts.Dispose();
+    }
+}

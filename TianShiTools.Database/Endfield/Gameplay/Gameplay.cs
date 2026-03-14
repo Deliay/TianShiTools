@@ -27,6 +27,13 @@ public class Gameplay(string tableCfgPath)
             _defaultCacheEntryOptions))!;
     }
 
+    public async ValueTask<I18N> LoadI18nAsync(KnownLanguages languages, CancellationToken cancellationToken = default)
+    {
+        return (await _cache.GetOrCreateAsync(typeof(I18N),
+            async _ => await I18N.LoadFromTableCfgFolder(tableCfgPath, languages, cancellationToken),
+            _defaultCacheEntryOptions))!;
+    }
+
     public async ValueTask<GameplayEtherBuffer> CreateBufferAsync(string bufferId,
         CancellationToken cancellationToken = default)
     {
@@ -44,6 +51,8 @@ public class Gameplay(string tableCfgPath)
             await LoadTableAsync<WeaponUpgradeTemplateTable>(cancellationToken),
             await LoadTableAsync<SkillPatchTable>(cancellationToken),
             await LoadTableAsync<ItemTable>(cancellationToken),
+            await LoadTableAsync<GemTagIdTable>(cancellationToken),
+            await LoadTableAsync<GemTable>(cancellationToken),
             weaponTable[weaponId]);
     }
 
@@ -51,6 +60,14 @@ public class Gameplay(string tableCfgPath)
     {
         var gemTable = await LoadTableAsync<GemTable>(cancellationToken);
         return new GameplayGem(slotIds.Select(slotId => gemTable[slotId]).ToArray());
+    }
+
+    public async ValueTask<GameplayGem> CreateGem(string[] slotIds, int[] levels, CancellationToken cancellationToken = default)
+    {
+        var gemTable = await LoadTableAsync<GemTable>(cancellationToken);
+        var gem = new GameplayGem(slotIds.Select(slotId => gemTable[slotId]).ToArray());
+        gem.SetLevel(levels);
+        return gem;
     }
 
     public async ValueTask<GameplayCharacter> CreateCharacter(string characterId,
