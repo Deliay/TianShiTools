@@ -87,8 +87,9 @@ public class GameplayWeapon(
             .Select((skill) => gemTagIdTable[skill.GetBlankData().tagId])
             .Select((gemId) => gemTable[gemId])
             .ToArray();
-
-        return new GameplayGem(gems);
+        var gem = new GameplayGem(gems);
+        gem.SetLevel([6, 6, 3]);
+        return gem;
     }
     
     public IEnumerable<SkillPatchData> GetWeaponSkills()
