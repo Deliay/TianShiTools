@@ -1,6 +1,6 @@
 using TianShiTools.Web.Components;
 using Microsoft.FluentUI.AspNetCore.Components;
-using TianShiTools.Web.Configure;
+using TianShiTools.Web.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -8,7 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddFluentUIComponents();
-builder.Services.AddEndfieldComponents();
+await builder.Services.AddEndfieldComponents();
 
 var app = builder.Build();
 
@@ -28,7 +28,5 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
-
-await app.Services.InitializeEndfieldComponentsAsync();
 
 app.Run();

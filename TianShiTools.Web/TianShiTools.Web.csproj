@@ -21,6 +21,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\TianShiTools.Database\TianShiTools.Database.csproj" />
+      <ProjectReference Include="..\TianShiTools.Gameplay\TianShiTools.Gameplay.csproj" />
     </ItemGroup>
 
     <ItemGroup>

@@ -1,5 +1,5 @@
 @rendermode InteractiveServer
-@inject Gameplay Gameplay
+@inject CharacterTable CharacterTable
 @inject EndfieldLanguageProvider I18N
 @implements IDisposable
 
@@ -15,10 +15,10 @@
     MaximumSelectedOptions="1"
     Appearance="FluentInputAppearance.Filled">
     <OptionTemplate>
-        <SelectorItem Image="@GetCharacterAvatar(_table[context])" Title="@I18N[_table[context].name]"></SelectorItem>
+        <SelectorItem Image="@GetCharacterAvatar(CharacterTable[context])" Title="@I18N[CharacterTable[context].name]"></SelectorItem>
     </OptionTemplate>
     <SelectedOptionTemplate>
-        <SelectorItem Image="@GetCharacterAvatar(_table[context])" Title="@I18N[_table[context].name]"></SelectorItem>
+        <SelectorItem Image="@GetCharacterAvatar(CharacterTable[context])" Title="@I18N[CharacterTable[context].name]"></SelectorItem>
     </SelectedOptionTemplate>
 </FluentAutocomplete>
 
@@ -31,7 +31,6 @@
     private readonly CancellationTokenSource _cts = new();
     private CancellationToken CancellationToken => _cts.Token;
 
-    private CharacterTable _table = null!;
     private IEnumerable<Character> AllChara { get; set; } = [];
 
     private async Task OnSelectionChanged(IEnumerable<string>? obj)
@@ -52,9 +51,7 @@
     
     protected override async Task OnInitializedAsync()
     {
-        _table = await Gameplay.LoadTableAsync<CharacterTable>(CancellationToken);
-        
-        AllChara = _table.Values
+        AllChara = CharacterTable.Values
             .Where(c => c.charId != "chr_0002_endminm" && c.charId != "chr_0003_endminf")
             .OrderBy(c => c.sortOrder);
         await base.OnInitializedAsync();

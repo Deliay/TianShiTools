@@ -1,29 +1,21 @@
-using TianShiTools.Database.Endfield.Gameplay;
+using TianShiTools.Database.Endfield.Extensions;
+using TianShiTools.Gameplay.Extensions;
 using TianShiTools.Web.Services;
 
-namespace TianShiTools.Web.Configure;
+namespace TianShiTools.Web.Extensions;
 
 public static class EndfieldGameplayExtension
 {
     extension(IServiceCollection services)
     {
-        public IServiceCollection AddEndfieldComponents()
+        public async ValueTask AddEndfieldComponents()
         {
             var path = Environment.GetEnvironmentVariable("ENDFIELD_TABLE_CFG_PATH")
                 ?? throw new ArgumentException("Environment variable ENDFIELD_TABLE_CFG_PATH is not defined");
 
-            services.AddSingleton(new Gameplay(path));
-            services.AddSingleton<EndfieldDataProvider>();
+            await services.AddEndfieldGameplay(path);
+            await services.AddEndfieldDataTableByRequirements(path, [typeof(Program).Assembly]);
             services.AddSingleton<EndfieldLanguageProvider>();
-            return services;
         }
     }
-
-    extension(IServiceProvider services)
-    {
-        public async ValueTask InitializeEndfieldComponentsAsync(CancellationToken cancellationToken = default)
-        {
-            await services.GetRequiredService<EndfieldLanguageProvider>().InitializeAsync(cancellationToken);
-        }
-    } 
 }

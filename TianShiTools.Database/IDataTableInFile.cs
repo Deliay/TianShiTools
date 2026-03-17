@@ -1,6 +1,8 @@
 namespace TianShiTools.Database;
 
-public interface IDataTableInFile<TSelf> where TSelf : IDataTableInFile<TSelf>
+public interface IDataTableInFile {}
+
+public interface IDataTableInFile<TSelf> : IDataTableInFile where TSelf : IDataTableInFile<TSelf>
 {
     public static abstract ValueTask<TSelf> LoadFromTableCfgFolder(string dir,
         CancellationToken cancellationToken = default);

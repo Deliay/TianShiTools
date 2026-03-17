@@ -1,5 +1,4 @@
 using System.Text.Json;
-using TianShiTools.Database.Endfield.Gameplay;
 
 namespace TianShiTools.Database.Endfield.Data;
 
@@ -37,22 +36,25 @@ public readonly record struct I18nRef(long id, string text)
     {
         return dict[id];
     }
-    
-    public AttributeSource ToSource(string? remark = null) => new(this, remark);
 }
 
 public class I18N : Dictionary<long, string>
 {
+    private static readonly Dictionary<KnownLanguages, I18N> LoadedI18N = new();
+    
     public static async ValueTask<I18N> LoadFromTableCfgFolder(string dir, KnownLanguages language,
         CancellationToken cancellationToken = default)
     {
+        if (LoadedI18N.TryGetValue(language, out var instance)) return instance;
         var path = Path.Join(dir, $"I18nTextTable_{language}.json");
         
         if (!File.Exists(path)) throw new FileNotFoundException(path);
 
         await using var readStream = File.OpenRead(path);
-        return await JsonSerializer.DeserializeAsync<I18N>(readStream, cancellationToken: cancellationToken)
+        instance = await JsonSerializer.DeserializeAsync<I18N>(readStream, cancellationToken: cancellationToken)
                ?? throw new InvalidOperationException($"{path} includes invalid content!");
+        LoadedI18N[language] = instance;
+        return instance;
     }
 
     public string this[I18nRef index] => this[index.id];

@@ -1,6 +1,8 @@
 @rendermode InteractiveServer
-@inject Gameplay Gameplay
 @inject EndfieldLanguageProvider I18N
+@inject WeaponBasicTable WeaponBasicTable
+@inject ItemTable ItemTable
+@inject CharacterTable CharacterTable
 
 @implements IDisposable
 
@@ -16,11 +18,11 @@
     Appearance="FluentInputAppearance.Filled">
         
     <OptionTemplate>
-        <SelectorItem Image="@GetWeaponAvatar(context)" Title="@I18N[_itemTable[context].name]"></SelectorItem>
+        <SelectorItem Image="@GetWeaponAvatar(context)" Title="@I18N[ItemTable[context].name]"></SelectorItem>
     </OptionTemplate>
         
     <SelectedOptionTemplate>
-        <SelectorItem Image="@GetWeaponAvatar(context)" Title="@I18N[_itemTable[context].name]"></SelectorItem>
+        <SelectorItem Image="@GetWeaponAvatar(context)" Title="@I18N[ItemTable[context].name]"></SelectorItem>
     </SelectedOptionTemplate>
 </FluentAutocomplete>
 
@@ -34,29 +36,23 @@
     private readonly CancellationTokenSource _cts = new();
     private CancellationToken CancellationToken => _cts.Token;
 
-    private WeaponBasicTable _table = null!;
-    private ItemTable _itemTable = null!;
-    private CharacterTable _characterTable = null!;
     private IEnumerable<WeaponBasicData> AllWeapons { get; set; } = [];
     
     private string GetWeaponAvatar(string weaponId)
     {
-        var weapon = _table[weaponId];
+        var weapon = WeaponBasicTable[weaponId];
         return $"https://www.akedata.top/public/images/weapon/icon/{weapon.weaponId}.png";
     }
 
     protected override async Task OnInitializedAsync()
     {
-        _table = await Gameplay.LoadTableAsync<WeaponBasicTable>(CancellationToken);
-        _itemTable = await Gameplay.LoadTableAsync<ItemTable>(CancellationToken);
-        _characterTable = await Gameplay.LoadTableAsync<CharacterTable>(CancellationToken);
-        AllWeapons = _table.Values.Where(t => t.weaponType == _characterTable[CharacterId].weaponType);
+        AllWeapons = WeaponBasicTable.Values.Where(t => t.weaponType == CharacterTable[CharacterId].weaponType);
         await base.OnInitializedAsync();
     }
 
     private string MergeSearchStrings(WeaponBasicData weapon)
     {
-        return $"{I18N[_itemTable[weapon.weaponId].name]} {I18N[weapon.weaponDesc]}";
+        return $"{I18N[ItemTable[weapon.weaponId].name]} {I18N[weapon.weaponDesc]}";
     }
     
     private void OnSearchAsync(OptionsSearchEventArgs<string> obj)

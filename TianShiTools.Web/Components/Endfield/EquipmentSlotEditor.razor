@@ -1,6 +1,6 @@
-@using TianShiTools.Database.Endfield.Gameplay.Template
 @inject EndfieldLanguageProvider I18N
-@inject Gameplay Gameplay
+@inject AttributeShowConfigTable ShowConfigTable
+@inject ArmorFactory ArmorFactory
 
 <FluentGrid Spacing="0">
     <FluentGridItem xs="12">
@@ -13,7 +13,7 @@
     {
         <FluentGridItem xs="12">
             <FluentGrid>
-                @foreach (var attr in CurrentEquip.Attributes)
+                @foreach (var attr in CurrentEquip.Table.displayAttrModifiers)
                 {
                     <FluentGridItem>
                         <FluentNumberField Value="@GetEquipAttrLevel(attr)" ValueChanged="SetEquipAttrLevel(attr)" Label="@GetAttrDisplayName(attr)"></FluentNumberField>
@@ -25,13 +25,13 @@
 </FluentGrid>
 
 @code {
-    [Parameter] public required EquipSlot Slot { get; set; }
+    [Parameter] public required GameplayArmorSlot Slot { get; set; }
     [Parameter] public required GameplayCharacter Character { get; set; }
     [Parameter] public EventCallback EquipmentChanged { get; set; }
 
     private string GetAttrDisplayName(EquipDisplayAttributeModifierData attr)
     {
-        return I18N[_showConfigTable[attr.attrType].list[0].name];
+        return I18N[ShowConfigTable[attr.attrType].list[0].name];
     }
     
     private int GetEquipAttrLevel(EquipDisplayAttributeModifierData attr) => CurrentEquip![attr];
@@ -45,57 +45,27 @@
         };
     }
     
-    private string? SelectedEquipId => CurrentEquip?.Equip.itemId;
+    private string? SelectedEquipId => CurrentEquip?.Table.itemId;
 
     private Task OnSelectedEquipChanged(string? equipId)
     {
-        UpdateEquip(equipId is { Length: > 0 } ? Character.Equips.CreateEquip(equipId, [3, 3, 3]) : null);
+        UpdateEquip(equipId is { Length: > 0 } ? ArmorFactory.CreateArmor(new ArmorTemplate(equipId, [3, 3, 3])) : null);
         return EquipmentChanged.InvokeAsync();
     }
 
-    private GameplayEquip? CurrentEquip => Slot switch
-    {
-        EquipSlot.Body => Character.Equips.Body,
-        EquipSlot.Hand => Character.Equips.Hand,
-        EquipSlot.Arm1 => Character.Equips.Arm1,
-        EquipSlot.Arm2 => Character.Equips.Arm2,
-        _ => throw new ArgumentOutOfRangeException(),
-    };
+    private GameplayArmor? CurrentEquip => Character.Armors?[Slot];
 
-    private void UpdateEquip(GameplayEquip? equip)
+    private void UpdateEquip(GameplayArmor? equip)
     {
-        switch (Slot)
-        {
-            case EquipSlot.Body:
-                Character.Equips.Body = equip;
-                break;
-            case EquipSlot.Hand:
-                Character.Equips.Hand = equip;
-                break;
-            case EquipSlot.Arm1:
-                Character.Equips.Arm1 = equip;
-                break;
-            case EquipSlot.Arm2:
-                Character.Equips.Arm2 = equip;
-                break;
-            default:
-                throw new ArgumentOutOfRangeException();
-        }
+        Character.Armors?[Slot] = equip;
     }
 
-    private static EquipPartType SlotToType(EquipSlot slot) => slot switch
+    private static EquipPartType SlotToType(GameplayArmorSlot slot) => slot switch
     {
-        EquipSlot.Body => EquipPartType.Body,
-        EquipSlot.Hand => EquipPartType.Hand,
-        EquipSlot.Arm1 or EquipSlot.Arm2 => EquipPartType.EDC,
+        GameplayArmorSlot.Body => EquipPartType.Body,
+        GameplayArmorSlot.Hand => EquipPartType.Hand,
+        GameplayArmorSlot.Arm1 or GameplayArmorSlot.Arm2 => EquipPartType.EDC,
         _ => throw new ArgumentOutOfRangeException(nameof(slot))
     };
-
-    private AttributeShowConfigTable _showConfigTable;
-    protected override async Task OnInitializedAsync()
-    {
-        _showConfigTable = await Gameplay.LoadTableAsync<AttributeShowConfigTable>();
-        await base.OnInitializedAsync();
-    }
 
 }

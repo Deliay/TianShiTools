@@ -1,8 +1,12 @@
+using System.Collections;
+
 namespace TianShiTools.Database.Endfield.Data;
 
 public readonly record struct CharacterAttributeList(AttributeList Attribute, int breakStage)
 {
     public double this[AttributeType index] => Attribute.attrs.FirstOrDefault(p => p.attrType == index).attrValue;
+    
+    public IEnumerable<EndfieldAttribute> AsEnumerable() => Attribute.attrs;
 }
 
 public readonly record struct CharacterCv(

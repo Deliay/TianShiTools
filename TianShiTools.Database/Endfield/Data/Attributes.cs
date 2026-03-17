@@ -162,6 +162,14 @@ public readonly record struct AttributeModifier(
         };
     }
 
+    public static AttributeModifier FromAttribute(EndfieldAttribute attribute, ModifierType modifierType)
+    {
+        return new AttributeModifier(
+            attribute.attrType,
+            attribute.attrValue,
+            modifierType);
+    }
+
     public override string ToString()
     {
         return $"{attrType} {modifierType}  {attrValue}";

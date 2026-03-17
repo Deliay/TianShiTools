@@ -10,13 +10,13 @@
 
     private RenderFragment RenderField(int index)
     {
-        var tagName = I18N[Gem.GetSlot(index).tagName];
+        var tagName = I18N[Gem[index].GemData.tagName];
         var level = Gem[index];
         Func<int, Task> onChange = async (value) =>
         {
-            Gem[index] = value;
+            Gem[index].Level = value;
             await GemLevelChanged.InvokeAsync();
         };
-        return (@<FluentGridItem><FluentNumberField Label="@tagName" Value="@level" ValueChanged="@onChange" /></FluentGridItem>);
+        return (@<FluentGridItem><FluentNumberField Label="@tagName" Value="@level.Level" ValueChanged="@onChange" /></FluentGridItem>);
     }
 }

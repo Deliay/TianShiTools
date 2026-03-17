@@ -1,5 +1,6 @@
 @rendermode InteractiveServer
-@inject Gameplay Gameplay
+@inject WeaponFactory WeaponFactory
+@inject CharacterFactory CharacterFactory
 @page "/build"
 @implements IDisposable
 <PageTitle>面板计算</PageTitle>
@@ -29,7 +30,8 @@
                         </FluentGridItem>
                         <FluentGridItem>
                             <CharacterTalentSelector 
-                                @bind-SelectedTalents="_character.Talents" 
+                                @bind-SelectedTalents:get="_character.EnabledTalents.AsEnumerable()" 
+                                @bind-SelectedTalents:set="OnCharacterTalentChanged"
                                 CharacterId="@SelectedCharacterId" 
                                 Level="@_character.Level"></CharacterTalentSelector>
                         </FluentGridItem>
@@ -107,11 +109,17 @@
         {
             if (characterId != SelectedCharacterId)
             {
-                _character = await Gameplay.CreateCharacter(characterId);
+                _character = CharacterFactory.Create(new CharacterTemplate(characterId, 90, 0, []));
             }
         }
 
         SelectedCharacterId = characterId;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OnCharacterTalentChanged(IEnumerable<string> newTalentIds)
+    {
+        _character?.ReplaceTalents(newTalentIds);
         await InvokeAsync(StateHasChanged);
     }
 
@@ -125,9 +133,8 @@
         {
             if (SelectedWeaponId != weaponId)
             {
-                _character!.Weapon = await Gameplay.CreateWeapon(weaponId);
-                _character.Weapon.Gem = _character.Weapon.GetStableGem();
-                _character!.Weapon.Level = 90;
+                _character!.Weapon = WeaponFactory.CreateWeapon(new WeaponTemplate(weaponId, 90, 0, 4));
+                _character.Weapon.Gem = WeaponFactory.CreateFullyUpgradedGem(_character.Weapon);
             }
         }
 
