@@ -53,15 +53,19 @@ public static class EndfieldDataExtensions
         }
     }
 
+    private static BindingFlags DefaultFlags =
+        BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+    
     extension(Assembly assembly)
     {
         private IEnumerable<Type> SearchAssemblyDataTableRequirements()
         {
             return assembly.GetTypes()
-                .Where(t => !t.IsAbstract)
-                .SelectMany(t => t.GetConstructors())
-                .SelectMany(c => c.GetParameters().Select(p => p.ParameterType))
-                .Where(t => t.IsAssignableTo(typeof(IDataTableInFile)));
+                .SelectMany(t => t.GetProperties(DefaultFlags).Select(p => p.PropertyType)
+                    .Concat(t.GetConstructors(DefaultFlags).SelectMany(c => c.GetParameters().Select(p => p.ParameterType)))
+                    .Concat(t.GetFields(DefaultFlags).Select(f => f.FieldType)))
+                .Where(t => t.IsAssignableTo(typeof(IDataTableInFile)))
+                .Distinct();
         }
     }
 

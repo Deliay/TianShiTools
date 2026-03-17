@@ -109,7 +109,8 @@
         {
             if (characterId != SelectedCharacterId)
             {
-                _character = CharacterFactory.Create(new CharacterTemplate(characterId, 90, 0, []));
+                _character = CharacterFactory.Create(new CharacterTemplate(characterId, 90, 0, []),
+                    new ArmorsTemplate([]));
             }
         }
 

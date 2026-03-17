@@ -1,5 +1,6 @@
 using TianShiTools.Database;
 using TianShiTools.Database.Endfield.Data;
+using TianShiTools.Gameplay.Entities.Equipments.Armors;
 
 namespace TianShiTools.Gameplay.Entities.Characters;
 
@@ -7,7 +8,10 @@ public class CharacterFactory(CharacterTable charaTable,
     CharacterPotentialTable potentialTable,
     PotentialTalentEffectTable potentialTalentEffectTable,
     CharGrowthTable charGrowthTable,
-    SpecialCharacterFactory specialCharacterFactory)
+    SpecialCharacterFactory specialCharacterFactory,
+    EquipSuitTable equipSuitTable,
+    SkillPatchTable skillPatchTable,
+    ArmorFactory armorFactory)
 {
     
     public GameplayCharacter Create(CharacterTemplate template)
@@ -21,5 +25,13 @@ public class CharacterFactory(CharacterTable charaTable,
         character.EnableTalents(template.Talents);
 
         return character;
-    } 
+    }
+
+    public GameplayCharacter Create(CharacterTemplate template, ArmorsTemplate armorsTemplate)
+    {
+        var character = Create(template);
+        character.Armors = armorFactory.CreateArmors(armorsTemplate);
+
+        return character;
+    }
 }

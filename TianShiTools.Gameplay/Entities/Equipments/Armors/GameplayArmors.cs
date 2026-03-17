@@ -13,6 +13,7 @@ public class GameplayArmors(EquipSuitTable suitTable, SkillPatchTable skillPatch
         set
         {
             if (value is not null) Armors[index] = value;
+            else Armors.Remove(index);
         }
     }
 
