@@ -130,7 +130,10 @@ public readonly record struct ItemTypeData(
     int valuableTabType
 );
 
-public class ItemTypeTable : DataTable<ItemTypeTable, ItemTypeData> {}
+public class ItemTypeTable : DataTable<ItemTypeTable, ItemTypeData>
+{
+    public ItemTypeData this[ItemType index] => base[(int)index];
+}
 
 public readonly record struct ItemData(
     bool backpackCanDiscard,
@@ -193,4 +196,24 @@ public readonly record struct UseItemData(
     UseAction[] useActions
 );
 
+public class UseItemTable : DataTable<UseItemTable, UseItemData> {}
 public readonly record struct ItemStack(string id, int count);
+
+public readonly record struct UsableItemChestTableData(
+    string id,
+    List<int> randomChestItemCounts,
+    List<string> randomChestItemIds,
+    List<string> rewardIdList,
+    int selectedCount,
+    int type
+);
+
+public class UsableItemChestTable : DataTable<UsableItemChestTable, UsableItemChestTableData> {}
+
+public readonly record struct RewardTableData(
+    ItemStack[] itemBundles,
+    ItemStack[] probItemBundles,
+    string rewardId
+);
+
+public class RewardTable : DataTable<RewardTable, RewardTableData> {}

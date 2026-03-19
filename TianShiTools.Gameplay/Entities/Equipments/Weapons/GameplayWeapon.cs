@@ -63,7 +63,7 @@ public abstract class GameplayWeapon(WeaponBasicTable weaponBasicTable, string w
     public int Potential
     {
         get;
-        set => field = Math.Min(5, Math.Max(1, value));
+        set => field = Math.Min(5, Math.Max(0, value));
     } = 0;
 
     public int BreakthroughLevel

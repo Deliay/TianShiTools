@@ -37,6 +37,10 @@ public readonly record struct SkillData(
     {
         return SkillPatchDataBundle.First(s => s.level == 1);
     }
+    public SkillPatchData GetMaxData()
+    {
+        return SkillPatchDataBundle.MaxBy(s => s.level);
+    }
 
     public SkillPatchData GetPatchByLevel(int level)
     {

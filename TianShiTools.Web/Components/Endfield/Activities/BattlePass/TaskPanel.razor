@@ -1,0 +1,20 @@
+@inject BattlePassConditionTable BpConditionTable
+@inject EndfieldLanguageProvider I18N
+
+<div class="bp-task">
+    <div><ItemPanel ShowExtraInfo="false" ItemId="item_cbp_exp" Amount="@BpTask.addexp"></ItemPanel> </div>
+    <div>@GetFormattedTaskName()</div>
+</div>
+
+@code {
+    [Parameter] public BattlePassTaskTableData BpTask { get; set; }
+
+    private string GetFormattedTaskName()
+    {
+        var rawStr = I18N[BpTask.name].Replace("%d", "{0}");
+        var formatArgs = BpTask.conditionIds
+            .Select(id => BpConditionTable[id].progressToCompare as object)
+            .ToArray();
+        return string.Format(rawStr, formatArgs);
+    }
+}

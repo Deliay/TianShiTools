@@ -1,0 +1,119 @@
+@inject EndfieldLanguageProvider I18N
+@inject ItemTable Items
+@inject ItemTypeTable ItemTypes
+@inject SystemJumpTable JumpTable
+@inject UsableItemChestTable ItemChests
+@inject RewardTable RewardTable
+@inject SkillPatchTable Skills
+@inject WeaponBasicTable Weapons
+
+<div id="@TipId" class="item-panel @Styles">
+    <ItemIcon ItemId="@ItemId"></ItemIcon>
+    <div>
+        @if (ShowExtraInfo)
+        {
+            <div><b>@Title</b></div>
+            <div>@I18N[ItemTypes[Item.type].name]</div>
+        }
+        else
+        {
+            <div><b>@SimpleTitle</b></div>
+        }
+    </div>
+</div>
+
+@if (ShowTips)
+{
+    <FluentTooltip Anchor="@TipId">
+        <div class="item-description">
+            @if (Item.desc.id != 0)
+            {
+                <p>
+                    <FluentLabel Typo="Typography.Subject">物品效果</FluentLabel>
+                    @I18N[Item.desc]
+                </p>
+            }
+
+            @if (Item.decoDesc.id != 0)
+            {
+                <p>
+                    <FluentLabel Typo="Typography.Subject">物品描述</FluentLabel>
+                    @I18N[Item.decoDesc]
+                </p>
+            }
+
+            @if (Item.noObtainWayHint.id != 0)
+            {
+                <p>@I18N[Item.noObtainWayHint]</p>
+            }
+
+            @if (Item.obtainWayIds.Length > 0)
+            {
+                <div class="obtain-ways">
+                    <FluentLabel Typo="Typography.Subject">获取方式</FluentLabel>
+                    <ul>
+                        @foreach (var itemObtainWayId in Item.obtainWayIds)
+                        {
+                            var way = JumpTable[itemObtainWayId];
+                            <li><TipsIcon IconId="@way.iconId" /> @I18N[way.desc]</li>
+                        }
+                    </ul>
+                </div>
+            }
+
+            @if (ItemChests.TryGetValue(ItemId, out var chest))
+            {
+                if (chest.rewardIdList.Count > 0)
+                {
+                    var allRewards = chest.rewardIdList.Select(rewardId => RewardTable[rewardId]).ToList();
+                    var fixedReward = allRewards.SelectMany(reward => reward.itemBundles).ToList();
+                    var probReward = allRewards.SelectMany(reward => reward.probItemBundles).ToList();
+                    if (fixedReward.Count > 0)
+                    {
+                        <p><b>固定奖励：</b></p>
+                        <ItemList Items="fixedReward"/>
+                    }
+
+                    if (probReward.Count > 0)
+                    {
+                        <p><b>随机奖励：</b></p>
+                        <ItemList Items="probReward"/>
+                    }
+                }
+            }
+
+            @if (Item.type == ItemType.Weapon)
+            {
+                var weapon = Weapons[Item.id];
+                var skills = weapon.weaponSkillList.Select(skillId => Skills[skillId].GetMaxData());
+                <FluentLabel Typo="Typography.Subject">武器信息</FluentLabel>
+                <ul>
+                    @foreach (var skill in skills)
+                    {
+                        <li>
+                            <b>@I18N[skill.skillName]</b>
+                            @if (!skill.description.IsEmpty)
+                            {
+                                <p>@I18N[skill.description]</p>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </FluentTooltip>
+}
+
+@code {
+    [Parameter] public required string ItemId { get; set; }
+    [Parameter] public required int Amount { get; set; }
+    [Parameter] public required bool ShowTips { get; set; } = true;
+    [Parameter] public required bool ShowExtraInfo { get; set; } = true;
+
+    private string TipId { get; } = Guid.NewGuid().ToString();
+    private ItemData Item => Items[ItemId];
+    private string Title => $"{I18N[Item.name]} * {Amount}";
+    private string SimpleTitle => $"*{Amount}";
+    private string Styles => $"{(ShowExtraInfo ? "extra-info" : "")}";
+
+}

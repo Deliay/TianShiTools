@@ -1,0 +1,14 @@
+@inject BattlePassTaskTable BpTaskTable
+
+<div>
+    @foreach (var task in Tasks)
+    {
+        <TaskPanel BpTask="task"></TaskPanel>
+    }
+</div>
+
+@code {
+    [Parameter] public BattlePassTaskGroupTableData Data { get; set; }
+
+    private IEnumerable<BattlePassTaskTableData> Tasks => BpTaskTable.GetTasks(Data);
+}

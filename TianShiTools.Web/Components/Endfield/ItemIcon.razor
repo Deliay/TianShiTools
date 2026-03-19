@@ -1,0 +1,13 @@
+@inject ItemTable Items
+
+<img alt="@Items[ItemId].id" src="@GetItemUrl(ItemId)" style="width: @Size">
+
+@code {
+    [Parameter]public string ItemId { get; set; }
+    [Parameter] public string Size { get; set; } = "4rem";
+    
+    private static string GetItemUrl(string itemId)
+    {
+        return $"https://www.akedata.top/public/images/item/itemiconbig/{itemId}.png";
+    }
+}

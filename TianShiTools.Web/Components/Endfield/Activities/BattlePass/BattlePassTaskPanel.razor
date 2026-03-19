@@ -1,0 +1,24 @@
+@inject BattlePassTaskGroupTable BpTaskGroupTable
+@inject BattlePassTaskLabelTable BpTaskLabelTable
+@inject EndfieldLanguageProvider I18N
+
+<FluentTabs>
+    @foreach (var taskGroup in BpTaskGroupTable.GetSeasonGroups(BpSeason))
+    {
+        <FluentTab Label="@GetGroupName(taskGroup)">
+            <TaskGroupPanel Data="taskGroup"></TaskGroupPanel>
+        </FluentTab>
+    }
+</FluentTabs>
+
+@code {
+    [Parameter] public BattlePassSeasonTableData BpSeason { get; set; }
+
+    private string GetGroupName(BattlePassTaskGroupTableData group)
+    {
+        if (!group.name.IsEmpty) return I18N[group.name];
+        return !BpTaskLabelTable.TryGetValue(group.labelId, out var label) 
+            ? "未知" 
+            : $"{I18N[label.name]}";
+    }
+}

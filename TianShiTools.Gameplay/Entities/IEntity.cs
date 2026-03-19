@@ -1,6 +1,5 @@
 namespace TianShiTools.Gameplay.Entities;
 
-public interface IEntity
+public interface IEntity : IHasMetadata
 {
-    
 }

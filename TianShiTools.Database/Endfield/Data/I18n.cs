@@ -32,6 +32,8 @@ public static class Languages
 
 public readonly record struct I18nRef(long id, string text)
 {
+    public bool IsEmpty => id == 0;
+    
     public string ToString<T>(I18N<T> dict) where T : ILocale
     {
         return dict[id];

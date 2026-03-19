@@ -3,6 +3,7 @@ using TianShiTools.Database.Endfield.Extensions;
 using TianShiTools.Gameplay.Entities.Characters;
 using TianShiTools.Gameplay.Entities.Equipments.Armors;
 using TianShiTools.Gameplay.Entities.Equipments.Weapons;
+using TianShiTools.Gameplay.Scenes;
 
 namespace TianShiTools.Gameplay.Extensions;
 
@@ -20,6 +21,10 @@ public static class GameplayInjectionExtensions
             services.AddSingleton<ArmorFactory>();
             services.AddSingleton<CharacterFactory>();
             services.AddSingleton<SpecialCharacterFactory>();
+
+            services.AddTransient<GameplayEventRepository>();
+            services.AddTransient<GameplayEventDispatcher>();
+            services.AddTransient<GameplayScene>();
         }
     }
 }

@@ -1,0 +1,22 @@
+@rendermode InteractiveServer
+@page "/battle-pass"
+@inject BattlePassSeasonTable BattlePassSeasons
+@inject EndfieldLanguageProvider I18N
+<PageTitle>通行证一览</PageTitle>
+
+@{
+    var reverseList = BattlePassSeasons.Values.Reverse().ToList();
+}
+<FluentSelect @bind-SelectedOption="SelectedBp" Label="通行证" TOption="string" Placeholder="选择一个通行证查看详情" Items="@reverseList.Select(p => p.id)">
+    <OptionTemplate>@I18N[BattlePassSeasons[context].name]</OptionTemplate>
+</FluentSelect>
+
+@if (SelectedBp is { Length: > 0 })
+{
+    <BattlePassSeason Data="BattlePassSeasons[SelectedBp]" ExpandDefault="true"></BattlePassSeason>
+}
+
+@code {
+    private string? SelectedBp { get; set; }
+
+}

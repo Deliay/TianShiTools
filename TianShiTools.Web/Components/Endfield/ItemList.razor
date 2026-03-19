@@ -1,0 +1,9 @@
+<div class="item-list">
+    @foreach (var rewardItemBundle in Items)
+    {
+        <ItemPanel ItemId="@rewardItemBundle.id" Amount="rewardItemBundle.count" />
+    }
+</div>
+@code {
+    [Parameter] public IEnumerable<ItemStack> Items { get; set; } = [];
+}

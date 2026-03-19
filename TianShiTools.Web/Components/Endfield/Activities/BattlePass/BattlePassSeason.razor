@@ -1,0 +1,28 @@
+@inject UsableItemChestTable ItemChests
+@inject RewardTable RewardTable
+
+<FluentAccordion ExpandMode="AccordionExpandMode.Multi">
+    <FluentAccordionItem Heading="物品奖励" Expanded="ExpandDefault">
+        <ItemList Items="GetWeaponItems()"></ItemList>
+    </FluentAccordionItem>
+    <FluentAccordionItem Heading="升级任务" Expanded="true">
+        <BattlePassTaskPanel BpSeason="Data"></BattlePassTaskPanel>
+    </FluentAccordionItem>
+</FluentAccordion>
+
+
+@code {
+    [Parameter] public BattlePassSeasonTableData Data { get; set; }
+    [Parameter] public bool ExpandDefault { get; set; } = false;
+
+    private IEnumerable<ItemStack> GetWeaponItems()
+    {
+        yield return new ItemStack(Data.weaponBoxId, 1);
+        if (!ItemChests.TryGetValue(Data.weaponBoxId, out var chest)) yield break;
+        
+        foreach (var itemStack in chest.rewardIdList.SelectMany(rewardId => RewardTable[rewardId].itemBundles))
+        {
+            yield return itemStack;
+        }
+    }
+}

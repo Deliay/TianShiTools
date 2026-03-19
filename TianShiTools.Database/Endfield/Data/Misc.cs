@@ -12,3 +12,14 @@ public enum IconBgType
     Cryst = 4,
     Natural = 6,
 }
+
+public readonly record struct SystemJumpTableData(
+    int bindSystem,
+    I18nRef desc,
+    string iconId,
+    string id,
+    string phaseArgs,
+    string phaseId
+);
+
+public class SystemJumpTable : DataTable<SystemJumpTable, SystemJumpTableData>;

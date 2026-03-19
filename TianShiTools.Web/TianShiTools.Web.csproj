@@ -27,4 +27,9 @@
     <ItemGroup>
       <Folder Include="Utils\" />
     </ItemGroup>
+
+    <ItemGroup>
+      <AdditionalFiles Include="Components\Endfield\Activities\BattlePass\BattlePassSeason.razor" />
+      <AdditionalFiles Include="Components\Endfield\Activities\BattlePass\FoodSubmission.razor" />
+    </ItemGroup>
 </Project>

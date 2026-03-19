@@ -1,6 +1,5 @@
 using TianShiTools.Web.Components;
 using Microsoft.FluentUI.AspNetCore.Components;
-using TianShiTools.Database.Endfield.Extensions;
 using TianShiTools.Web.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);

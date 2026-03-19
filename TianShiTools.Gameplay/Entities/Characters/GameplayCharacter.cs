@@ -10,12 +10,12 @@ public abstract class GameplayCharacter(
     CharacterPotentialTable potentialTable,
     PotentialTalentEffectTable potentialTalentEffectTable,
     CharGrowthTable charGrowthTable,
-    string characterId) : IHasAbility
+    string characterId) : AbstractEntity
 {
     public string Id => Table.charId;
     public Character Table => charaTable[characterId];
     public int Level { get; set => field = Math.Min(90, Math.Max(1, value)); } = 90;
-    public int Potential { get; set => field = Math.Min(5, Math.Max(1, value)); } = 0;
+    public int Potential { get; set => field = Math.Min(5, Math.Max(0, value)); } = 0;
     public CharacterAttributeList TableAttributes => Table.FindAttribute(AttributeType.Level, Level);
     public IEnumerable<(CharacterPotential, PotentialTalentEffectData)> AvailablePotentialEffects =>
         potentialTable[Table].GetPotentialByLevel(Potential)
@@ -50,7 +50,7 @@ public abstract class GameplayCharacter(
         }
     }
     
-    public virtual AbilityContainer GetAbilities()
+    public override AbilityContainer GetAbilities()
     {
         var container = new AbilityContainer();
         // level
