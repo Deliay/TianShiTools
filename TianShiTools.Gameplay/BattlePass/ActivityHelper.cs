@@ -1,4 +1,4 @@
-namespace TianShiTools.Gameplay.Activities;
+namespace TianShiTools.Gameplay.BattlePass;
 
 public class ActivityHelper
 {

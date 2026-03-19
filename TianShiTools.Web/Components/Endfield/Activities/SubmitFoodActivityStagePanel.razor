@@ -1,10 +1,23 @@
 @inject SubmitItem SubmitItem
 @inject ActivityConditionalMultiStageTable StageTable
 @inject ActivitySubmitFoodTable SubmitFoodTable
+@inject RewardTable RewardTable
 @inject EndfieldLanguageProvider I18N
 
-<FluentLabel Typo="Typography.Subject">活动阶段</FluentLabel>
 <FluentAccordion Style="width: 100%">
+    <FluentAccordionItem Heading="任务物品 & 奖励汇总" Expanded="true">
+        <FluentStack Orientation="Orientation.Vertical">
+            <div>
+                <FluentLabel Typo="Typography.Subject">任务物品</FluentLabel>
+                <ItemList Items="@AllRequirements"></ItemList>
+            </div>
+            <div>
+                <FluentLabel Typo="Typography.Subject">所有奖励</FluentLabel>
+                <ItemList Items="@AllRewards"></ItemList>
+            </div>
+        </FluentStack>
+    </FluentAccordionItem>
+    <FluentLabel Typo="Typography.Subject">活动阶段</FluentLabel>
     @foreach (var submission in SubmitFoodTable.Values)
     {
         var submitItem = SubmitItem[submission.submitItemId];
@@ -53,4 +66,21 @@
     [Parameter] public ActivityData Data { get; set; }
 
     private ActivityConditionalMultiStageTableData StageTableData => StageTable[Data.id];
+
+    private IEnumerable<ItemStack> AllRewards => StageTableData.stageList.Values
+        .Where(s => s.rewardId is { Length: > 0 })
+        .Select(s => RewardTable[s.rewardId])
+        .SelectMany(s => s.itemBundles)
+        .GroupBy(s => s.id)
+        .Select(p => new ItemStack(p.Key, p.Sum(i => i.count)));
+
+    private IEnumerable<ItemStack> AllRequirements => SubmitFoodTable.Values
+        .Select(t => SubmitItem[t.submitItemId])
+        .SelectMany(t => t.paramData)
+        .SelectMany(t => t.paramList[0].valueStringList!
+            .Zip(t.paramList[1].valueIntList!)
+            .Select((pair) => new ItemStack(pair.First, pair.Second)))
+        .GroupBy(s => s.id)
+        .Select(p => new ItemStack(p.Key, p.Sum(i => i.count)));
+
 }

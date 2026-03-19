@@ -43,7 +43,10 @@
 
             @if (Item.noObtainWayHint.id != 0)
             {
-                <p>@I18N[Item.noObtainWayHint]</p>
+                <p>
+                    <FluentLabel Typo="Typography.Subject">制作方式</FluentLabel>
+                    @I18N[Item.noObtainWayHint]
+                </p>
             }
 
             @if (Item.obtainWayIds.Length > 0)
