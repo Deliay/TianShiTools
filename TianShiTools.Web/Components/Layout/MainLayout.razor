@@ -18,8 +18,9 @@
         <FluentSpacer/>
         <a href="https://learn.microsoft.com/zh-cn/aspnet/core/blazor/?view=aspnetcore-10.0" target="_blank">Powered by ASP.NET Core Blazor</a>
     </FluentFooter>
-    <FluentDialogProvider />
+    <FluentDialogProvider @rendermode="InteractiveServer"  />
     <FluentTooltipProvider @rendermode="InteractiveServer" />
+    <FluentMenuProvider @rendermode="InteractiveServer"  />
 </FluentLayout>
 
 <div id="blazor-error-ui" data-nosnippet>

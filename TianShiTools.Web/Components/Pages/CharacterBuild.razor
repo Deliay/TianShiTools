@@ -4,7 +4,6 @@
 @page "/build"
 @implements IDisposable
 <PageTitle>面板计算</PageTitle>
-<h3>面板计算</h3>
 
 <FluentGrid>
     <FluentGridItem sm="6" xs="12">
@@ -104,6 +103,7 @@
         if (characterId is null)
         {
             _character = null;
+            SelectedWeaponId = null;
         }
         else
         {

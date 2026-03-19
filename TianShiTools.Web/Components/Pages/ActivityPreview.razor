@@ -1,0 +1,32 @@
+@rendermode InteractiveServer
+@inject ActivityTable Activities
+@inject ActivityTagTable ActivityTags
+@inject EndfieldLanguageProvider I18N
+@page "/activities"
+<PageTitle>活动一览</PageTitle>
+<FluentStack Orientation="Orientation.Vertical">
+    <FluentSelect TOption="string" Label="活动" Placeholder="选择一个活动查看详情" @bind-SelectedOption="SelectedActivity" Items="ReversedBattlePass" Height="20rem">
+        <OptionTemplate>@GetOptionText(context)</OptionTemplate>
+    </FluentSelect>
+
+    @if (SelectedActivity is { Length: > 0 })
+    {
+        <ActivityPanel Data="Activities[SelectedActivity]" />
+    }
+</FluentStack>
+@code {
+    private string? SelectedActivity { get; set; }
+    private IEnumerable<string> ReversedBattlePass => Activities.Values
+        .Select(p => p.id)
+        .Reverse();
+
+    private string GetOptionText(string id)
+    {
+        var activity = Activities[id];
+        var activityTag = string.Join('|', activity.tagIds
+            .Select((tagId) => ActivityTags[tagId])
+            .Select((tag) => I18N[tag.name]));
+        var tagPrefix = activityTag is { Length: > 0 } ? $"({activityTag}) " : "";
+        return $"{tagPrefix}{I18N[activity.name]}";
+    }
+}

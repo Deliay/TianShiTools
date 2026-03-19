@@ -1,0 +1,25 @@
+@inject EndfieldLanguageProvider I18N
+
+<FluentStack Orientation="Orientation.Vertical">
+    <FluentLabel Typo="Typography.Subject">@I18N[Data.name]</FluentLabel>
+    <FluentLabel Typo="Typography.Body">@I18N[Data.desc]</FluentLabel>
+
+    <FluentAccordion Style="width: 100%">
+        <FluentAccordionItem Heading="活动奖励" Expanded="true">
+            @if (HasReward)
+            {
+                <RewardPanel RewardIds="@RewardIds"/>
+            }
+            else
+            {
+                <FluentLabel>暂无数据</FluentLabel>
+            }
+        </FluentAccordionItem>
+    </FluentAccordion>
+    <ActivityStagePanel Data="@Data"></ActivityStagePanel>
+</FluentStack>
+@code {
+    [Parameter] public ActivityData Data { get; set; }
+    private bool HasReward => Data.rewardId is { Length: > 0 };
+    private IEnumerable<string> RewardIds => Data.rewardId is { Length: > 0 } ? [Data.rewardId] : [];
+}

@@ -3,7 +3,6 @@
 @inject ItemTypeTable ItemTypes
 @inject SystemJumpTable JumpTable
 @inject UsableItemChestTable ItemChests
-@inject RewardTable RewardTable
 @inject SkillPatchTable Skills
 @inject WeaponBasicTable Weapons
 
@@ -65,20 +64,7 @@
             {
                 if (chest.rewardIdList.Count > 0)
                 {
-                    var allRewards = chest.rewardIdList.Select(rewardId => RewardTable[rewardId]).ToList();
-                    var fixedReward = allRewards.SelectMany(reward => reward.itemBundles).ToList();
-                    var probReward = allRewards.SelectMany(reward => reward.probItemBundles).ToList();
-                    if (fixedReward.Count > 0)
-                    {
-                        <p><b>固定奖励：</b></p>
-                        <ItemList Items="fixedReward"/>
-                    }
-
-                    if (probReward.Count > 0)
-                    {
-                        <p><b>随机奖励：</b></p>
-                        <ItemList Items="probReward"/>
-                    }
+                    <RewardPanel RewardIds="@chest.rewardIdList" />
                 }
             }
 

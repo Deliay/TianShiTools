@@ -2,7 +2,7 @@
 @inject AttributeShowConfigTable ShowConfigTable
 @inject ArmorFactory ArmorFactory
 
-<FluentGrid Spacing="0">
+<FluentGrid Spacing="0" Style="width: 100%">
     <FluentGridItem xs="12">
         <EquipmentSelector 
             @bind-SelectedEquipId:get="SelectedEquipId"
@@ -31,6 +31,7 @@
 
     private string GetAttrDisplayName(EquipDisplayAttributeModifierData attr)
     {
+        if (ShowConfigTable[attr.attrType].list[0].name.IsEmpty) return $"{attr.attrType}";
         return I18N[ShowConfigTable[attr.attrType].list[0].name];
     }
     

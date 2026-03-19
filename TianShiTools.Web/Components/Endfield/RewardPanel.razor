@@ -1,0 +1,28 @@
+@inject RewardTable RewardTable
+@{
+    var allRewards = RewardIds.Where(rewardId => rewardId is { Length: > 0 })
+        .Select(rewardId => RewardTable[rewardId]).ToList();
+    var fixedReward = allRewards.SelectMany(reward => reward.itemBundles).ToList();
+    var probReward = allRewards.SelectMany(reward => reward.probItemBundles).ToList();
+}
+
+@if (fixedReward.Count > 0)
+{
+    <FluentLabel Typo="Typography.Subject"><b>固定奖励</b></FluentLabel>
+    <ItemList Items="fixedReward"/>
+}
+
+@if (fixedReward.Count > 0 && probReward.Count > 0)
+{
+    <FluentDivider Orientation="Orientation.Vertical" />
+}
+
+@if (probReward.Count > 0)
+{
+    <FluentLabel Typo="Typography.Subject"><b>随机奖励</b></FluentLabel>
+    <ItemList Items="probReward"/>
+}
+
+@code {
+    [Parameter] public required IEnumerable<string> RewardIds { get; set; }
+}

@@ -1,0 +1,56 @@
+@inject SubmitItem SubmitItem
+@inject ActivityConditionalMultiStageTable StageTable
+@inject ActivitySubmitFoodTable SubmitFoodTable
+@inject EndfieldLanguageProvider I18N
+
+<FluentLabel Typo="Typography.Subject">活动阶段</FluentLabel>
+<FluentAccordion Style="width: 100%">
+    @foreach (var submission in SubmitFoodTable.Values)
+    {
+        var submitItem = SubmitItem[submission.submitItemId];
+        var stage = StageTableData.stageList[submission.stageId];
+        <FluentAccordionItem Expanded="true">
+            <HeadingTemplate>
+                <b>@I18N[submission.name]</b>
+            </HeadingTemplate>
+            <ChildContent>
+                <FluentStack Orientation="Orientation.Vertical">
+                    <FluentStack>
+                        <div>
+                            <FluentLabel Typo="Typography.Subject"><b>需要</b></FluentLabel>
+                            @foreach (var submitParamData in submitItem.paramData)
+                            {
+                                var items = submitParamData.paramList[0].valueStringList!
+                                    .Zip(submitParamData.paramList[1].valueIntList!)
+                                    .Select((pair) => new ItemStack(pair.First, pair.Second));
+
+                                <ItemList Items="items"/>
+                            }
+                        </div>
+                        @if (stage.rewardId is { Length: > 0 })
+                        {
+                            IEnumerable<string> stageRewardIds = [stage.rewardId];
+                            <div>
+                                <RewardPanel RewardIds="@stageRewardIds"></RewardPanel>
+                            </div>
+                        }
+                    </FluentStack>
+                    <div>
+                        <FluentLabel Typo="Typography.Subject">菜品简介</FluentLabel>
+                        <FluentLabel Typo="Typography.Body">@I18N[submission.submitDesc]</FluentLabel>
+                    </div>
+                    <div>
+                        <FluentLabel Typo="Typography.Subject">菜品备注</FluentLabel>
+                        <FluentLabel Typo="Typography.Body">@I18N[submission.noteDesc]</FluentLabel>
+                    </div>
+                </FluentStack>
+            </ChildContent>
+        </FluentAccordionItem>
+    }
+</FluentAccordion>
+
+@code {
+    [Parameter] public ActivityData Data { get; set; }
+
+    private ActivityConditionalMultiStageTableData StageTableData => StageTable[Data.id];
+}
