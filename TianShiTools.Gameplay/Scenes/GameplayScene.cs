@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using TianShiTools.Gameplay.Abilities;
 using TianShiTools.Gameplay.Entities.Characters;
 using TianShiTools.Gameplay.Scenes.Events;
 
@@ -8,6 +9,8 @@ public class GameplayScene(GameplayEventDispatcher dispatcher)
 {
     private readonly List<GameplayCharacter> _characters = [];
     public IEnumerable<GameplayCharacter> Characters => _characters;
+    private Dictionary<GameplayCharacter, AbilityContainer> _abilityContainers = new(); 
+    public IReadOnlyDictionary<GameplayCharacter, AbilityContainer> AbilityContainers => _abilityContainers;
 
     private int _currentFrame = 0;
     
@@ -19,6 +22,7 @@ public class GameplayScene(GameplayEventDispatcher dispatcher)
     public void AddCharacter(GameplayCharacter character)
     {
         _characters.Add(character);
+        _abilityContainers.Add(character, character.GetAbilities());
         dispatcher.InvokeEvent(this, new CharacterAddToSceneEvent(_currentFrame, character));
     }
 }
