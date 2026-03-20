@@ -2,7 +2,7 @@ using TianShiTools.Gameplay.Abilities;
 
 namespace TianShiTools.Gameplay.Entities;
 
-public abstract class AbstractEntity : IHasMetadata, IHasAbility
+public abstract class AbstractEntity : IEntity, IHasMetadata, IHasAbility
 {
     private readonly Dictionary<string, object?> _metadata = [];
     

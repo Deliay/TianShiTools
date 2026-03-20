@@ -2,7 +2,7 @@
 @inject ActivityTable Activities
 @inject ActivityTagTable ActivityTags
 @inject EndfieldLanguageProvider I18N
-@page "/activities"
+@page "/data/activities"
 <PageTitle>活动一览</PageTitle>
 <FluentStack Orientation="Orientation.Vertical">
     <FluentSelect TOption="string" Label="活动" Placeholder="选择一个活动查看详情" @bind-SelectedOption="SelectedActivity" Items="ReversedBattlePass" Height="20rem">

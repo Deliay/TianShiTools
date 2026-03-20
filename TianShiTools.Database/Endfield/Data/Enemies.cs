@@ -43,7 +43,7 @@ public readonly record struct EnemyAbilityDesc(
 public class EnemyAbilityDescTable : DataTable<EnemyAbilityDescTable, EnemyAbilityDesc> {}
 
 public readonly record struct EnemyDisplayInfo(
-    string abilityDescIds,
+    string[] abilityDescIds,
     I18nRef description,
     string enemyId,
     I18nRef name,

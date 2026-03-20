@@ -19,6 +19,7 @@ public static class EndfieldDataExtensions
             foreach (var tableType in tableTypes)
             {
                 if (RegisteredTypes.Contains(tableType)) continue;
+                if (tableType.ContainsGenericParameters) continue;
                 await services.AddTableLoadAsync(tableType, tableCfgDir, cancellationToken);
                 RegisteredTypes.Add(tableType);
             }
@@ -45,17 +46,25 @@ public static class EndfieldDataExtensions
             RegisteredTypes.Add(typeof(T));
         }
 
+        public async ValueTask AddAllDataTable(string tableCfgDir, CancellationToken cancellationToken = default)
+        {
+            foreach (var dataTableType in GetAllDataTableTypes())
+            {
+                await services.AddTableLoadAsync(dataTableType, tableCfgDir, cancellationToken);
+            }
+        }
+
         private async ValueTask AddTableLoadAsync(Type type, string tableCfgDir,
             CancellationToken cancellationToken = default)
         {
             var instance = await LoadDataTable(type, tableCfgDir, cancellationToken);
             services.AddSingleton(type, instance);
+            services.AddSingleton(typeof(IDataTableInFile), instance);
         }
     }
 
-    private static BindingFlags DefaultFlags =
-        BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-    
+    private const BindingFlags DefaultFlags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
     extension(Assembly assembly)
     {
         private IEnumerable<Type> SearchAssemblyDataTableRequirements()
@@ -74,6 +83,7 @@ public static class EndfieldDataExtensions
     {
         return typeof(IDataTableInFile).Assembly.GetTypes()
             .Where(t => t.IsAssignableTo(typeof(IDataTableInFile)))
+            .Where(t => t is { IsInterface: false, ContainsGenericParameters: false })
             .ToHashSet();
     }
 

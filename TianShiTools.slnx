@@ -1,5 +1,4 @@
 <Solution>
-  <Project Path="TianShiTools.AgentCli/TianShiTools.AgentCli.csproj" />
   <Project Path="TianShiTools.Database\TianShiTools.Database.csproj" />
   <Project Path="TianShiTools.Gameplay/TianShiTools.Gameplay.csproj" />
   <Project Path="TianShiTools.Playground/TianShiTools.Playground.csproj" />

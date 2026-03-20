@@ -6,9 +6,13 @@
     <nav class="sitenav" aria-labelledby="main-menu">
         <FluentNavMenu Id="main-menu" Collapsible="true" Width="250" Title="Navigation menu" @bind-Expanded="expanded" CustomToggle="true">
             <FluentNavLink Href="/" Match="NavLinkMatch.All" Icon="@(new Icons.Regular.Size20.Home())" IconColor="Color.Accent">主页</FluentNavLink>
-            <FluentNavLink Href="build" Icon="@(new Icons.Regular.Size20.Person())" IconColor="Color.Accent">面板计算</FluentNavLink>
-            <FluentNavLink Href="battle-pass" Icon="@(new Icons.Regular.Size20.Board())" IconColor="Color.Accent">通行证一览</FluentNavLink>
-            <FluentNavLink Href="activities" Icon="@(new Icons.Regular.Size20.BroadActivityFeed())" IconColor="Color.Accent">活动一览</FluentNavLink>
+            <FluentNavGroup Title="数据库" Icon="@(new Icons.Regular.Size20.Database())" Expanded="true">
+                <FluentNavLink Href="/data/battle-pass" Icon="@(new Icons.Regular.Size20.Board())" IconColor="Color.Accent">通行证</FluentNavLink>
+                <FluentNavLink Href="/data/activities" Icon="@(new Icons.Regular.Size20.BroadActivityFeed())" IconColor="Color.Accent">活动</FluentNavLink>
+            </FluentNavGroup>
+            <FluentNavGroup Title="模拟" Icon="@(new Icons.Regular.Size20.ChartMultiple())" Expanded="true">
+                <FluentNavLink Href="/simulator/build" Icon="@(new Icons.Regular.Size20.Person())" IconColor="Color.Accent">面板计算</FluentNavLink>
+            </FluentNavGroup>
         </FluentNavMenu>
     </nav>
 </div>

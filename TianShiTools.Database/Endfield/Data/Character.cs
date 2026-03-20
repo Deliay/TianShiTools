@@ -187,7 +187,7 @@ public class CharGrowthTable : DataTable<CharGrowthTable, CharacterGrowth>
 
 public readonly record struct CharacterLevelUp(int exp, int gold);
 
-public class CharacterLevelUpTable : DataTable<CharacterLevelUpTable, CharacterLevelUp> {}
+public class CharacterLevelUpTable : Dictionary<string, CharacterLevelUp> {}
 
 public readonly record struct CharacterType(
     string charTypeId,
@@ -196,7 +196,7 @@ public readonly record struct CharacterType(
     string icon,
     I18nRef name);
 
-public class CharacterTypeTable : DataTable<CharacterTypeTable, CharacterType> {}
+public class CharacterTypeTable : Dictionary<string, CharacterType> {}
 
 public enum TalentNodeType
 {
