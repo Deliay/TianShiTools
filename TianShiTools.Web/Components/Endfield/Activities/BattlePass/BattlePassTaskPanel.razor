@@ -2,10 +2,10 @@
 @inject BattlePassTaskLabelTable BpTaskLabelTable
 @inject EndfieldLanguageProvider I18N
 
-<FluentTabs>
-    @foreach (var taskGroup in BpTaskGroupTable.GetSeasonGroups(BpSeason))
+<FluentTabs @bind-ActiveTabId="_currentActiveTabId">
+    @foreach (var taskGroup in _list)
     {
-        <FluentTab Label="@GetGroupName(taskGroup)">
+        <FluentTab Id="@taskGroup.groupId" Label="@GetGroupName(taskGroup)" DeferredLoading="true">
             <TaskGroupPanel Data="taskGroup"></TaskGroupPanel>
         </FluentTab>
     }
@@ -13,6 +13,16 @@
 
 @code {
     [Parameter] public BattlePassSeasonTableData BpSeason { get; set; }
+
+    private IEnumerable<BattlePassTaskGroupTableData> _list = [];
+    private string _currentActiveTabId = "";
+
+    protected override void OnInitialized()
+    {
+        var list = BpTaskGroupTable.GetSeasonGroups(BpSeason).ToList();
+        _list = list;
+        _currentActiveTabId = list[0].groupId;
+    }
 
     private string GetGroupName(BattlePassTaskGroupTableData group)
     {

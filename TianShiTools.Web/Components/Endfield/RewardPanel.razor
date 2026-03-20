@@ -9,7 +9,7 @@
 @if (fixedReward.Count > 0)
 {
     <FluentLabel Typo="Typography.Subject"><b>固定奖励</b></FluentLabel>
-    <ItemList Items="fixedReward"/>
+    <ItemList Items="fixedReward" HiddenAmount="@HiddenAmount"/>
 }
 
 @if (fixedReward.Count > 0 && probReward.Count > 0)
@@ -20,9 +20,10 @@
 @if (probReward.Count > 0)
 {
     <FluentLabel Typo="Typography.Subject"><b>随机奖励</b></FluentLabel>
-    <ItemList Items="probReward"/>
+    <ItemList Items="@probReward" HiddenAmount="@HiddenAmount" />
 }
 
 @code {
     [Parameter] public required IEnumerable<string> RewardIds { get; set; }
+    [Parameter] public bool HiddenAmount { get; set; } = false;
 }

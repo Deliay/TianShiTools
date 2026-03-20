@@ -8,7 +8,7 @@
         <FluentAccordionItem Heading="奖励预览" Expanded="true">
             @if (HasReward)
             {
-                <RewardPanel RewardIds="@RewardIds"/>
+                <RewardPanel RewardIds="@RewardIds" HiddenAmount="true" />
             }
             else
             {
