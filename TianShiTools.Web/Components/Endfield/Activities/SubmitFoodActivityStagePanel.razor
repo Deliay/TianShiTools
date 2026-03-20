@@ -18,11 +18,11 @@
         </FluentStack>
     </FluentAccordionItem>
     <FluentLabel Typo="Typography.Subject">活动阶段</FluentLabel>
-    @foreach (var submission in SubmitFoodTable.Values)
+    @foreach (var submission in SubmitFoodTable.Values.OrderBy(p => p.stageId))
     {
         var submitItem = SubmitItem[submission.submitItemId];
         var stage = StageTableData.stageList[submission.stageId];
-        <FluentAccordionItem Expanded="true">
+        <FluentAccordionItem Id="@submission.stageId" Expanded="true">
             <HeadingTemplate>
                 <b>@I18N[submission.name]</b>
             </HeadingTemplate>
@@ -48,19 +48,22 @@
                             </div>
                         }
                     </FluentStack>
-                    <div>
-                        <FluentLabel Typo="Typography.Subject">菜品简介</FluentLabel>
-                        <FluentLabel Typo="Typography.Body">@I18N[submission.submitDesc]</FluentLabel>
-                    </div>
-                    <div>
-                        <FluentLabel Typo="Typography.Subject">菜品备注</FluentLabel>
-                        <FluentLabel Typo="Typography.Body">@I18N[submission.noteDesc]</FluentLabel>
-                    </div>
                 </FluentStack>
             </ChildContent>
         </FluentAccordionItem>
+        <FluentTooltip Anchor="@submission.stageId">
+            <div>
+                <FluentLabel Typo="Typography.Subject">菜品简介</FluentLabel>
+                <FluentLabel Typo="Typography.Body">@I18N[submission.submitDesc]</FluentLabel>
+            </div>
+            <div>
+                <FluentLabel Typo="Typography.Subject">菜品备注</FluentLabel>
+                <FluentLabel Typo="Typography.Body">@I18N[submission.noteDesc]</FluentLabel>
+            </div>
+        </FluentTooltip>
     }
 </FluentAccordion>
+
 
 @code {
     [Parameter] public ActivityData Data { get; set; }
@@ -75,6 +78,7 @@
         .Select(p => new ItemStack(p.Key, p.Sum(i => i.count)));
 
     private IEnumerable<ItemStack> AllRequirements => SubmitFoodTable.Values
+        .OrderBy(p => p.stageId)
         .Select(t => SubmitItem[t.submitItemId])
         .SelectMany(t => t.paramData)
         .SelectMany(t => t.paramList[0].valueStringList!
