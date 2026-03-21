@@ -23,3 +23,20 @@ public readonly record struct SystemJumpTableData(
 );
 
 public class SystemJumpTable : DataTable<SystemJumpTable, SystemJumpTableData>;
+
+public readonly record struct RichTextStyle(
+    string id,
+    string[] postDef,
+    string[] preDef);
+
+public class RichTextStyleTable : DataTable<RichTextStyleTable, RichTextStyle>;
+
+public readonly record struct HyperlinkText(
+    I18nRef desc,
+    string iconPath,
+    string id,
+    string jumpWikiId,
+    string name,
+    string richTextId);
+
+public class HyperlinkTextTable : DataTable<HyperlinkTextTable, HyperlinkText>;

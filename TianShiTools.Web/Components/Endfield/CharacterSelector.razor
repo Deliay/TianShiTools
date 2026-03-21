@@ -46,7 +46,7 @@
     private static string GetCharacterAvatar(Character chara)
     {
         var charId = chara.charId == "chr_9000_endmin" ? "chr_0003_endminf" : chara.charId;
-        return $"https://www.akedata.top/public/images/character/charremoteicon/icon_{charId}.png";
+        return $"assets/icon_{charId}.webp";
     }
     
     protected override async Task OnInitializedAsync()

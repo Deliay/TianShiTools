@@ -1,0 +1,60 @@
+@using System.Text.RegularExpressions
+@inject RichTextStyleTable RichStyles
+
+@Renderer()
+
+@code {
+    [Parameter] public string Text { get; set; }
+
+    private static string ProcessPreMarkup(string pre)
+    {
+        pre = MatchColorRegex.Replace(pre, $"<span style='color: $1'>");
+        
+        return pre;
+    }
+
+    private static string ProcessPostMarkup(string post)
+    {
+        post = post.Replace("</color>", "</span>");
+
+        return post;
+    }
+
+    private RenderFragment Renderer() => builder =>
+    {
+        var seqIndex = 0;
+        var seq = () => seqIndex++;
+        
+        var lastIndex = 0;
+        foreach (Match match in MatchTagRegex.Matches(Text))
+        {
+            if (match.Index > lastIndex)
+            {
+                builder.AddContent(seq(), Text.Substring(lastIndex, match.Index - lastIndex));
+            }
+
+            var mode = match.Groups[1].Value;
+            var key = match.Groups[2].Value;
+            if (mode == "#")
+            {
+                builder.AddContent(seq(), RenderTip(key));
+            }
+            
+            
+            
+        }
+        var replacedStrings = MatchTagRegex.Replace(Text, match =>
+        {
+            var tag = match.Groups[2].Value;
+            return RichStyles.TryGetValue(tag, out var style)
+                ? $"{ProcessPreMarkup(style.preDef[0])}{match.Groups[3].Value}{ProcessPostMarkup(style.postDef[0])}"
+                : match.Groups[0].Value;
+        });
+        var markupString = (MarkupString)replacedStrings;
+    };
+
+    private RenderFragment RenderTip(string key)
+    {
+        return @<p>Not Implemented</p>;
+    }
+}

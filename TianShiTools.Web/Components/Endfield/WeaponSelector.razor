@@ -41,7 +41,7 @@
     private string GetWeaponAvatar(string weaponId)
     {
         var weapon = WeaponBasicTable[weaponId];
-        return $"https://www.akedata.top/public/images/weapon/icon/{weapon.weaponId}.png";
+        return $"assets/{weapon.weaponId}.webp";
     }
 
     protected override async Task OnInitializedAsync()

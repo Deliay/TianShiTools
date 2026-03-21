@@ -17,7 +17,7 @@
     </div>
 </div>
 
-@if (ShowTips)
+@if (ShowTips && !DisabledTipItem.Contains(ItemId))
 {
     <FluentTooltip Anchor="@TipId">
         <ItemTooltip ItemId="@ItemId"></ItemTooltip>
@@ -30,7 +30,8 @@
     [Parameter] public bool ShowAmount { get; set; } = true;
     [Parameter] public bool ShowTips { get; set; } = true;
     [Parameter] public bool ShowExtraInfo { get; set; } = true;
-
+    private static readonly HashSet<string> DisabledTipItem = ["item_cbp_exp"];
+    
     private string TipId { get; } = Guid.NewGuid().ToString()[..6];
     private ItemData Item => Items[ItemId];
     private string Name => $"{I18N[Item.name]}";
