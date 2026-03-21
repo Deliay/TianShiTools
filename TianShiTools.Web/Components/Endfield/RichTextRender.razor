@@ -1,6 +1,6 @@
 @inject RichTextStyleTable RichStyles
 
-@Renderer()
+@RendererV2()
 
 @code {
     [Parameter] public string Text { get; set; }
@@ -37,12 +37,42 @@
         var contentFrag = $"{prefix}{content}{suffix}";
         if (mode == "#")
         {
-            return @<RichTextTag ShowTips="@ShowTips" Content="@contentFrag" Tag="@tag"/>;
+            return @<RichTextTag ShowTips="@ShowTips" Tag="@tag">
+                       <Content>
+                           @((MarkupString)contentFrag)
+                       </Content>
+                   </RichTextTag>;
         }
+
         return @<span>@((MarkupString)contentFrag)</span>;
     }
 
-    private RenderFragment Renderer() => builder =>
+    private RenderFragment RenderTag(Match match, RenderFragment children) => builder =>
+    {
+        var mode = match.Groups[2].Value;
+        var tag = match.Groups[3].Value;
+
+        if (!RichStyles.TryGetValue(tag, out var style))
+        {
+            builder.AddContent(0, @<span>@children</span>);
+            return;
+        }
+        
+        
+        var prefix = ProcessPreMarkup(style.preDef[0]);
+        var suffix = ProcessPostMarkup(style.postDef[0]);
+
+        builder.OpenElement(0, prefix);
+
+        if (mode == "#")
+            builder.AddContent(1, @<RichTextTag ShowTips="@ShowTips" Content="@children" Tag="@tag"/>);
+        else
+            builder.AddContent(1, @<span>@children</span>);
+
+        builder.CloseElement();
+    };
+
+    private RenderFragment RendererV1() => builder =>
     {
         var seqIndex = 0;
         int Seq() => seqIndex++;
@@ -63,8 +93,66 @@
 
             lastIndex = match.Index + match.Length;
         }
+
         var suffix = Text[lastIndex..];
         builder.AddContent(Seq(), (MarkupString)ProcessPostMarkup(suffix));
     };
+
+    private RenderFragment RendererV2() => builder =>
+    {
+        var matches = MatchTagV2Regex.Matches(Text);
+        if (matches.Count == 0)
+        {
+            builder.AddContent(0, Text);
+            return;
+        }
+
+        builder.AddContent(0, Aggregate(Parse(matches)));
+
+        return;
+    };
+
+    IEnumerable<RenderFragment> Parse(MatchCollection incomingMatches)
+    {
+        Stack<(Match tag, List<RenderFragment> contents)> unenclosedTag = [];
+        var lastIndex = 0;
+        foreach (Match match in incomingMatches)
+        {
+            var prefix = Text[lastIndex..match.Index];
+            var prefixFrag = (MarkupString)ProcessPreMarkup(prefix);
+
+            if (HasUnenclosedTag()) LastContent().Add((r) => r.AddContent(0, prefixFrag));
+            else yield return (r) => r.AddContent(0, prefixFrag);
+
+            lastIndex = match.Index + match.Length;
+            if (match.Value == "</>")
+            {
+                var (tag, contents) = unenclosedTag.Pop();
+                var last = RenderTag(tag, Aggregate(contents));
+                if (HasUnenclosedTag()) LastContent().Add(last);
+                else yield return last;
+            }
+            else
+            {
+                unenclosedTag.Push((match, []));
+            }
+        }
+
+        yield break;
+
+        bool HasUnenclosedTag() => unenclosedTag.Count > 0;
+        List<RenderFragment> LastContent() => unenclosedTag.Peek().contents;
+    }
+
+    static RenderFragment Aggregate(IEnumerable<RenderFragment> contents)
+    {
+        return (r) =>
+        {
+            foreach (var (c, i) in contents.Select((c, i) => (c, i)))
+            {
+                r.AddContent(i, c);
+            }
+        };
+    }
 
 }

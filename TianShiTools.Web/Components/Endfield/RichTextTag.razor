@@ -3,7 +3,7 @@
 @rendermode InteractiveServer
 
 <span id="@TagId" @onmousedown="CallbackOnTextClicked" style="cursor: pointer">
-    <u>@((MarkupString)Content)</u>
+    <u>@(Content)</u>
     @if (Hyperlinks.ContainsKey(Tag) && RealShowTips)
     {
         <FluentOverlay Transparent="false" Visible="@RealShowTips" OnClose="CallbackOnDismissOverlay">
@@ -13,7 +13,7 @@
 </span>
 
 @code {
-    [Parameter] public required string Content { get; set; }
+    [Parameter] public required RenderFragment Content { get; set; }
     [Parameter] public required string Tag { get; set; }
     [Parameter] public required bool ShowTips { get; set; }
     [Parameter] public required EventCallback OnClose { get; set; }
