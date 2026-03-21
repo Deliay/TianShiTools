@@ -36,7 +36,7 @@ public readonly record struct HyperlinkText(
     string iconPath,
     string id,
     string jumpWikiId,
-    string name,
+    I18nRef name,
     string richTextId);
 
 public class HyperlinkTextTable : DataTable<HyperlinkTextTable, HyperlinkText>;

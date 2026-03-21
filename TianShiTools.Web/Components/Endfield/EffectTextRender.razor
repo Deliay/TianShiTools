@@ -1,60 +1,70 @@
-@using System.Text.RegularExpressions
 @inject RichTextStyleTable RichStyles
 
 @Renderer()
 
 @code {
     [Parameter] public string Text { get; set; }
+    [Parameter] public bool ShowTips { get; set; }
 
     private static string ProcessPreMarkup(string pre)
     {
         pre = MatchColorRegex.Replace(pre, $"<span style='color: $1'>");
-        
+        pre = MatchImageRegex.Replace(pre, "<img src='$1.webp' style='transform: scale($3)' />");
+        pre = MatchMarkRegex.Replace(pre, "<u style='color: $1'>");
         return pre;
     }
 
     private static string ProcessPostMarkup(string post)
     {
         post = post.Replace("</color>", "</span>");
+        post = post.Replace("</mark>", "</u>");
 
         return post;
+    }
+
+    private RenderFragment RenderTag(Match match)
+    {
+        var mode = match.Groups[1].Value;
+        var tag = match.Groups[2].Value;
+        var content = match.Groups[3].Value;
+
+        if (!RichStyles.TryGetValue(tag, out var style))
+            return @<span>@content</span>;
+
+        var prefix = ProcessPreMarkup(style.preDef[0]);
+        var suffix = ProcessPostMarkup(style.postDef[0]);
+
+        var contentFrag = (MarkupString)$"{prefix}{content}{suffix}";
+        if (mode == "#")
+        {
+            return @<EffectTextTag ShowTips="@ShowTips" Content="@content" Tag="@tag"/>;
+        }
+        return @<span>@contentFrag</span>;
     }
 
     private RenderFragment Renderer() => builder =>
     {
         var seqIndex = 0;
-        var seq = () => seqIndex++;
-        
-        var lastIndex = 0;
-        foreach (Match match in MatchTagRegex.Matches(Text))
-        {
-            if (match.Index > lastIndex)
-            {
-                builder.AddContent(seq(), Text.Substring(lastIndex, match.Index - lastIndex));
-            }
+        int Seq() => seqIndex++;
 
-            var mode = match.Groups[1].Value;
-            var key = match.Groups[2].Value;
-            if (mode == "#")
-            {
-                builder.AddContent(seq(), RenderTip(key));
-            }
-            
-            
-            
-        }
-        var replacedStrings = MatchTagRegex.Replace(Text, match =>
+        var matches = MatchTagRegex.Matches(Text);
+        if (matches.Count == 0)
         {
-            var tag = match.Groups[2].Value;
-            return RichStyles.TryGetValue(tag, out var style)
-                ? $"{ProcessPreMarkup(style.preDef[0])}{match.Groups[3].Value}{ProcessPostMarkup(style.postDef[0])}"
-                : match.Groups[0].Value;
-        });
-        var markupString = (MarkupString)replacedStrings;
+            builder.AddContent(Seq(), Text);
+            return;
+        }
+
+        var lastIndex = 0;
+        foreach (Match match in matches)
+        {
+            var prefix = Text[lastIndex..match.Index];
+            builder.AddContent(Seq(), prefix);
+            builder.AddContent(Seq(), RenderTag(match));
+
+            lastIndex = match.Index + match.Length;
+        }
+        var suffix = Text[lastIndex..];
+        builder.AddContent(Seq(), suffix);
     };
 
-    private RenderFragment RenderTip(string key)
-    {
-        return @<p>Not Implemented</p>;
-    }
 }

@@ -1,0 +1,38 @@
+@inject HyperlinkTextTable Hyperlinks
+@inject EndfieldLanguageProvider I18N
+@rendermode InteractiveServer
+
+<span id="@TagId" @onclick="CallbackOnTextClicked" style="cursor: pointer">
+    <u>@Content</u>
+    @if (Hyperlinks.ContainsKey(Tag) && ShowTips && _realShowTips)
+    {
+        @RenderTip()
+    }
+</span>
+
+@code {
+    [Parameter] public required string Content { get; set; }
+    [Parameter] public required string Tag { get; set; }
+    [Parameter] public required bool ShowTips { get; set; }
+    private HyperlinkText Link => Hyperlinks[Tag];
+    private string TagId { get; } = Guid.NewGuid().ToString("N")[..6];
+    
+    private RenderFragment RenderTip()
+    {
+        return @<FluentTooltip Anchor="@TagId" Visible="ShowTips && _realShowTips">
+                   <FluentLabel Typo="Typography.Subject">
+                       <img alt="@Link.id" src="assets/@(Link.iconPath).webp"/>
+                       <EffectTextRender ShowTips="ShowTips" Text="@I18N[Link.name]"></EffectTextRender>
+                   </FluentLabel>
+                   <FluentLabel><EffectTextRender ShowTips="ShowTips" Text="@I18N[Link.desc]"></EffectTextRender></FluentLabel>
+               </FluentTooltip>;
+    }
+    private bool _realShowTips = false;
+
+    private Task CallbackOnTextClicked()
+    {
+        _realShowTips = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+}

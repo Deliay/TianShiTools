@@ -4,77 +4,95 @@
 @inject SkillPatchTable Skills
 @inject WeaponBasicTable Weapons
 @inject EndfieldLanguageProvider I18N
-
-<div class="item-description" @key="TipKey">
-    @if (Item.desc.id != 0)
-    {
-        <p>
-            <FluentLabel Typo="Typography.Subject">物品效果</FluentLabel>
-            @I18N[Item.desc]
-        </p>
-    }
-
-    @if (Item.decoDesc.id != 0)
-    {
-        <p>
-            <FluentLabel Typo="Typography.Subject">物品描述</FluentLabel>
-            @I18N[Item.decoDesc]
-        </p>
-    }
-
-    @if (Item.noObtainWayHint.id != 0)
-    {
-        <p>
-            <FluentLabel Typo="Typography.Subject">制作方式</FluentLabel>
-            @I18N[Item.noObtainWayHint]
-        </p>
-    }
-
-    @if (Item.obtainWayIds.Length > 0)
-    {
-        <div class="obtain-ways">
-            <FluentLabel Typo="Typography.Subject">获取方式</FluentLabel>
-            <ul>
-                @foreach (var itemObtainWayId in Item.obtainWayIds)
-                {
-                    var way = JumpTable[itemObtainWayId];
-                    <li>
-                        <TipsIcon IconId="@way.iconId"/> @I18N[way.desc]</li>
-                }
-            </ul>
-        </div>
-    }
-
-    @if (ItemChests.TryGetValue(ItemId, out var chest))
-    {
-        if (chest.rewardIdList.Count > 0)
-        {
-            <RewardPanel RewardIds="@chest.rewardIdList"/>
-        }
-    }
-
-    @if (Item.type == ItemType.Weapon)
-    {
-        var weapon = Weapons[Item.id];
-        var skills = weapon.weaponSkillList.Select(skillId => Skills[skillId].GetMaxData());
-        <FluentLabel Typo="Typography.Subject">武器信息</FluentLabel>
-        <ul>
-            @foreach (var skill in skills)
+<FluentOverlay Visible="ShowTips" OnClose="OnCloseCallback" Transparent="false">
+    <FluentTooltip Anchor="@Anchor" Visible="@ShowTips">
+        <div class="item-description" @key="TipKey">
+            @if (Item.desc.id != 0)
             {
-                <li>
-                    <b>@I18N[skill.skillName]</b>
-                    @if (!skill.description.IsEmpty)
-                    {
-                        <p><EffectTextRender Text="@I18N[skill.description]"></EffectTextRender></p>
-                    }
-                </li>
+                <p>
+                    <FluentLabel Typo="Typography.Subject">物品效果</FluentLabel>
+                    @I18N[Item.desc]
+                </p>
             }
-        </ul>
-    }
-</div>
+
+            @if (Item.decoDesc.id != 0)
+            {
+                <p>
+                    <FluentLabel Typo="Typography.Subject">物品描述</FluentLabel>
+                    @I18N[Item.decoDesc]
+                </p>
+            }
+
+            @if (Item.noObtainWayHint.id != 0)
+            {
+                <p>
+                    <FluentLabel Typo="Typography.Subject">制作方式</FluentLabel>
+                    @I18N[Item.noObtainWayHint]
+                </p>
+            }
+
+            @if (Item.obtainWayIds.Length > 0)
+            {
+                <div class="obtain-ways">
+                    <FluentLabel Typo="Typography.Subject">获取方式</FluentLabel>
+                    <ul>
+                        @foreach (var itemObtainWayId in Item.obtainWayIds)
+                        {
+                            var way = JumpTable[itemObtainWayId];
+                            <li>
+                                <TipsIcon IconId="@way.iconId"/> @I18N[way.desc]</li>
+                        }
+                    </ul>
+                </div>
+            }
+
+            @if (ItemChests.TryGetValue(ItemId, out var chest))
+            {
+                if (chest.rewardIdList.Count > 0)
+                {
+                    <RewardPanel RewardIds="@chest.rewardIdList"/>
+                }
+            }
+
+            @if (Item.type == ItemType.Weapon)
+            {
+                var weapon = Weapons[Item.id];
+                var skills = weapon.weaponSkillList.Select(skillId => Skills[skillId].GetMaxData());
+                <FluentLabel Typo="Typography.Subject">武器信息</FluentLabel>
+                <ul>
+                    @foreach (var skill in skills)
+                    {
+                        <li>
+                            <b>@I18N[skill.skillName]</b>
+                            @if (!skill.description.IsEmpty)
+                            {
+                                <p>
+                                    <EffectTextRender ShowTips="@ShowTips"
+                                                      Text="@I18N[skill.description]">
+                                        
+                                    </EffectTextRender>
+                                </p>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </FluentTooltip>
+</FluentOverlay>
 
 @code {
     [Parameter] public required string ItemId { get; set; }
+    [Parameter] public required string Anchor { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public bool ShowTips { get; set; } = true;
     private ItemData Item => Items[ItemId];
     private string TipKey => $"tooltip-{ItemId}";
+    
+
+    private Task OnCloseCallback(MouseEventArgs obj)
+    {
+        return OnClose.InvokeAsync();
+    }
+
 }

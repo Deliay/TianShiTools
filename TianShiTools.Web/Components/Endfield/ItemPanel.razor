@@ -2,7 +2,7 @@
 @inject ItemTable Items
 @inject ItemTypeTable ItemTypes
 
-<div id="@TipId" class="item-panel @Styles">
+<div id="@TipId" class="item-panel @Styles" @onclick="CallbackOnItemClicked" style="cursor: pointer">
     <ItemIcon ItemId="@ItemId"></ItemIcon>
     <div>
         @if (ShowExtraInfo || !ShowAmount)
@@ -17,11 +17,9 @@
     </div>
 </div>
 
-@if (ShowTips && !DisabledTipItem.Contains(ItemId))
+@if (ShowTips && !DisabledTipItem.Contains(ItemId) && _realShowTips)
 {
-    <FluentTooltip Anchor="@TipId">
-        <ItemTooltip ItemId="@ItemId"></ItemTooltip>
-    </FluentTooltip>
+    <ItemTooltip ShowTips="@_realShowTips" Anchor="@TipId" ItemId="@ItemId" OnClose="CallbackOnTipClose"></ItemTooltip>
 }
 
 @code {
@@ -38,5 +36,19 @@
     private string Title => $"{I18N[Item.name]} * {Amount}";
     private string AmountTitle => $"*{Amount}";
     private string Styles => $"{(ShowExtraInfo ? "extra-info" : "")}";
+
+    private bool _realShowTips = false;
+
+    private Task CallbackOnItemClicked()
+    {
+        _realShowTips = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private Task CallbackOnTipClose()
+    {
+        _realShowTips = false;
+        return InvokeAsync(StateHasChanged);
+    }
 
 }
