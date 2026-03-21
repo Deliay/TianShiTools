@@ -2,11 +2,13 @@
 @inject EndfieldLanguageProvider I18N
 @rendermode InteractiveServer
 
-<span id="@TagId" @onclick="CallbackOnTextClicked" style="cursor: pointer">
-    <u>@Content</u>
-    @if (Hyperlinks.ContainsKey(Tag) && ShowTips && _realShowTips)
+<span id="@TagId" @onmousedown="CallbackOnTextClicked" style="cursor: pointer">
+    <u>@((MarkupString)Content)</u>
+    @if (Hyperlinks.ContainsKey(Tag) && RealShowTips)
     {
-        @RenderTip()
+        <FluentOverlay Transparent="false" Visible="@RealShowTips" OnClose="CallbackOnDismissOverlay">
+            @RenderTip()
+        </FluentOverlay>
     }
 </span>
 
@@ -14,25 +16,31 @@
     [Parameter] public required string Content { get; set; }
     [Parameter] public required string Tag { get; set; }
     [Parameter] public required bool ShowTips { get; set; }
+    [Parameter] public required EventCallback OnClose { get; set; }
     private HyperlinkText Link => Hyperlinks[Tag];
     private string TagId { get; } = Guid.NewGuid().ToString("N")[..6];
     
     private RenderFragment RenderTip()
     {
-        return @<FluentTooltip Anchor="@TagId" Visible="ShowTips && _realShowTips">
+        return @<FluentTooltip Anchor="@TagId" Visible="RealShowTips">
                    <FluentLabel Typo="Typography.Subject">
                        <img alt="@Link.id" src="assets/@(Link.iconPath).webp"/>
-                       <EffectTextRender ShowTips="ShowTips" Text="@I18N[Link.name]"></EffectTextRender>
+                       <EffectTextRender ShowTips="RealShowTips" Text="@I18N[Link.name]"></EffectTextRender>
                    </FluentLabel>
-                   <FluentLabel><EffectTextRender ShowTips="ShowTips" Text="@I18N[Link.desc]"></EffectTextRender></FluentLabel>
+                   <FluentLabel><EffectTextRender ShowTips="RealShowTips" Text="@I18N[Link.desc]"></EffectTextRender></FluentLabel>
                </FluentTooltip>;
     }
-    private bool _realShowTips = false;
+    private bool _thisShowTips = false;
+    private bool RealShowTips => ShowTips && _thisShowTips;
 
-    private Task CallbackOnTextClicked()
+    private void CallbackOnTextClicked()
     {
-        _realShowTips = true;
-        return InvokeAsync(StateHasChanged);
+        _thisShowTips = true;
+    }
+
+    private void CallbackOnDismissOverlay()
+    {
+        _thisShowTips = false;
     }
 
 }

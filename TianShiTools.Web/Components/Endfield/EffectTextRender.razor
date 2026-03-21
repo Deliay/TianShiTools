@@ -9,7 +9,7 @@
     private static string ProcessPreMarkup(string pre)
     {
         pre = MatchColorRegex.Replace(pre, $"<span style='color: $1'>");
-        pre = MatchImageRegex.Replace(pre, "<img src='$1.webp' style='transform: scale($3)' />");
+        pre = MatchImageRegex.Replace(pre, "<img src='assets/$1.webp' style='width: 1rem; transform: scale($3)' />");
         pre = MatchMarkRegex.Replace(pre, "<u style='color: $1'>");
         return pre;
     }
@@ -29,17 +29,17 @@
         var content = match.Groups[3].Value;
 
         if (!RichStyles.TryGetValue(tag, out var style))
-            return @<span>@content</span>;
+            return @<span>@((MarkupString)content)</span>;
 
         var prefix = ProcessPreMarkup(style.preDef[0]);
         var suffix = ProcessPostMarkup(style.postDef[0]);
 
-        var contentFrag = (MarkupString)$"{prefix}{content}{suffix}";
+        var contentFrag = $"{prefix}{content}{suffix}";
         if (mode == "#")
         {
-            return @<EffectTextTag ShowTips="@ShowTips" Content="@content" Tag="@tag"/>;
+            return @<EffectTextTag ShowTips="@ShowTips" Content="@contentFrag" Tag="@tag"/>;
         }
-        return @<span>@contentFrag</span>;
+        return @<span>@((MarkupString)contentFrag)</span>;
     }
 
     private RenderFragment Renderer() => builder =>
@@ -58,13 +58,13 @@
         foreach (Match match in matches)
         {
             var prefix = Text[lastIndex..match.Index];
-            builder.AddContent(Seq(), prefix);
+            builder.AddContent(Seq(), (MarkupString)ProcessPreMarkup(prefix));
             builder.AddContent(Seq(), RenderTag(match));
 
             lastIndex = match.Index + match.Length;
         }
         var suffix = Text[lastIndex..];
-        builder.AddContent(Seq(), suffix);
+        builder.AddContent(Seq(), (MarkupString)ProcessPostMarkup(suffix));
     };
 
 }
