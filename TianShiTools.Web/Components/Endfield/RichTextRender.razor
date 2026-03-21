@@ -1,55 +1,147 @@
+@using System.Collections.Immutable
+@using Microsoft.AspNetCore.Components.Rendering
 @inject RichTextStyleTable RichStyles
 
 @Renderer()
 
 @code {
-    [Parameter] public string Text { get; set; }
+    [Parameter] public required string Text { get; set; }
     [Parameter] public bool ShowTips { get; set; }
 
-    private static string ProcessPreMarkup(string pre)
+    private static ImmutableSortedDictionary<string, string?> GetArgDict(string raw)
     {
-        pre = MatchColorRegex.Replace(pre, $"<span style='color: $1'>");
-        pre = MatchImageRegex.Replace(pre, "<img src='assets/$1.webp' style='width: 1rem; transform: scale($3)' />");
-        pre = MatchMarkRegex.Replace(pre, "<u style='color: $1'>");
-        return pre;
+        return raw
+            .Split(' ')
+            .Select(i => i.Split('='))
+            .ToImmutableSortedDictionary(i => i[0], i => i.Length > 1 ? i[1].Trim('"') : null);
     }
 
-    private static string ProcessPostMarkup(string post)
+    private static readonly Dictionary<string, RenderHelper> TagRenderer = new()
     {
-        post = post.Replace("</color>", "</span>");
-        post = post.Replace("</mark>", "</u>");
-
-        return post;
-    }
-
-    private RenderFragment RenderTag(Match match, RenderFragment children) => builder =>
-    {
-        var mode = match.Groups[2].Value;
-        var tag = match.Groups[3].Value;
-
-        if (!RichStyles.TryGetValue(tag, out var style))
+        { "color", (match, builder, op, args) =>
         {
-            builder.AddContent(0, @<span>@children</span>);
-            return;
+            builder.OpenElement(op(), "span");
+            builder.AddAttribute(op(), "style", $"color: {args["color"]}");
+        }},
+        { "mark", (match, builder, op, args) =>
+        {
+            builder.OpenElement(op(), "span");
+            builder.AddAttribute(op(), "style", $"background-color: {args["mark"]}");
+        }},
+        { "image", (match, builder, op, args) =>
+        {
+            var scale = args.GetValueOrDefault("scale", "1");
+            var image = args["image"];
+            builder.AddContent(op(), @<img alt="" src="assets/@(image).webp" style="width: 1rem; transform: scale(@scale)" />);
+        }},
+        { "b", (match, builder, op, args) =>
+        {
+            builder.OpenElement(op(), "b");
+        }},
+        { "br", (match, builder, op, args) =>
+        {
+            builder.AddContent(op(), @<br>);
+        }},
+    };
+
+    private static readonly ImmutableHashSet<string> OrphanTags = [
+        "image", "br",
+    ];
+
+    private static void HandleCloseTags(string raw, RenderTreeBuilder builder)
+    {
+        var tags = MatchTagRegex.Matches(raw);
+        foreach (Match tag in tags)
+        {
+            if (tag.Groups[3].Value.StartsWith("/"))
+            {
+                builder.CloseElement();
+            }
+        }
+    }
+
+    private static void HandleOpenTags(string raw, RenderTreeBuilder builder, Func<int> op)
+    {
+        var tags = MatchTagRegex.Matches(raw);
+        foreach (Match tag in tags)
+        {
+            var args = GetArgDict(tag.Groups[3].Value);
+            var (type, _) = args.First();
+            if (TagRenderer.TryGetValue(type, out var converter))
+            {
+                converter(tag, builder, op, args);
+            }
+        }
+    }
+
+    private RenderFragment RenderStyledTag(Match match, RichTextStyle style, RenderFragment children) => builder =>
+    {
+        var opIndex = 0;
+        HandleOpenTags(style.preDef[0], builder, Op);
+        
+        var mode = match.Groups[2].Value;
+        
+        if (mode == "#")
+            builder.AddContent(Op(), @<u><RichTextTag ShowTips="@ShowTips" Content="@children" Tag="@style.id"/></u>);
+        else
+            builder.AddContent(Op(), @<span>@children</span>);
+
+        HandleCloseTags(style.postDef[0], builder);
+        
+        return;
+        int Op() => opIndex++;
+    };
+
+    private static bool IsOrphanTag(Match match)
+    {
+        var args = GetArgDict(match.Groups[3].Value);
+        return OrphanTags.Contains(args.First().Key);
+    }
+
+    private static RenderFragment RenderOrphanTag(Match match) => builder =>
+    {
+        var opIndex = 0;
+        var args = GetArgDict(match.Groups[3].Value);
+        var (type, _) = args.First();
+        TagRenderer[type](match, builder, Op, args);
+        
+        return;
+        int Op() => opIndex++;
+    };
+
+    private static RenderFragment RenderPlainTag(Match match, RenderFragment children) => builder =>
+    {
+        var opIndex = 0;
+        var args = GetArgDict(match.Groups[3].Value);
+        var (type, _) = args.First();
+
+        if (!TagRenderer.TryGetValue(type, out var converter)) return;
+        
+        converter(match, builder, Op, args);
+
+        if (!OrphanTags.Contains(type))
+        {
+            builder.CloseElement();
         }
         
-        
-        var prefix = ProcessPreMarkup(style.preDef[0]);
-        var suffix = ProcessPostMarkup(style.postDef[0]);
-
-        builder.OpenElement(0, prefix);
-
-        if (mode == "#")
-            builder.AddContent(1, @<RichTextTag ShowTips="@ShowTips" Content="@children" Tag="@tag"/>);
-        else
-            builder.AddContent(1, @<span>@children</span>);
-
-        builder.CloseElement();
+        return;
+        int Op() => opIndex++;
     };
+
+    private RenderFragment RenderTag(Match match, RenderFragment children)
+    {
+        var tag = match.Groups[3].Value;
+        if (RichStyles.TryGetValue(tag, out var style))
+        {
+            return @<span>@RenderStyledTag(match, style, children)</span>;
+        }
+
+        return @<span>@RenderPlainTag(match, children)</span>;
+    }
 
     private RenderFragment Renderer() => builder =>
     {
-        var matches = MatchTagV2Regex.Matches(Text);
+        var matches = MatchTagRegex.Matches(Text);
         if (matches.Count == 0)
         {
             builder.AddContent(0, Text);
@@ -68,13 +160,13 @@
         foreach (Match match in incomingMatches)
         {
             var prefix = Text[lastIndex..match.Index];
-            var prefixFrag = (MarkupString)ProcessPreMarkup(prefix);
+            var prefixFrag = (MarkupString)prefix;
 
             if (HasUnenclosedTag()) LastContent().Add((r) => r.AddContent(0, prefixFrag));
             else yield return (r) => r.AddContent(0, prefixFrag);
 
             lastIndex = match.Index + match.Length;
-            if (match.Value == "</>")
+            if (match.Value.StartsWith("</"))
             {
                 var (tag, contents) = unenclosedTag.Pop();
                 var last = RenderTag(tag, Aggregate(contents));
@@ -83,7 +175,11 @@
             }
             else
             {
-                unenclosedTag.Push((match, []));
+                if (IsOrphanTag(match))
+                {
+                    yield return RenderOrphanTag(match);
+                }
+                else unenclosedTag.Push((match, []));
             }
         }
 

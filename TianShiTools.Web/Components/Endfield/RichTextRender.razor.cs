@@ -1,15 +1,15 @@
+using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 
 namespace TianShiTools.Web.Components.Endfield;
 
+public delegate void RenderHelper(Match match, RenderTreeBuilder builder, Func<int> op,
+    ImmutableSortedDictionary<string, string?> args);
+
 public partial class RichTextRender : ComponentBase
 {
-    [GeneratedRegex("<(@|#)(.*?)>(.*?)</>")]
-    private static partial Regex GetMatchRegex();
-
-    private static readonly Regex MatchTagRegex = GetMatchRegex();
-
     [GeneratedRegex("<color=(.*?)>")]
     private static partial Regex GetColorPrefixRegex();
     
@@ -25,8 +25,9 @@ public partial class RichTextRender : ComponentBase
     
     private static readonly Regex MatchImageRegex = GetImageRegex();
     
-    [GeneratedRegex("(<(@|#)(.*?)>)|(</.*?>)")]
+    [GeneratedRegex("(<(@|#)?(.*?)>)|(</.*?>)")]
     private static partial Regex GetMatchTagRegex();
 
-    private static readonly Regex MatchTagV2Regex = GetMatchTagRegex();
+    private static readonly Regex MatchTagRegex = GetMatchTagRegex();
+    
 }
