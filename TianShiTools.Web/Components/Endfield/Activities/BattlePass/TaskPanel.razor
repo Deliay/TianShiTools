@@ -11,6 +11,7 @@
 
     private string GetFormattedTaskName()
     {
+        // TODO integrate to render components
         var rawStr = I18N[BpTask.name].Replace("%d", "{0}");
         var formatArgs = BpTask.conditionIds
             .Select(id => BpConditionTable[id].progressToCompare as object)

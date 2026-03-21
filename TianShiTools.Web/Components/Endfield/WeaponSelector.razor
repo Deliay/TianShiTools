@@ -18,11 +18,19 @@
     Appearance="FluentInputAppearance.Filled">
         
     <OptionTemplate>
-        <SelectorItem Image="@GetWeaponAvatar(context)" Title="@I18N[ItemTable[context].name]"></SelectorItem>
+        <SelectorItem Image="@GetWeaponAvatar(context)">
+            <TitleTemplate>
+                <I18NText TextRef="@(ItemTable[context].name)"/>
+            </TitleTemplate>
+        </SelectorItem>
     </OptionTemplate>
         
     <SelectedOptionTemplate>
-        <SelectorItem Image="@GetWeaponAvatar(context)" Title="@I18N[ItemTable[context].name]"></SelectorItem>
+        <SelectorItem Image="@GetWeaponAvatar(context)">
+            <TitleTemplate>
+                <I18NText TextRef="@(ItemTable[context].name)"/>
+            </TitleTemplate>
+        </SelectorItem>
     </SelectedOptionTemplate>
 </FluentAutocomplete>
 

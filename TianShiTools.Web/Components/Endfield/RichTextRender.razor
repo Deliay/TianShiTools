@@ -37,7 +37,7 @@
         var contentFrag = $"{prefix}{content}{suffix}";
         if (mode == "#")
         {
-            return @<EffectTextTag ShowTips="@ShowTips" Content="@contentFrag" Tag="@tag"/>;
+            return @<RichTextTag ShowTips="@ShowTips" Content="@contentFrag" Tag="@tag"/>;
         }
         return @<span>@((MarkupString)contentFrag)</span>;
     }

@@ -15,10 +15,18 @@
     MaximumSelectedOptions="1"
     Appearance="FluentInputAppearance.Filled">
     <OptionTemplate>
-        <SelectorItem Image="@GetCharacterAvatar(CharacterTable[context])" Title="@I18N[CharacterTable[context].name]"></SelectorItem>
+        <SelectorItem Image="@GetCharacterAvatar(CharacterTable[context])">
+            <TitleTemplate>
+                <I18NText TextRef="@(CharacterTable[context].name)"/>
+            </TitleTemplate>
+        </SelectorItem>
     </OptionTemplate>
     <SelectedOptionTemplate>
-        <SelectorItem Image="@GetCharacterAvatar(CharacterTable[context])" Title="@I18N[CharacterTable[context].name]"></SelectorItem>
+        <SelectorItem Image="@GetCharacterAvatar(CharacterTable[context])">
+            <TitleTemplate>
+                <I18NText TextRef="@(CharacterTable[context].name)"/>
+            </TitleTemplate>
+        </SelectorItem>
     </SelectedOptionTemplate>
 </FluentAutocomplete>
 

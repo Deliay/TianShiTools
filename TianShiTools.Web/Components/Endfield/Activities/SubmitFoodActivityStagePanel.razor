@@ -2,7 +2,6 @@
 @inject ActivityConditionalMultiStageTable StageTable
 @inject ActivitySubmitFoodTable SubmitFoodTable
 @inject RewardTable RewardTable
-@inject EndfieldLanguageProvider I18N
 
 <FluentAccordion Style="width: 100%">
     <FluentAccordionItem Heading="任务物品 & 奖励汇总" Expanded="true">
@@ -24,7 +23,7 @@
         var stage = StageTableData.stageList[submission.stageId];
         <FluentAccordionItem Id="@submission.stageId" Expanded="true">
             <HeadingTemplate>
-                <b>@I18N[submission.name]</b>
+                <b><I18NText TextRef="@submission.name"/></b>
             </HeadingTemplate>
             <ChildContent>
                 <FluentStack Orientation="Orientation.Vertical">
@@ -54,11 +53,15 @@
         <FluentTooltip Anchor="@submission.stageId">
             <div>
                 <FluentLabel Typo="Typography.Subject">菜品简介</FluentLabel>
-                <FluentLabel Typo="Typography.Body">@I18N[submission.submitDesc]</FluentLabel>
+                <FluentLabel Typo="Typography.Body">
+                    <I18NText TextRef="@submission.submitDesc"/>
+                </FluentLabel>
             </div>
             <div>
                 <FluentLabel Typo="Typography.Subject">菜品备注</FluentLabel>
-                <FluentLabel Typo="Typography.Body">@I18N[submission.noteDesc]</FluentLabel>
+                <FluentLabel Typo="Typography.Body">
+                    <I18NText TextRef="@submission.noteDesc"/>
+                </FluentLabel>
             </div>
         </FluentTooltip>
     }

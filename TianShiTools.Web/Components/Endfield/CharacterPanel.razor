@@ -1,12 +1,13 @@
 @using TianShiTools.Gameplay.Abilities
 @inject AttributeShowConfigTable ShowConfigTable
-@inject EndfieldLanguageProvider I18N
 
 <FluentStack Orientation="Orientation.Vertical">
     @if (_sum is not null)
     {
         <FluentDataGrid TGridItem="AttributeType" Items="@_baseDisplayAttributes">
-            <PropertyColumn Title="属性" Property="a => GetAttributeName(a)"></PropertyColumn>
+            <TemplateColumn Title="属性">
+                @GetAttributeName(context)
+            </TemplateColumn>
             <PropertyColumn Property="a => GetAttributeValue(a)"></PropertyColumn>
         </FluentDataGrid>
     }
@@ -17,9 +18,9 @@
     private AttributeAggregator? _sum;
     [Parameter] public required GameplayCharacter Character { get; set; }
 
-    private string GetAttributeName(AttributeType attribute)
+    private RenderFragment GetAttributeName(AttributeType attribute)
     {
-        return I18N[ShowConfigTable[attribute].list[0].name];
+        return @<I18NText TextRef="@(ShowConfigTable[attribute].list[0].name)" />;
     }
 
     private string GetAttributeValue(AttributeType attribute)

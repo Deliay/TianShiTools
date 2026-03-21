@@ -1,0 +1,10 @@
+@inject EndfieldLanguageProvider I18N
+
+<span>
+    <RichTextRender ShowTips="@ShowTips" Text="@I18N[TextRef]"></RichTextRender>
+</span>
+
+@code {
+    [Parameter] public I18nRef TextRef { get; set; }
+    [Parameter] public bool ShowTips { get; set; }
+}

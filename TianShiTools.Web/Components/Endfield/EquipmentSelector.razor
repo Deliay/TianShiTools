@@ -11,10 +11,18 @@
     SelectedOptions="SelectedEquipment"
     SelectedOptionsChanged="OnSelectionChanged">
     <OptionTemplate>
-        <SelectorItem Image="@GetEquipAvatar(context)" Title="@I18N[ItemTable[context].name]"></SelectorItem>
+        <SelectorItem Image="@GetEquipAvatar(context)">
+            <TitleTemplate>
+                <I18NText TextRef="@(ItemTable[context].name)" />
+            </TitleTemplate>
+        </SelectorItem>
     </OptionTemplate>
     <SelectedOptionTemplate>
-        <SelectorItem Image="@GetEquipAvatar(context)" Title="@I18N[ItemTable[context].name]"></SelectorItem>
+        <SelectorItem Image="@GetEquipAvatar(context)">
+            <TitleTemplate>
+                <I18NText TextRef="@(ItemTable[context].name)" />
+            </TitleTemplate>
+        </SelectorItem>
     </SelectedOptionTemplate>
 </FluentAutocomplete>
 @code {

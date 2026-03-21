@@ -1,7 +1,6 @@
 @rendermode InteractiveServer
 @inject ActivityTable Activities
 @inject ActivityTagTable ActivityTags
-@inject EndfieldLanguageProvider I18N
 @page "/data/activities"
 <PageTitle>活动一览</PageTitle>
 <FluentStack Orientation="Orientation.Vertical">
@@ -20,13 +19,25 @@
         .Select(p => p.id)
         .Reverse();
 
-    private string GetOptionText(string id)
+    private RenderFragment GetOptionText(string id)
     {
         var activity = Activities[id];
-        var activityTag = string.Join('|', activity.tagIds
+        var activityTags = activity.tagIds
             .Select((tagId) => ActivityTags[tagId])
-            .Select((tag) => I18N[tag.name]));
-        var tagPrefix = activityTag is { Length: > 0 } ? $"({activityTag}) " : "";
-        return $"{tagPrefix}{I18N[activity.name]}";
+            .Select((tag) => tag.name)
+            .Where((tag) => !tag.IsEmpty)
+            .ToList();
+        return @<span>
+                   @if (activityTags.Count > 0)
+                   {
+                       <span>
+                           (@foreach (var i18NRef in activityTags)
+                           {
+                               <I18NText TextRef="@i18NRef"/>
+                           })
+                       </span>
+                   }
+                   <I18NText  TextRef="@(activity.name)"/>
+               </span>;
     }
 }

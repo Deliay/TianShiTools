@@ -25,9 +25,9 @@
         return @<FluentTooltip Anchor="@TagId" Visible="RealShowTips">
                    <FluentLabel Typo="Typography.Subject">
                        <img alt="@Link.id" src="assets/@(Link.iconPath).webp"/>
-                       <EffectTextRender ShowTips="RealShowTips" Text="@I18N[Link.name]"></EffectTextRender>
+                       <RichTextRender ShowTips="RealShowTips" Text="@I18N[Link.name]"></RichTextRender>
                    </FluentLabel>
-                   <FluentLabel><EffectTextRender ShowTips="RealShowTips" Text="@I18N[Link.desc]"></EffectTextRender></FluentLabel>
+                   <FluentLabel><RichTextRender ShowTips="RealShowTips" Text="@I18N[Link.desc]"></RichTextRender></FluentLabel>
                </FluentTooltip>;
     }
     private bool _thisShowTips = false;

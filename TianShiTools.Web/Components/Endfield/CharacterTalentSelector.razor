@@ -1,4 +1,3 @@
-@inject EndfieldLanguageProvider I18N
 @inject CharGrowthTable CharaGrowthTable
 @inject PotentialTalentEffectTable EffectTable
 
@@ -11,14 +10,14 @@
             {
                 case TalentNodeType.PassiveSkill:
                     <div>
-                        <div>@I18N[talent.passiveSkillNodeInfo.name]</div>
-                        <div>@I18N[EffectTable[talent.passiveSkillNodeInfo.talentEffectId].desc]</div>
+                        <div><I18NText TextRef="@talent.passiveSkillNodeInfo.name"/></div>
+                        <div><I18NText TextRef="@(EffectTable[talent.passiveSkillNodeInfo.talentEffectId].desc)" /></div>
                     </div>
                     break;
                 case TalentNodeType.Attr:
                     <div>
-                        <div>@I18N[talent.attributeNodeInfo.title]</div>
-                        <div>@I18N[talent.attributeNodeInfo.desc]</div>
+                        <div><I18NText TextRef="@talent.attributeNodeInfo.title" /></div>
+                        <div><I18NText TextRef="@talent.attributeNodeInfo.desc" /></div>
                     </div>
                     break;
             }

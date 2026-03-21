@@ -1,4 +1,3 @@
-@inject EndfieldLanguageProvider I18N
 @inject AttributeShowConfigTable ShowConfigTable
 @inject ArmorFactory ArmorFactory
 
@@ -16,7 +15,11 @@
                 @foreach (var attr in CurrentEquip.Table.displayAttrModifiers)
                 {
                     <FluentGridItem>
-                        <FluentNumberField Value="@GetEquipAttrLevel(attr)" ValueChanged="SetEquipAttrLevel(attr)" Label="@GetAttrDisplayName(attr)"></FluentNumberField>
+                        <FluentNumberField Value="@GetEquipAttrLevel(attr)" ValueChanged="SetEquipAttrLevel(attr)">
+                            <LabelTemplate>
+                                
+                            </LabelTemplate>
+                        </FluentNumberField>
                     </FluentGridItem>
                 }
             </FluentGrid>
@@ -29,10 +32,11 @@
     [Parameter] public required GameplayCharacter Character { get; set; }
     [Parameter] public EventCallback EquipmentChanged { get; set; }
 
-    private string GetAttrDisplayName(EquipDisplayAttributeModifierData attr)
+    private RenderFragment GetAttrDisplayName(EquipDisplayAttributeModifierData attr)
     {
-        if (ShowConfigTable[attr.attrType].list[0].name.IsEmpty) return $"{attr.attrType}";
-        return I18N[ShowConfigTable[attr.attrType].list[0].name];
+        var target = ShowConfigTable[attr.attrType].list[0].name;
+        if (target.IsEmpty) return @<span>@(attr.attrType)</span>;
+        return @<I18NText TextRef="@(target)" />;
     }
     
     private int GetEquipAttrLevel(EquipDisplayAttributeModifierData attr) => CurrentEquip![attr];

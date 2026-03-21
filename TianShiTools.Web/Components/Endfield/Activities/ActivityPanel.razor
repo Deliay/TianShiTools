@@ -1,8 +1,10 @@
-@inject EndfieldLanguageProvider I18N
-
 <FluentStack Orientation="Orientation.Vertical">
-    <FluentLabel Typo="Typography.Subject">@I18N[Data.name]</FluentLabel>
-    <FluentLabel Typo="Typography.Body">@I18N[Data.desc]</FluentLabel>
+    <FluentLabel Typo="Typography.Subject">
+        <I18NText TextRef="@Data.name" />
+    </FluentLabel>
+    <FluentLabel Typo="Typography.Body">
+        <I18NText TextRef="@Data.desc" />
+    </FluentLabel>
 
     <FluentAccordion Style="width: 100%">
         <FluentAccordionItem Heading="奖励预览" Expanded="true">

@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace TianShiTools.Web.Components.Endfield;
 
-public partial class EffectTextRender : ComponentBase
+public partial class RichTextRender : ComponentBase
 {
     [GeneratedRegex("<(@|#)(.*?)>(.*?)</>")]
     private static partial Regex GetMatchRegex();

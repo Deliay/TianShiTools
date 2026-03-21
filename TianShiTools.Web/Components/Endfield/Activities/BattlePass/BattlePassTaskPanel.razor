@@ -1,12 +1,16 @@
 @inject BattlePassTaskGroupTable BpTaskGroupTable
 @inject BattlePassTaskLabelTable BpTaskLabelTable
-@inject EndfieldLanguageProvider I18N
 
 <FluentTabs @bind-ActiveTabId="_currentActiveTabId">
     @foreach (var taskGroup in _list)
     {
-        <FluentTab Id="@taskGroup.groupId" Label="@GetGroupName(taskGroup)" DeferredLoading="true">
-            <TaskGroupPanel Data="taskGroup"></TaskGroupPanel>
+        <FluentTab Id="@taskGroup.groupId" DeferredLoading="true">
+            <Header>
+                @GetGroupName(taskGroup)
+            </Header>
+            <Content>
+                <TaskGroupPanel Data="taskGroup" />
+            </Content>
         </FluentTab>
     }
 </FluentTabs>
@@ -24,11 +28,11 @@
         _currentActiveTabId = list[0].groupId;
     }
 
-    private string GetGroupName(BattlePassTaskGroupTableData group)
+    private RenderFragment GetGroupName(BattlePassTaskGroupTableData group)
     {
-        if (!group.name.IsEmpty) return I18N[group.name];
-        return !BpTaskLabelTable.TryGetValue(group.labelId, out var label) 
-            ? "未知" 
-            : $"{I18N[label.name]}";
+        if (!group.name.IsEmpty) return @<I18NText TextRef="group.name" />;
+        return !BpTaskLabelTable.TryGetValue(group.labelId, out var label)
+            ? @<span>未知</span>
+            : @<I18NText TextRef="label.name"/>;
     }
 }

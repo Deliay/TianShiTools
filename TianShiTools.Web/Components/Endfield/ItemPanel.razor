@@ -1,4 +1,3 @@
-@inject EndfieldLanguageProvider I18N
 @inject ItemTable Items
 @inject ItemTypeTable ItemTypes
 
@@ -8,7 +7,9 @@
         @if (ShowExtraInfo || !ShowAmount)
         {
             <div><b>@(ShowAmount ? Title : Name)</b></div>
-            <div>@I18N[ItemTypes[Item.type].name]</div>
+            <div>
+                <I18NText TextRef="@(ItemTypes[Item.type].name)" />
+            </div>
         }
         else
         {
@@ -32,9 +33,13 @@
     
     private string TipId { get; } = Guid.NewGuid().ToString()[..6];
     private ItemData Item => Items[ItemId];
-    private string Name => $"{I18N[Item.name]}";
-    private string Title => $"{I18N[Item.name]} * {Amount}";
-    private string AmountTitle => $"*{Amount}";
+    private RenderFragment Name => @<I18NText TextRef="@(Item.name)" />;
+    private RenderFragment Title => @<span>
+                                        <I18NText TextRef="@(Item.name)" /> * @Amount
+                                    </span>;
+    private RenderFragment AmountTitle => @<span>
+                                        * @Amount
+                                    </span>;
     private string Styles => $"{(ShowExtraInfo ? "extra-info" : "")}";
 
     private bool _realShowTips = false;
