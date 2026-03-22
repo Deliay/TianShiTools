@@ -40,3 +40,8 @@ public readonly record struct HyperlinkText(
     string richTextId);
 
 public class HyperlinkTextTable : DataTable<HyperlinkTextTable, HyperlinkText>;
+
+public class TextTable : DataTable<TextTable, I18nRef>
+{
+    public I18nRef this[WeaponType index] => base[$"LUA_WEAPON_TYPE_{(int)index}"];
+}

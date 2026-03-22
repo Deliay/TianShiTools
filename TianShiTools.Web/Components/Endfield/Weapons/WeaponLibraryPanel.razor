@@ -1,0 +1,53 @@
+@rendermode InteractiveServer
+@inject WeaponBasicTable WeaponBasicTable
+@inject TextTable Texts
+
+<FluentToolbar Style="padding: 1rem">
+    <FluentAutocomplete TOption="int"
+                        OnOptionsSearch="OnRaritySearch"
+                        @bind-SelectedOptions="RaritySet"
+                        Multiple="true"
+                        AutoComplete="off"
+                        MaximumSelectedOptions="int.MaxValue"
+                        KeepOpen="true"
+                        Embedded="true">
+    </FluentAutocomplete>
+    <FluentAutocomplete TOption="WeaponType"
+                        OnOptionsSearch="OnWeaponSearch"
+                        @bind-SelectedOptions="WeaponTypeSet"
+                        Multiple="true"
+                        AutoComplete="off"
+                        KeepOpen="true"
+                        MaximumSelectedOptions="int.MaxValue"
+                        Embedded="true">
+        <OptionTemplate>
+        </OptionTemplate>
+        <SelectedOptionTemplate>
+            <FluentBadge>
+                <I18NText TextRef="Texts[context]"></I18NText>
+            </FluentBadge>
+        </SelectedOptionTemplate>
+        <OptionTemplate>
+            <FluentBadge>
+                <I18NText TextRef="Texts[context]"></I18NText>
+            </FluentBadge>
+        </OptionTemplate>
+    </FluentAutocomplete>
+</FluentToolbar>
+
+@code {
+    private IEnumerable<int> KnownWeaponRarity = [3, 4, 5, 6];
+    private IEnumerable<int> RaritySet { get; set; } = [5, 6];
+    private IEnumerable<WeaponType> WeaponTypeSet { get; set; } = Enum.GetValues<WeaponType>();
+
+    private void OnRaritySearch(OptionsSearchEventArgs<int> obj)
+    {
+        obj.Items = KnownWeaponRarity;
+    }
+
+    private void OnWeaponSearch(OptionsSearchEventArgs<WeaponType> obj)
+    {
+        obj.Items = Enum.GetValues<WeaponType>();
+    }
+
+}
