@@ -1,4 +1,5 @@
-﻿@rendermode InteractiveServer
+﻿@using TianShiTools.Web.Components.Endfield.Icons
+@rendermode InteractiveServer
 
 <div class="navmenu">
     <input type="checkbox" title="Menu expand/collapse toggle" id="navmenu-toggle" class="navmenu-icon" />
@@ -7,8 +8,10 @@
         <FluentNavMenu Id="main-menu" Collapsible="true" Width="250" Title="Navigation menu" Expanded="true" CustomToggle="true">
             <FluentNavLink Href="/" Match="NavLinkMatch.All" Icon="@(new Icons.Regular.Size20.Home())" IconColor="Color.Accent">主页</FluentNavLink>
             <FluentNavGroup Title="数据库" Icon="@(new Icons.Regular.Size20.Database())" Expanded="true">
-                <FluentNavLink Href="/data/battle-pass" Icon="@(new Icons.Regular.Size20.Board())" IconColor="Color.Accent">通行证</FluentNavLink>
-                <FluentNavLink Href="/data/activities" Icon="@(new Icons.Regular.Size20.BroadActivityFeed())" IconColor="Color.Accent">活动</FluentNavLink>
+                <FluentNavLink Href="/data/operators" Icon="@(new OperatorIcon())" IconColor="Color.Accent">干员</FluentNavLink>
+                <FluentNavLink Href="/data/weapons" Icon="@(new WeaponIcon())" IconColor="Color.Accent">武库</FluentNavLink>
+                <FluentNavLink Href="/data/battle-pass" Icon="@(new BattlePassIcon())" IconColor="Color.Accent">通行证</FluentNavLink>
+                <FluentNavLink Href="/data/activities" Icon="@(new EventIcon())" IconColor="Color.Accent">活动</FluentNavLink>
             </FluentNavGroup>
             <FluentNavGroup Title="模拟" Icon="@(new Icons.Regular.Size20.ChartMultiple())" Expanded="true">
                 <FluentNavLink Href="/simulator/build" Icon="@(new Icons.Regular.Size20.Person())" IconColor="Color.Accent">面板计算</FluentNavLink>

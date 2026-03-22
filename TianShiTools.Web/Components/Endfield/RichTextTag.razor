@@ -24,7 +24,10 @@
     {
         return @<FluentTooltip Anchor="@TagId" Visible="RealShowTips">
                    <FluentLabel Typo="Typography.Subject">
-                       <img alt="@Link.id" src="assets/@(Link.iconPath).webp"/>
+                       @if (Link.iconPath is { Length: > 0 })
+                       {
+                           <img alt="@Link.id" src="assets/@(Link.iconPath).webp"/>
+                       }
                        <RichTextRender ShowTips="RealShowTips" Text="@I18N[Link.name]"></RichTextRender>
                    </FluentLabel>
                    <FluentLabel><RichTextRender ShowTips="RealShowTips" Text="@I18N[Link.desc]"></RichTextRender></FluentLabel>

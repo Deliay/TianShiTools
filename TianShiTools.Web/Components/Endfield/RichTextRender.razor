@@ -74,17 +74,23 @@
         }
     }
 
+    private RenderFragment RenderGenericBAHyperLink(Match match, RenderFragment children)
+    {
+        var mode = match.Groups[2].Value;
+        var tag = match.Groups[3].Value;
+        
+        if (mode == "#")
+            return @<u><RichTextTag ShowTips="@ShowTips" Content="@children" Tag="@tag"/></u>;
+        
+        return @<span>@children</span>;
+    }
+
     private RenderFragment RenderStyledTag(Match match, RichTextStyle style, RenderFragment children) => builder =>
     {
         var opIndex = 0;
         HandleOpenTags(style.preDef[0], builder, Op);
         
-        var mode = match.Groups[2].Value;
-        
-        if (mode == "#")
-            builder.AddContent(Op(), @<u><RichTextTag ShowTips="@ShowTips" Content="@children" Tag="@style.id"/></u>);
-        else
-            builder.AddContent(Op(), @<span>@children</span>);
+        builder.AddContent(Op(), RenderGenericBAHyperLink(match, children));
 
         HandleCloseTags(style.postDef[0], builder);
         
@@ -136,6 +142,11 @@
             return @<span>@RenderStyledTag(match, style, children)</span>;
         }
 
+        if (tag.StartsWith("ba."))
+        {
+            return @<span>@RenderGenericBAHyperLink(match, children)</span>;
+        }
+
         return @<span>@RenderPlainTag(match, children)</span>;
     }
 
@@ -182,6 +193,10 @@
                 else unenclosedTag.Push((match, []));
             }
         }
+
+        var rest = Text[lastIndex..];
+
+        if (rest is { Length: > 0 }) yield return (r) => r.AddContent(0, (MarkupString)rest);
 
         yield break;
 
