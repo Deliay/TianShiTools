@@ -7,6 +7,7 @@
 @code {
     [Parameter] public required string Text { get; set; }
     [Parameter] public bool ShowTips { get; set; }
+    [Parameter] public Func<string, string> RenderFormatter { get; set; } = noop => noop;
 
     private static ImmutableSortedDictionary<string, string?> GetArgDict(string raw)
     {
@@ -18,33 +19,35 @@
 
     private static readonly Dictionary<string, RenderHelper> TagRenderer = new()
     {
-        { "color", (match, builder, op, args) =>
         {
-            builder.OpenElement(op(), "span");
-            builder.AddAttribute(op(), "style", $"color: {args["color"]}");
-        }},
-        { "mark", (match, builder, op, args) =>
+            "color", (match, builder, op, args) =>
+            {
+                builder.OpenElement(op(), "span");
+                builder.AddAttribute(op(), "style", $"color: {args["color"]}");
+            }
+        },
         {
-            builder.OpenElement(op(), "span");
-            builder.AddAttribute(op(), "style", $"background-color: {args["mark"]}");
-        }},
-        { "image", (match, builder, op, args) =>
+            "mark", (match, builder, op, args) =>
+            {
+                builder.OpenElement(op(), "span");
+                builder.AddAttribute(op(), "style", $"background-color: {args["mark"]}");
+            }
+        },
         {
-            var scale = args.GetValueOrDefault("scale", "1");
-            var image = args["image"];
-            builder.AddContent(op(), @<img alt="" src="assets/@(image).webp" style="width: 1rem; transform: scale(@scale)" />);
-        }},
-        { "b", (match, builder, op, args) =>
-        {
-            builder.OpenElement(op(), "b");
-        }},
-        { "br", (match, builder, op, args) =>
-        {
-            builder.AddContent(op(), @<br>);
-        }},
+            "image", (match, builder, op, args) =>
+            {
+                var scale = args.GetValueOrDefault("scale", "1");
+                var image = args["image"];
+                builder.AddContent(op(), @<img alt="" src="assets/@(image).webp"
+                                               style="width: 1rem; transform: scale(@scale)"/>);
+            }
+        },
+        { "b", (match, builder, op, args) => { builder.OpenElement(op(), "b"); } },
+        { "br", (match, builder, op, args) => { builder.AddContent(op(), @<br>); } },
     };
 
-    private static readonly ImmutableHashSet<string> OrphanTags = [
+    private static readonly ImmutableHashSet<string> OrphanTags =
+    [
         "image", "br",
     ];
 
@@ -78,10 +81,12 @@
     {
         var mode = match.Groups[2].Value;
         var tag = match.Groups[3].Value;
-        
+
         if (mode == "#")
-            return @<u><RichTextTag ShowTips="@ShowTips" Content="@children" Tag="@tag"/></u>;
-        
+            return @<u>
+                       <RichTextTag ShowTips="@ShowTips" Content="@children" Tag="@tag"/>
+                   </u>;
+
         return @<span>@children</span>;
     }
 
@@ -89,11 +94,11 @@
     {
         var opIndex = 0;
         HandleOpenTags(style.preDef[0], builder, Op);
-        
+
         builder.AddContent(Op(), RenderGenericBAHyperLink(match, children));
 
         HandleCloseTags(style.postDef[0], builder);
-        
+
         return;
         int Op() => opIndex++;
     };
@@ -110,7 +115,7 @@
         var args = GetArgDict(match.Groups[3].Value);
         var (type, _) = args.First();
         TagRenderer[type](match, builder, Op, args);
-        
+
         return;
         int Op() => opIndex++;
     };
@@ -122,14 +127,14 @@
         var (type, _) = args.First();
 
         if (!TagRenderer.TryGetValue(type, out var converter)) return;
-        
+
         converter(match, builder, Op, args);
 
         if (!OrphanTags.Contains(type))
         {
             builder.CloseElement();
         }
-        
+
         return;
         int Op() => opIndex++;
     };
@@ -155,13 +160,11 @@
         var matches = MatchTagRegex.Matches(Text);
         if (matches.Count == 0)
         {
-            builder.AddContent(0, Text);
+            builder.AddContent(0, RenderFormatter(Text));
             return;
         }
 
         builder.AddContent(0, Aggregate(Parse(matches)));
-
-        return;
     };
 
     IEnumerable<RenderFragment> Parse(MatchCollection incomingMatches)
@@ -171,7 +174,7 @@
         foreach (Match match in incomingMatches)
         {
             var prefix = Text[lastIndex..match.Index];
-            var prefixFrag = (MarkupString)prefix;
+            var prefixFrag = (MarkupString)RenderFormatter(prefix);
 
             if (HasUnenclosedTag()) LastContent().Add((r) => r.AddContent(0, prefixFrag));
             else yield return (r) => r.AddContent(0, prefixFrag);
@@ -196,7 +199,7 @@
 
         var rest = Text[lastIndex..];
 
-        if (rest is { Length: > 0 }) yield return (r) => r.AddContent(0, (MarkupString)rest);
+        if (rest is { Length: > 0 }) yield return (r) => r.AddContent(0, (MarkupString)RenderFormatter(rest));
 
         yield break;
 

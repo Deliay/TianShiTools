@@ -1,3 +1,5 @@
+@inject BattlePassConditionTable BpConditionTable
+
 <div class="bp-task">
     <div><ItemPanel ShowExtraInfo="false" ItemId="item_cbp_exp" Amount="@BpTask.addexp"></ItemPanel> </div>
     <div>@GetFormattedTaskName()</div>
@@ -8,10 +10,10 @@
 
     private RenderFragment GetFormattedTaskName()
     {
-        // TODO integrate to render components
-        // var formatArgs = BpTask.conditionIds
-        //     .Select(id => BpConditionTable[id].progressToCompare as object)
-        //     .ToArray();
-        return @<I18NText ShowTips="true" TextRef="@(BpTask.name)" />;
+        var formatArgs = BpTask.conditionIds
+            .Select(id => BpConditionTable[id].progressToCompare as object)
+            .ToArray();
+        var formatter = (string str) => string.Format(str.Replace("%d", "{0}"), formatArgs);
+        return @<I18NText ShowTips="true" TextRef="@(BpTask.name)" RenderFormatter="formatter" />;
     }
 }
