@@ -1,5 +1,6 @@
 ﻿@using TianShiTools.Web.Components.Endfield.Icons
 @rendermode InteractiveServer
+@inject TextTable Texts
 
 <div class="navmenu">
     <input type="checkbox" title="Menu expand/collapse toggle" id="navmenu-toggle" class="navmenu-icon" />
@@ -7,14 +8,34 @@
     <nav class="sitenav" aria-labelledby="main-menu">
         <FluentNavMenu Id="main-menu" Collapsible="true" Width="250" Title="Navigation menu" Expanded="true" CustomToggle="true">
             <FluentNavLink Href="/" Match="NavLinkMatch.All" Icon="@(new Icons.Regular.Size20.Home())" IconColor="Color.Accent">主页</FluentNavLink>
-            <FluentNavGroup Title="数据库" Icon="@(new Icons.Regular.Size20.Database())" Expanded="true">
-                <FluentNavLink Href="/data/operators" Icon="@(new OperatorIcon())" IconColor="Color.Accent">干员</FluentNavLink>
-                <FluentNavLink Href="/data/weapons" Icon="@(new WeaponIcon())" IconColor="Color.Accent">武库</FluentNavLink>
-                <FluentNavLink Href="/data/battle-pass" Icon="@(new BattlePassIcon())" IconColor="Color.Accent">通行证</FluentNavLink>
-                <FluentNavLink Href="/data/activities" Icon="@(new EventIcon())" IconColor="Color.Accent">活动</FluentNavLink>
+            <FluentNavGroup Icon="@(new WikiIcon())" Expanded="true">
+                <TitleTemplate>
+                    <I18NText TextRef="Texts.Wiki"/>
+                </TitleTemplate>
+                <ChildContent>
+                    <FluentNavLink Href="/data/operators" Icon="@(new OperatorIcon())" IconColor="Color.Accent">
+                        <I18NText TextRef="Texts.Operator"/>
+                    </FluentNavLink>
+                    <FluentNavLink Href="/data/weapons" Icon="@(new WeaponIcon())" IconColor="Color.Accent">
+                        <I18NText TextRef="Texts.Weapon"/>
+                    </FluentNavLink>
+                    <FluentNavLink Href="/data/battle-pass" Icon="@(new BattlePassIcon())" IconColor="Color.Accent">
+                        <I18NText TextRef="Texts.BattlePass"/>
+                    </FluentNavLink>
+                    <FluentNavLink Href="/data/activities" Icon="@(new EventIcon())" IconColor="Color.Accent">
+                        <I18NText TextRef="Texts.Activity"></I18NText>
+                    </FluentNavLink>
+                </ChildContent>
             </FluentNavGroup>
-            <FluentNavGroup Title="模拟" Icon="@(new Icons.Regular.Size20.ChartMultiple())" Expanded="true">
-                <FluentNavLink Href="/simulator/build" Icon="@(new Icons.Regular.Size20.Person())" IconColor="Color.Accent">面板计算</FluentNavLink>
+            <FluentNavGroup Icon="@(new Icons.Regular.Size20.ChartMultiple())" Expanded="true">
+                <TitleTemplate>
+                    <I18NText TextRef="Texts.Battle"/>
+                </TitleTemplate>
+                <ChildContent>
+                    <FluentNavLink Href="/simulator/build" Icon="@(new Icons.Regular.Size20.Person())" IconColor="Color.Accent">
+                        <I18NText TextRef="Texts.OperatorUpgrade"/>
+                    </FluentNavLink>
+                </ChildContent>
             </FluentNavGroup>
         </FluentNavMenu>
     </nav>

@@ -3,18 +3,20 @@
 @inject WeaponBasicTable WeaponBasicTable
 @inject ItemTable ItemTable
 @inject CharacterTable CharacterTable
+@inject TextTable Texts
 
 <FluentAutocomplete
     TOption="string"
     AutoComplete="off"
-    Label="武器"
     OnOptionsSearch="OnSearchAsync"
     MaximumSelectedOptions="1"
     MaximumOptionsSearch="@int.MaxValue"
     SelectedOptions="SelectedWeapons"
     SelectedOptionsChanged="OnWeaponSelected"
     Appearance="FluentInputAppearance.Filled">
-        
+    <LabelTemplate>
+        <I18NText TextRef="Texts.Weapon"/>
+    </LabelTemplate>
     <OptionTemplate>
         <SelectorItem Image="@GetWeaponAvatar(context)">
             <TitleTemplate>

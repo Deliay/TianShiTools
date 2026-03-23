@@ -48,4 +48,18 @@ public class TextTable : DataTable<TextTable, I18nRef>
     public I18nRef WeaponRarity => base["LUA_EQUIP_FILTER_GROUP_TITLE_RARITY"];
 
     public I18nRef WeaponType => base["LUA_WIKI_FILTER_GROUP_NAME_WEAPON_TYPE"];
+
+    public I18nRef Weapon => base["ui_weapon_exhibit_overview_all_weapon"];
+
+    public I18nRef Operator => base["ui_common_watch_char"];
+
+    public I18nRef BattlePass => base["ui_common_watch_battle_pass"];
+    
+    public I18nRef Activity => base["ui_common_watch_activity"];
+
+    public I18nRef Battle => base["ui_set_gamesetting_battle"];
+    
+    public I18nRef OperatorUpgrade => base["ui_char_formation_char_upgrade"];
+    
+    public I18nRef Wiki => base["ui_wiki_name"];
 }
