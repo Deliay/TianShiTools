@@ -13,8 +13,13 @@
         <I18NText TextRef="Texts.WeaponRarity"/>
     </LabelTemplate>
     <OptionTemplate>
-        @(context)
+        @(context) ★
     </OptionTemplate>
+    <SelectedOptionTemplate>
+        <FluentBadge>
+            @(context) ★
+        </FluentBadge>
+    </SelectedOptionTemplate>
 </FluentAutocomplete>
 @code {
     private readonly IEnumerable<int> _knownWeaponRarity = [3, 4, 5, 6];

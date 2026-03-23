@@ -29,12 +29,19 @@
             </FluentNavGroup>
             <FluentNavGroup Icon="@(new Icons.Regular.Size20.ChartMultiple())" Expanded="true">
                 <TitleTemplate>
-                    <I18NText TextRef="Texts.Battle"/>
+                    <I18NText TextRef="Texts.Simulator"/>
                 </TitleTemplate>
                 <ChildContent>
-                    <FluentNavLink Href="/simulator/build" Icon="@(new Icons.Regular.Size20.Person())" IconColor="Color.Accent">
-                        <I18NText TextRef="Texts.OperatorUpgrade"/>
-                    </FluentNavLink>
+                    <FluentNavGroup Icon="@(new OperatorIcon())" Expanded="true">
+                        <TitleTemplate>
+                            <I18NText TextRef="Texts.Operator"/>
+                        </TitleTemplate>
+                        <ChildContent>
+                            <FluentNavLink Href="/simulator/build" Icon="@(new Icons.Regular.Size20.Person())" IconColor="Color.Accent">
+                                <I18NText TextRef="Texts.OperatorDetail"/>
+                            </FluentNavLink>
+                        </ChildContent>
+                    </FluentNavGroup>
                 </ChildContent>
             </FluentNavGroup>
         </FluentNavMenu>

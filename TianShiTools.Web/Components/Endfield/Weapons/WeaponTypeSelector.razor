@@ -2,7 +2,8 @@
 
 <FluentAutocomplete TOption="WeaponType"
                     OnOptionsSearch="OnWeaponSearch"
-                    @bind-SelectedOptions="WeaponTypes"
+                    @bind-SelectedOptions:get="WeaponTypes"
+                    @bind-SelectedOptions:set="WeaponTypesChanged"
                     Multiple="true"
                     AutoComplete="off"
                     KeepOpen="true"
@@ -13,7 +14,7 @@
         <I18NText TextRef="Texts.WeaponType"/>
     </LabelTemplate>
     <SelectedOptionTemplate>
-        <FluentBadge OnDismissClick="@(() => WeaponTypes = WeaponTypes.Where(t => t != context))">
+        <FluentBadge>
             <FluentStack>
                 <img style="width: 1rem" alt="weapon_type_icon"
                      src="assets/icon_weapontype_@($"{(int)context:0#}").webp"/>

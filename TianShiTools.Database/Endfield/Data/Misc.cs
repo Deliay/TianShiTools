@@ -53,6 +53,8 @@ public class TextTable : DataTable<TextTable, I18nRef>
 
     public I18nRef Operator => base["ui_common_watch_char"];
 
+    public I18nRef OperatorDetail => base["key_hint_char_open_detail"];
+
     public I18nRef BattlePass => base["ui_common_watch_battle_pass"];
     
     public I18nRef Activity => base["ui_common_watch_activity"];
@@ -62,4 +64,6 @@ public class TextTable : DataTable<TextTable, I18nRef>
     public I18nRef OperatorUpgrade => base["ui_char_formation_char_upgrade"];
     
     public I18nRef Wiki => base["ui_wiki_name"];
+
+    public I18nRef Simulator => base["ui_AdventurePanel_title_blackbox"];
 }

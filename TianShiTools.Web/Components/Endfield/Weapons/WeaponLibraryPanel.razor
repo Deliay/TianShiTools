@@ -1,13 +1,16 @@
 @rendermode InteractiveServer
 
-<FluentToolbar Style="padding: 1rem;">
-    <FluentStack Orientation="Orientation.Vertical" Style="width: 20rem;">
+<FluentStack Orientation="Orientation.Vertical">
+    <FluentStack Orientation="Orientation.Horizontal" Wrap="true">
         <WeaponRaritySelector @bind-Rarities="@Rarities"/>
         <WeaponTypeSelector @bind-WeaponTypes="@WeaponTypes"/>
     </FluentStack>
-</FluentToolbar>
+    <WeaponListSelector Rarities="@Rarities" WeaponTypes="@WeaponTypes" @bind-SelectedWeaponId="@SelectedWeaponId"/>
+</FluentStack>
+
 
 @code {
     private IEnumerable<int> Rarities { get; set; } = [5, 6];
     private IEnumerable<WeaponType> WeaponTypes { get; set; } = Enum.GetValues<WeaponType>();
+    private string? SelectedWeaponId { get; set; }
 }
