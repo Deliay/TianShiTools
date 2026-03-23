@@ -1,0 +1,28 @@
+@inject TextTable Texts
+
+<FluentAutocomplete TOption="int"
+                    OnOptionsSearch="OnRaritySearch"
+                    @bind-SelectedOptions:get="Rarities"
+                    @bind-SelectedOptions:set="RaritiesChanged"
+                    Multiple="true"
+                    AutoComplete="off"
+                    MaximumSelectedOptions="int.MaxValue"
+                    KeepOpen="true"
+                    Embedded="true">
+    <LabelTemplate>
+        <I18NText TextRef="Texts.WeaponRarity"/>
+    </LabelTemplate>
+    <OptionTemplate>
+        @(context)
+    </OptionTemplate>
+</FluentAutocomplete>
+@code {
+    private readonly IEnumerable<int> _knownWeaponRarity = [3, 4, 5, 6];
+    [Parameter] public IEnumerable<int> Rarities { get; set; } = [5, 6];
+    [Parameter] public EventCallback<IEnumerable<int>> RaritiesChanged { get; set; }
+    private void OnRaritySearch(OptionsSearchEventArgs<int> obj)
+    {
+        obj.Items = _knownWeaponRarity;
+    }
+
+}

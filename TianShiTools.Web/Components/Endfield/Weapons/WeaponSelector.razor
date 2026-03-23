@@ -4,8 +4,6 @@
 @inject ItemTable ItemTable
 @inject CharacterTable CharacterTable
 
-@implements IDisposable
-
 <FluentAutocomplete
     TOption="string"
     AutoComplete="off"
@@ -40,10 +38,7 @@
     [Parameter] public required string CharacterId { get; set; }
 
     private IEnumerable<string> SelectedWeapons => WeaponId is not null ? [WeaponId] : [];
-
-    private readonly CancellationTokenSource _cts = new();
-    private CancellationToken CancellationToken => _cts.Token;
-
+    
     private IEnumerable<WeaponBasicData> AllWeapons { get; set; } = [];
     
     private string GetWeaponAvatar(string weaponId)
@@ -77,10 +72,5 @@
             return;
         }
         await WeaponIdChanged.InvokeAsync(null);
-    }
-    
-    public void Dispose()
-    {
-        _cts.Dispose();
     }
 }

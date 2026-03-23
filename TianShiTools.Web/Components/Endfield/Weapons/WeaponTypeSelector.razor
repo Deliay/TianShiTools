@@ -1,0 +1,43 @@
+@inject TextTable Texts
+
+<FluentAutocomplete TOption="WeaponType"
+                    OnOptionsSearch="OnWeaponSearch"
+                    @bind-SelectedOptions="WeaponTypes"
+                    Multiple="true"
+                    AutoComplete="off"
+                    KeepOpen="true"
+                    MaximumSelectedOptions="int.MaxValue"
+                    Embedded="true">
+    <LabelTemplate>
+        <I18NText TextRef="Texts.WeaponType"/>
+    </LabelTemplate>
+    <SelectedOptionTemplate>
+        <FluentBadge OnDismissClick="@(() => WeaponTypes = WeaponTypes.Where(t => t != context))">
+            <FluentStack>
+                <img style="width: 1rem" alt="weapon_type_icon"
+                     src="assets/icon_weapontype_@($"{(int)context:0#}").webp"/>
+                <I18NText TextRef="Texts[context]"/>
+            </FluentStack>
+        </FluentBadge>
+    </SelectedOptionTemplate>
+    <OptionTemplate>
+        <FluentBadge>
+            <FluentStack>
+                <img style="width: 1rem" alt="weapon_type_icon"
+                     src="assets/icon_weapontype_@($"{(int)context:0#}").webp"/>
+                <I18NText TextRef="Texts[context]"/>
+            </FluentStack>
+        </FluentBadge>
+    </OptionTemplate>
+</FluentAutocomplete>
+
+@code {
+    [Parameter] public  IEnumerable<WeaponType> WeaponTypes { get; set; } = Enum.GetValues<WeaponType>();
+    [Parameter] public EventCallback<IEnumerable<WeaponType>> WeaponTypesChanged { get; set; }
+    
+    private void OnWeaponSearch(OptionsSearchEventArgs<WeaponType> obj)
+    {
+        obj.Items = Enum.GetValues<WeaponType>();
+    }
+
+}

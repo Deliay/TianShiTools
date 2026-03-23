@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 
-namespace TianShiTools.Web.Components.Endfield;
+namespace TianShiTools.Web.Components.Endfield.Texts;
 
 public delegate void RenderHelper(Match match, RenderTreeBuilder builder, Func<int> op,
     ImmutableSortedDictionary<string, string?> args);
