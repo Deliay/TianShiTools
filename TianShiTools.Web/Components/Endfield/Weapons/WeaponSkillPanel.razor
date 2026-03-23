@@ -1,0 +1,26 @@
+@inject WeaponBasicTable WeaponTable
+@inject SkillPatchTable Skills
+
+<ul>
+    @foreach (var skill in WeaponSkills)
+    {
+        <li>
+            <b><I18NText TextRef="@skill.skillName" /></b>
+            @if (!skill.description.IsEmpty)
+            {
+                <p>
+                    <I18NText 
+                        ShowTips="true" 
+                        TextRef="@skill.description"
+                        RenderFormatter="@StringTemplateHelper.BlackboardFormatter(skill.blackboard)"/>
+                </p>
+            }
+        </li>
+    }
+</ul>
+@code {
+    [Parameter] public required string WeaponId { get; set; }
+    [Parameter] public required int[] Levels { get; set; } = [9, 9, 9];
+    private WeaponBasicData Weapon => WeaponTable[WeaponId];
+    private IEnumerable<SkillPatchData> WeaponSkills => Weapon.weaponSkillList.Select((skillId, index) => Skills[skillId].GetPatchByLevel(Levels[index]));
+}

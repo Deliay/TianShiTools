@@ -66,4 +66,28 @@ public class TextTable : DataTable<TextTable, I18nRef>
     public I18nRef Wiki => base["ui_wiki_name"];
 
     public I18nRef Simulator => base["ui_AdventurePanel_title_blackbox"];
+
+    public I18nRef WeaponAttack => base["LUA_CHAR_INFO_FULL_ATTRIBUTE_ATK_WEAPON"];
+
+    public I18nRef WeaponLevel => base["LUA_DEPOT_SORT_OPTION_WEAPON_LV"];
+    
+    public I18nRef LevelDot => base["LUA_WEP_RECOMMEND_LV_FORMAT"];
+
+    public I18nRef WeaponUpgrade => base["ui_wpn_exhibit_upgrade_popup_weapon_upgrade"];
+
+    public I18nRef WeaponRequirements => base["ui_wpn_exhibit_preview_mat_required"];
+
+    public I18nRef WeaponBreakthrough => base["ui_wpn_exhibit_break_popup_weapon_break"];
+
+    public I18nRef WeaponExhibitBreakthrough => base["LUA_WEAPON_EXHIBIT_BREAKTHROUGH"];
+
+    public I18nRef WeaponBreakthroughLevel => base["LUA_WIKI_SKILL_LEVEL_FORMAT"];
+
+    public I18nRef WeaponDocumentBasicInfo => base["ui_weapon_exhibit_document_basic_info"];
+
+    public I18nRef WeaponSkill => base["ui_wpn_skill_node_wpn_skill"];
+    
+    public I18nRef Exp => base["LUA_COMMON_ITEM_TOAST_EXP_NAME"];
+
+    public I18nRef TotalPay => base["ui_domainshop_buy_cost"];
 }

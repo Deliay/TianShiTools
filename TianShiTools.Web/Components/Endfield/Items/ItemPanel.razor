@@ -2,7 +2,7 @@
 @inject ItemTypeTable ItemTypes
 
 <div id="@TipId" class="item-panel @Styles" @onclick="CallbackOnItemClicked" style="cursor: pointer">
-    <ItemIcon ItemId="@ItemId"></ItemIcon>
+    <ItemIcon ItemId="@ItemId" Style="@IconStyle"/>
     <div>
         @if (ShowExtraInfo || !ShowAmount)
         {
@@ -29,6 +29,7 @@
     [Parameter] public bool ShowAmount { get; set; } = true;
     [Parameter] public bool ShowTips { get; set; } = true;
     [Parameter] public bool ShowExtraInfo { get; set; } = true;
+    [Parameter] public string IconStyle { get; set; }
     private static readonly HashSet<string> DisabledTipItem = ["item_cbp_exp"];
     
     private string TipId { get; } = Guid.NewGuid().ToString()[..6];

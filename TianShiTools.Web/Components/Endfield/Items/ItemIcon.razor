@@ -1,8 +1,8 @@
 @inject ItemTable Items
 
-<img alt="@Items[ItemId].id" src="assets/@(ItemId).webp" style="width: @Size">
+<img alt="@Items[ItemId].id" src="assets/@(ItemId).webp" style="@Style;max-width: 4rem;">
 
 @code {
     [Parameter] public string ItemId { get; set; }
-    [Parameter] public string Size { get; set; } = "4rem";
+    [Parameter] public string Style { get; set; } = "width: 4rem";
 }

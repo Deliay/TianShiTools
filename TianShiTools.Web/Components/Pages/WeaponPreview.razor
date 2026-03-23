@@ -1,11 +1,27 @@
+@rendermode InteractiveServer
 @page "/data/weapons"
 <PageTitle>武库</PageTitle>
 
-<FluentGrid>
-    <FluentGridItem xs="12" md="6" lg="4">
-        <WeaponLibraryPanel />
-    </FluentGridItem>
-</FluentGrid>
+<div class="weapon-grid">
+    <FluentGrid Style="height:100%;overflow: hidden;">
+        <FluentGridItem xs="12" md="6" lg="4" Style="height: 100%; overflow: hidden; overflow-y: auto;">
+            <WeaponLibraryPanel SelectedWeaponId="@SelectedWeaponId" SelectedWeaponIdChanged="@OnWeaponSelected" />
+        </FluentGridItem>
+        <FluentGridItem xs="12" md="6" lg="8" Style="height: 100%; overflow: hidden; overflow-y: auto; ">
+            @if (SelectedWeaponId is { Length: > 0 })
+            {
+                <WeaponPanel WeaponId="@SelectedWeaponId"/>
+            }
+        </FluentGridItem>
+    </FluentGrid>
+</div>
 @code {
-    
+    private string? SelectedWeaponId { get; set; }
+
+    private Task OnWeaponSelected(string obj)
+    {
+        SelectedWeaponId = obj;
+        return Task.CompletedTask;
+    }
+
 }

@@ -1,16 +1,25 @@
-@rendermode InteractiveServer
-
 <FluentStack Orientation="Orientation.Vertical">
     <FluentStack Orientation="Orientation.Horizontal" Wrap="true">
         <WeaponRaritySelector @bind-Rarities="@Rarities"/>
         <WeaponTypeSelector @bind-WeaponTypes="@WeaponTypes"/>
     </FluentStack>
-    <WeaponListSelector Rarities="@Rarities" WeaponTypes="@WeaponTypes" @bind-SelectedWeaponId="@SelectedWeaponId"/>
+    <WeaponListSelector 
+        Rarities="@Rarities" 
+        WeaponTypes="@WeaponTypes" 
+        SelectedWeaponId="@SelectedWeaponId"
+        SelectedWeaponIdChanged="OnWeaponSelected"/>
 </FluentStack>
 
 
 @code {
     private IEnumerable<int> Rarities { get; set; } = [5, 6];
     private IEnumerable<WeaponType> WeaponTypes { get; set; } = Enum.GetValues<WeaponType>();
-    private string? SelectedWeaponId { get; set; }
+    [Parameter] public string? SelectedWeaponId { get; set; }
+    [Parameter] public EventCallback<string> SelectedWeaponIdChanged { get; set; }
+
+    private Task OnWeaponSelected(string obj)
+    {
+        return SelectedWeaponIdChanged.InvokeAsync(obj);
+    }
+
 }

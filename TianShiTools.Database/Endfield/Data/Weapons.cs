@@ -103,7 +103,10 @@ public readonly record struct WeaponUpgradeTemplateSumList(
 
 public readonly record struct WeaponUpgradeTemplateSumData(
     WeaponUpgradeTemplateSumList[] list
-);
+)
+{
+    public WeaponUpgradeTemplateSumList Lv(int level) => list.First(i => i.weaponLv == level);
+}
 
 public class WeaponUpgradeTemplateSumTable : DataTable<WeaponUpgradeTemplateSumTable, WeaponUpgradeTemplateSumData>;
 
@@ -115,6 +118,9 @@ public readonly record struct WeaponUpgradeTemplateTableData(
 );
 
 public readonly record struct WeaponUpgradeTemplateList(
-    WeaponUpgradeTemplateTableData[] list);
+    WeaponUpgradeTemplateTableData[] list)
+{
+    public WeaponUpgradeTemplateTableData Lv(int level) => list.First(i => i.weaponLv == level);
+}
 
 public class WeaponUpgradeTemplateTable : DataTable<WeaponUpgradeTemplateTable, WeaponUpgradeTemplateList>;

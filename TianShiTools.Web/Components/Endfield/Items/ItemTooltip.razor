@@ -56,22 +56,8 @@
             @if (Item.type == ItemType.Weapon)
             {
                 var weapon = Weapons[Item.id];
-                var skills = weapon.weaponSkillList.Select(skillId => Skills[skillId].GetMaxData());
                 <FluentLabel Typo="Typography.Subject">武器信息</FluentLabel>
-                <ul>
-                    @foreach (var skill in skills)
-                    {
-                        <li>
-                            <b><I18NText TextRef="@skill.skillName" /></b>
-                            @if (!skill.description.IsEmpty)
-                            {
-                                <p>
-                                    <I18NText ShowTips="@ShowTips" TextRef="@skill.description" />
-                                </p>
-                            }
-                        </li>
-                    }
-                </ul>
+                <WeaponSkillPanel WeaponId="@Item.id" />
             }
         </div>
     </FluentTooltip>
