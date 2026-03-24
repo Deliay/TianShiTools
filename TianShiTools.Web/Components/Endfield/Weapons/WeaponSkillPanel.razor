@@ -1,23 +1,25 @@
 @inject WeaponBasicTable WeaponTable
 @inject SkillPatchTable Skills
 
-<ul>
+<FluentStack Orientation="Orientation.Vertical">
     @foreach (var skill in WeaponSkills)
     {
-        <li>
-            <b><I18NText TextRef="@skill.skillName" /></b>
+        <div>
+            <FluentLabel Typo="Typography.Subject">
+                <b><I18NText TextRef="@skill.skillName" /></b>
+            </FluentLabel>
             @if (!skill.description.IsEmpty)
             {
-                <p>
+                <FluentLabel>
                     <I18NText 
                         ShowTips="true" 
                         TextRef="@skill.description"
                         RenderFormatter="@StringTemplateHelper.BlackboardFormatter(skill.blackboard)"/>
-                </p>
+                </FluentLabel>
             }
-        </li>
+        </div>
     }
-</ul>
+</FluentStack>
 @code {
     [Parameter] public required string WeaponId { get; set; }
     [Parameter] public required int[] Levels { get; set; } = [9, 9, 9];
