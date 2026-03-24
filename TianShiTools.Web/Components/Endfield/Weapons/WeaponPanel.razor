@@ -3,11 +3,11 @@
 @inject TextTable Texts
 
 <FluentStack Orientation="Orientation.Vertical" Width="100%">
-    <FluentGrid>
-        <FluentGridItem xs="4" md="4" xl="3" xxl="2">
+    <FluentGrid Spacing="1">
+        <FluentGridItem xs="12" md="4">
             <FluentStack Orientation="Orientation.Vertical" Wrap="true">
                 <div style="z-index: 1; flex-shrink: 0;">
-                    <FluentLabel Typo="Typography.H3">
+                    <FluentLabel Typo="Typography.H3" Id="weapon-title">
                         <I18NText TextRef="Item.name"/>
                     </FluentLabel>
                     <CommonRarity Rarity="@Weapon.rarity"></CommonRarity>
@@ -19,7 +19,7 @@
                 <img style="@ImageStyle" alt="weapon_img" src="assets/@(WeaponId).webp"/>
             </FluentStack>
         </FluentGridItem>
-        <FluentGridItem xs="8" md="8" xl="9" xxl="10">
+        <FluentGridItem xs="12" md="8">
             <WeaponSkillPanel WeaponId="@WeaponId"/>
         </FluentGridItem>
     </FluentGrid>

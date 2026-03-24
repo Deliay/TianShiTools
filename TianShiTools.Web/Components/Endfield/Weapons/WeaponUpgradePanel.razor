@@ -4,8 +4,8 @@
 @inject TextTable Texts
 @inject WeaponBasicTable WeaponTable
 
-<FluentDataGrid TGridItem="int" Items="WeaponAttackDisplayLevels" RowSize="DataGridRowSize.Medium">
-    <PropertyColumn Property="@((level) => level)">
+<FluentDataGrid TGridItem="int" Items="WeaponAttackDisplayLevels" MultiLine="true">
+    <PropertyColumn Width="8rem" Property="@((level) => level)">
         <HeaderCellTitleTemplate>
             <I18NText TextRef="Texts.WeaponLevel"/>
         </HeaderCellTitleTemplate>

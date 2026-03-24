@@ -1,10 +1,9 @@
 @inject ItemTable Items
 @inject SystemJumpTable JumpTable
 @inject UsableItemChestTable ItemChests
-@inject SkillPatchTable Skills
-@inject WeaponBasicTable Weapons
 <FluentOverlay Visible="ShowTips" OnClose="OnCloseCallback" Transparent="false">
-    <FluentTooltip Anchor="@Anchor" Visible="@ShowTips">
+    <FluentTooltip Anchor="@Anchor" 
+                   Visible="@ShowTips" >
         <div class="item-description" @key="TipKey">
             @if (Item.desc.id != 0)
             {
@@ -55,7 +54,6 @@
 
             @if (Item.type == ItemType.Weapon)
             {
-                var weapon = Weapons[Item.id];
                 <FluentLabel Typo="Typography.Subject">武器信息</FluentLabel>
                 <WeaponSkillPanel WeaponId="@Item.id" />
             }

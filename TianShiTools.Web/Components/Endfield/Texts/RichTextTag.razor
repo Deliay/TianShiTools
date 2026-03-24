@@ -4,13 +4,30 @@
 
 <span id="@TagId" @onmousedown="CallbackOnTextClicked" style="cursor: pointer">
     <u>@(Content)</u>
-    @if (Hyperlinks.ContainsKey(Tag) && RealShowTips)
-    {
-        <FluentOverlay Transparent="false" Visible="@RealShowTips" OnClose="CallbackOnDismissOverlay">
-            @RenderTip()
-        </FluentOverlay>
-    }
 </span>
+@if (Hyperlinks.ContainsKey(Tag) && RealShowTips)
+{
+    <RichTextOverlay OnDismissed="CallbackOnDismissOverlay" InteractiveId="@TooltipId">
+        <FluentTooltip Anchor="@TagId"
+                       Visible="RealShowTips"
+                       UseTooltipService="false"
+                       Style="z-index: 9998;"
+                       AutoUpdateMode="AutoUpdateMode.Auto">
+            <FluentStack Id="@TooltipId" Orientation="Orientation.Vertical" Style="@TooltipContentAnchorStyle">
+                <FluentLabel Typo="Typography.Subject">
+                    @if (Link.iconPath is { Length: > 0 })
+                    {
+                        <img alt="@Link.id" src="assets/@(Link.iconPath).webp"/>
+                    }
+                    <RichTextRender ShowTips="RealShowTips" Text="@I18N[Link.name]"></RichTextRender>
+                </FluentLabel>
+                <FluentLabel>
+                    <RichTextRender ShowTips="RealShowTips" Text="@I18N[Link.desc]"></RichTextRender>
+                </FluentLabel>
+            </FluentStack>
+        </FluentTooltip>
+    </RichTextOverlay>
+}
 
 @code {
     [Parameter] public required RenderFragment Content { get; set; }
@@ -19,20 +36,9 @@
     [Parameter] public required EventCallback OnClose { get; set; }
     private HyperlinkText Link => Hyperlinks[Tag];
     private string TagId { get; } = Guid.NewGuid().ToString("N")[..6];
-    
-    private RenderFragment RenderTip()
-    {
-        return @<FluentTooltip Anchor="@TagId" Visible="RealShowTips">
-                   <FluentLabel Typo="Typography.Subject">
-                       @if (Link.iconPath is { Length: > 0 })
-                       {
-                           <img alt="@Link.id" src="assets/@(Link.iconPath).webp"/>
-                       }
-                       <RichTextRender ShowTips="RealShowTips" Text="@I18N[Link.name]"></RichTextRender>
-                   </FluentLabel>
-                   <FluentLabel><RichTextRender ShowTips="RealShowTips" Text="@I18N[Link.desc]"></RichTextRender></FluentLabel>
-               </FluentTooltip>;
-    }
+    private string TooltipId => $"tooltip-{TagId}";
+    private string TooltipContentAnchorStyle => $"z-index: 9999; anchor-name: --{TooltipId};";
+
     private bool _thisShowTips = false;
     private bool RealShowTips => ShowTips && _thisShowTips;
 

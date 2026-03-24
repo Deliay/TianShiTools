@@ -1,12 +1,16 @@
 @inject WeaponBasicTable WeaponTable
 @inject SkillPatchTable Skills
+@inject TextTable Texts
 
 <FluentStack Orientation="Orientation.Vertical">
     @foreach (var skill in WeaponSkills)
     {
         <div>
             <FluentLabel Typo="Typography.Subject">
-                <b><I18NText TextRef="@skill.skillName" /></b>
+                <b>
+                    <I18NText TextRef="@skill.skillName"/>
+                    <I18NText TextRef="@Texts.LevelDot" RenderFormatter="StringTemplateHelper.NumberFormatter(skill.level)"></I18NText>
+                </b>
             </FluentLabel>
             @if (!skill.description.IsEmpty)
             {

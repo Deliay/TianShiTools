@@ -7,7 +7,7 @@
 @code {
     [Parameter] public required string Text { get; set; }
     [Parameter] public bool ShowTips { get; set; }
-    [Parameter] public Func<string, string> RenderFormatter { get; set; } = noop => noop;
+    [Parameter] public Func<string, string> RenderFormatter { get; set; } = id => id;
 
     private static ImmutableSortedDictionary<string, string?> GetArgDict(string raw)
     {
@@ -83,9 +83,7 @@
         var tag = match.Groups[3].Value;
 
         if (mode == "#")
-            return @<u>
-                       <RichTextTag ShowTips="@ShowTips" Content="@children" Tag="@tag"/>
-                   </u>;
+            return @<RichTextTag ShowTips="@ShowTips" Content="@children" Tag="@tag"/>;
 
         return @<span>@children</span>;
     }

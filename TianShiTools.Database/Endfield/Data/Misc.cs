@@ -70,6 +70,8 @@ public class TextTable : DataTable<TextTable, I18nRef>
     public I18nRef WeaponAttack => base["LUA_CHAR_INFO_FULL_ATTRIBUTE_ATK_WEAPON"];
 
     public I18nRef WeaponLevel => base["LUA_DEPOT_SORT_OPTION_WEAPON_LV"];
+
+    public I18nRef WeaponFilter => base["ui_wpn_gem_item_list_filter"];
     
     public I18nRef LevelDot => base["LUA_WEP_RECOMMEND_LV_FORMAT"];
 
