@@ -1,14 +1,21 @@
 <div class="list-panel-grid">
     <FluentGrid OnBreakpointEnter="Callback" Style="height:100%; overflow: hidden; overflow-y: auto">
         <FluentGridItem xs="12" md="6" lg="4" Style="max-height: 100%; overflow: hidden; overflow-y: auto;">
-            <FluentAccordionItem @bind-Expanded="FilterPanelExpanded">
-                <HeadingTemplate>
-                    @LeftListHeaderTemplate
-                </HeadingTemplate>
-                <ChildContent>
-                    @LeftListTemplate
-                </ChildContent>
-            </FluentAccordionItem>
+            @if (ShouldFilterPanelCollapsed)
+            {
+                <FluentAccordionItem @bind-Expanded="FilterPanelExpanded">
+                    <HeadingTemplate>
+                        @LeftListHeaderTemplate
+                    </HeadingTemplate>
+                    <ChildContent>
+                        @LeftListTemplate
+                    </ChildContent>
+                </FluentAccordionItem>
+            }
+            else
+            {
+                @LeftListTemplate
+            }
         </FluentGridItem>
         <FluentGridItem xs="12" md="6" lg="8" Style="height: 100%; overflow: hidden; overflow-y: auto; ">
             @RightContentTemplate
@@ -20,11 +27,13 @@
     [Parameter] public required RenderFragment LeftListHeaderTemplate { get; set; }
     [Parameter] public required RenderFragment LeftListTemplate { get; set; }
     [Parameter] public required RenderFragment RightContentTemplate { get; set; }
+    private bool ShouldFilterPanelCollapsed { get; set; }
     [Parameter] public EventCallback<bool> ShouldFilterPanelCollapsedChanged { get; set; }
     [Parameter] public bool FilterPanelExpanded { get; set; }
     [Parameter] public EventCallback<bool> FilterPanelExpandedChanged { get; set; }
     private Task Callback(GridItemSize obj)
     {
-        return ShouldFilterPanelCollapsedChanged.InvokeAsync(obj is GridItemSize.Sm or GridItemSize.Xs);
+        ShouldFilterPanelCollapsed = obj is GridItemSize.Sm or GridItemSize.Xs;
+        return ShouldFilterPanelCollapsedChanged.InvokeAsync(ShouldFilterPanelCollapsed);
     }
 }

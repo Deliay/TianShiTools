@@ -1,0 +1,35 @@
+@typeparam TItem
+@typeparam TGroup
+
+<FluentStack Wrap="true" Orientation="Orientation.Vertical">
+    <FluentAccordion Style="width: 100%">
+        @foreach (var group in Items.GroupBy(GroupSelector).OrderBy(GroupOrder))
+        {
+            <FluentAccordionItem Expanded="true">
+                <HeadingTemplate>
+                    @GroupNameTemplate(group.Key)
+                </HeadingTemplate>
+                <ChildContent>
+                    <FluentGrid Orientation="Orientation.Horizontal" Wrap="true" Spacing="1">
+                        @foreach (var data in group.OrderByDescending(GroupItemOrder))
+                        {
+                            <FluentGridItem xs="6" sm="4" xl="2">
+                                @ItemTemplate(data)
+                            </FluentGridItem>
+                        }
+                    </FluentGrid>
+                </ChildContent>
+            </FluentAccordionItem>
+        }
+    </FluentAccordion>
+</FluentStack>
+
+@code {
+    [Parameter] public required IEnumerable<TItem> Items { get; set; }
+    [Parameter] public required Func<TItem, TGroup> GroupSelector { get; set; }
+    [Parameter] public required Func<IGrouping<TGroup, TItem>, int> GroupOrder { get; set; }
+    [Parameter] public required Func<TItem, int> GroupItemOrder { get; set; }
+    [Parameter] public required RenderFragment<TGroup> GroupNameTemplate { get; set; }
+    [Parameter] public required RenderFragment<TItem> ItemTemplate { get; set; }
+    
+}

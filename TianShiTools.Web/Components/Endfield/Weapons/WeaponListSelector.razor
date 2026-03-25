@@ -2,37 +2,29 @@
 @inject ItemTable Items
 @inject TextTable Texts
 
-<FluentStack Wrap="true" Orientation="Orientation.Vertical">
-    <FluentAccordion Style="width: 100%">
-    @foreach (var group in Weapons.GroupBy(d => d.weaponType).OrderBy(d => (int)d.Key))
-    {
-        <FluentAccordionItem Expanded="true">
-            <HeadingTemplate>
-                <I18NText TextRef="@Texts[group.Key]"/>
-            </HeadingTemplate>
-            <ChildContent>
-                <FluentGrid Orientation="Orientation.Horizontal" Wrap="true" Spacing="1">
-                    @foreach (var data in group.OrderByDescending(d => d.rarity))
-                    {
-                        <FluentGridItem xs="6" sm="4" xl="2">
-                            <FluentCard
-                                @onclick="@OnWeaponCardClick(data.weaponId)"
-                                Style="@CardStyle(data, data.weaponId == SelectedWeaponId)">
-
-                                <FluentLabel Style="@LabelStyle">
-                                    <I18NText TextRef="@(Items[data.weaponId].name)"/>
-                                    <CommonRarity Rarity="@data.rarity"></CommonRarity>
-                                </FluentLabel>
-                            </FluentCard>
-                        </FluentGridItem>
-                    }
-                </FluentGrid>
-            </ChildContent>
-        </FluentAccordionItem>
-    }
-        
-    </FluentAccordion>
-</FluentStack>
+<GroupedList
+    TItem="WeaponBasicData"
+    TGroup="WeaponType"
+    Items="Weapons"
+    GroupOrder="@(g => (int)g.Key)"
+    GroupItemOrder="@(i => i.rarity)"
+    GroupSelector="@(d => d.weaponType)">
+    
+    <GroupNameTemplate>
+        <I18NText TextRef="@Texts[context]"/>
+    </GroupNameTemplate>
+    <ItemTemplate>
+        <GroupedListRarityItem 
+            Rarity="context.rarity" 
+            Style="@CardStyle(context)"
+            OnItemClicked="@OnClicked(context)"
+            Selected="@(SelectedWeaponId == context.weaponId)">
+            <NameTemplate>
+                <I18NText TextRef="@(Items[context.weaponId].name)"/>
+            </NameTemplate>
+        </GroupedListRarityItem>
+    </ItemTemplate>
+</GroupedList>
 
 @code {
     [Parameter] public IEnumerable<int> Rarities { get; set; } = [5, 6];
@@ -40,29 +32,15 @@
     [Parameter] public string? SelectedWeaponId { get; set; }
     [Parameter] public EventCallback<string> SelectedWeaponIdChanged { get; set; }
 
+    public Func<Task> OnClicked(WeaponBasicData data)
+    {
+        return () => SelectedWeaponIdChanged.InvokeAsync(data.weaponId);
+    } 
+    
     public IEnumerable<WeaponBasicData> Weapons => WeaponBasicTable.Values
         .Where(d => WeaponTypes.Contains(d.weaponType))
         .Where(d => Rarities.Contains(d.rarity));
 
-    private const string Size = "5rem";
-
-    private static string CardStyle(WeaponBasicData data, bool selected) 
-        => $"background: center url('assets/{data.weaponId}.webp'); background-size: cover; {
-            (selected ? "border: 2px solid white;" : "border: 2px solid transparent;")
-        } " +
-           "cursor: pointer; " +
-           "padding: 2px; " +
-           "display:flex; " +
-           "align-items: flex-end; " +
-           "justify-content: " +
-           "flex-start; " +
-           "aspect-ratio: 1/1;";
-
-    private const string LabelStyle = "paint-order: stroke; -webkit-text-stroke: 1px black;";
-
-    private Func<Task> OnWeaponCardClick(string weaponId)
-    {
-        return () => SelectedWeaponIdChanged.InvokeAsync(weaponId);
-    }
-
+    private static string CardStyle(WeaponBasicData data) 
+        => $"background: center url('assets/{data.weaponId}.webp');";
 }
