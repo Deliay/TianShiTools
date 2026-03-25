@@ -1,0 +1,46 @@
+@inject TextTable Texts
+@inject CharProfessionTable ProfTable
+
+<FluentAutocomplete TOption="ProfessionType"
+                    OnOptionsSearch="OnSearch"
+                    @bind-SelectedOptions:get="ProfessionTypes"
+                    @bind-SelectedOptions:set="ProfessionTypesChanged"
+                    Multiple="true"
+                    AutoComplete="off"
+                    KeepOpen="true"
+                    MaximumSelectedOptions="int.MaxValue"
+                    MaxAutoHeight="5rem"
+                    Embedded="true">
+    <LabelTemplate>
+        <I18NText TextRef="Texts.ClassInfo"/>
+    </LabelTemplate>
+    <SelectedOptionTemplate>
+        <FluentBadge>
+            <FluentStack>
+                <img style="width: 1rem" alt="weapon_type_icon"
+                     src="assets/icon_profession_@($"{(int)context}").webp"/>
+                <I18NText TextRef="ProfTable[context].name"/>
+            </FluentStack>
+        </FluentBadge>
+    </SelectedOptionTemplate>
+    <OptionTemplate>
+        <FluentBadge>
+            <FluentStack>
+                <img style="width: 1rem" alt="weapon_type_icon"
+                     src="assets/icon_profession_@($"{(int)context}").webp"/>
+                <I18NText TextRef="ProfTable[context].name"/>
+            </FluentStack>
+        </FluentBadge>
+    </OptionTemplate>
+</FluentAutocomplete>
+
+@code {
+    [Parameter] public  IEnumerable<ProfessionType> ProfessionTypes { get; set; } = Enum.GetValues<ProfessionType>();
+    [Parameter] public EventCallback<IEnumerable<ProfessionType>> ProfessionTypesChanged { get; set; }
+    
+    private void OnSearch(OptionsSearchEventArgs<ProfessionType> obj)
+    {
+        obj.Items = Enum.GetValues<ProfessionType>();
+    }
+
+}

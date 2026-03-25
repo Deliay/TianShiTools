@@ -52,9 +52,25 @@ public readonly record struct Character(
         return attributes
             .First((attr) => attr.Attribute.attrs.Any(p => p.attrType == type && p.attrValue == value));
     }
+
+    private string RealCharacterId => charId == "chr_9000_endmin" ? "chr_0003_endminf" : charId;
+
+    public string GetIconRoundAvatar()
+    {
+        return $"icon_round_{RealCharacterId}.webp";
+    }
+
+    public string GetIconAvatar()
+    {
+        return $"icon_{RealCharacterId}.webp";
+    }
 }
 
-public class CharacterTable : DataTable<CharacterTable, Character>;
+public class CharacterTable : DataTable<CharacterTable, Character>
+{
+    public IEnumerable<Character> RealCharacters => this.Values
+        .Where(c => c.charId != "chr_0002_endminm" && c.charId != "chr_0003_endminf");
+}
 
 public enum CharacterProfileUnlockType
 {
@@ -304,4 +320,16 @@ public class PotentialTalentEffectTable : DataTable<PotentialTalentEffectTable, 
 {
     public PotentialTalentEffectData this[CharacterPotential index]
         => base[index.potentialEffectId];
+}
+
+public readonly record struct CharProfession(
+    I18nRef name,
+    I18nRef desc,
+    string iconId,
+    ProfessionType professionType,
+    int sortId);
+
+public class CharProfessionTable : DataTable<CharProfessionTable, CharProfession>
+{
+    public CharProfession this[ProfessionType type] => base[$"{(int)type}"];
 }

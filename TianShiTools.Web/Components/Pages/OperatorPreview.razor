@@ -1,0 +1,36 @@
+@rendermode InteractiveServer
+@page "/data/operators"
+@inject TextTable Texts
+<PageTitle><I18NText TextRef="Texts.Operator"/></PageTitle>
+
+<ListContentPanelLayout 
+    ShouldFilterPanelCollapsedChanged="@((v) => ShouldFilterPanelCollapsed = v)"
+    @bind-FilterPanelExpanded="FilterPanelExpanded">
+    <LeftListHeaderTemplate>
+        <I18NText TextRef="Texts.WeaponFilter" />
+    </LeftListHeaderTemplate>
+    <LeftListTemplate>
+        <OperatorLibraryPanel 
+            SelectedCharacterId="@SelectedCharacterId" 
+            SelectedWeaponIdChanged="@OnOperatorSelected"/>
+    </LeftListTemplate>
+    <RightContentTemplate>
+        @if (SelectedCharacterId is { Length: > 0 })
+        {
+            <OperatorPanel CharacterId="@SelectedCharacterId"/>
+        }
+    </RightContentTemplate>
+</ListContentPanelLayout>
+
+@code {
+    private string? SelectedCharacterId { get; set; }
+    private bool FilterPanelExpanded { get; set; } = true;
+    private bool ShouldFilterPanelCollapsed { get; set; }
+    
+    private Task OnOperatorSelected(string obj)
+    {
+        SelectedCharacterId = obj;
+        if (ShouldFilterPanelCollapsed) FilterPanelExpanded = false;
+        return Task.CompletedTask;
+    }
+}

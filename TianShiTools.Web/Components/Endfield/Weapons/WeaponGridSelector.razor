@@ -32,7 +32,7 @@
     [Parameter] public string? SelectedWeaponId { get; set; }
     [Parameter] public EventCallback<string> SelectedWeaponIdChanged { get; set; }
 
-    public Func<Task> OnClicked(WeaponBasicData data)
+    private Func<Task> OnClicked(WeaponBasicData data)
     {
         return () => SelectedWeaponIdChanged.InvokeAsync(data.weaponId);
     } 

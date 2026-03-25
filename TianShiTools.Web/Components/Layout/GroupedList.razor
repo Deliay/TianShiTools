@@ -3,23 +3,23 @@
 
 <FluentStack Wrap="true" Orientation="Orientation.Vertical">
     <FluentAccordion Style="width: 100%">
-        @foreach (var group in Items.GroupBy(GroupSelector).OrderBy(GroupOrder))
+        @if (ShowGroup)
         {
-            <FluentAccordionItem Expanded="true">
-                <HeadingTemplate>
-                    @GroupNameTemplate(group.Key)
-                </HeadingTemplate>
-                <ChildContent>
-                    <FluentGrid Orientation="Orientation.Horizontal" Wrap="true" Spacing="1">
-                        @foreach (var data in group.OrderByDescending(GroupItemOrder))
-                        {
-                            <FluentGridItem xs="6" sm="4" xl="2">
-                                @ItemTemplate(data)
-                            </FluentGridItem>
-                        }
-                    </FluentGrid>
-                </ChildContent>
-            </FluentAccordionItem>
+            @foreach (var group in Items.GroupBy(GroupSelector).OrderBy(GroupOrder))
+            {
+                <FluentAccordionItem Expanded="true">
+                    <HeadingTemplate>
+                        @GroupNameTemplate(group.Key)
+                    </HeadingTemplate>
+                    <ChildContent>
+                        @RenderItems(group)
+                    </ChildContent>
+                </FluentAccordionItem>
+            }
+        }
+        else
+        {
+            @RenderItems(Items)
         }
     </FluentAccordion>
 </FluentStack>
@@ -31,5 +31,17 @@
     [Parameter] public required Func<TItem, int> GroupItemOrder { get; set; }
     [Parameter] public required RenderFragment<TGroup> GroupNameTemplate { get; set; }
     [Parameter] public required RenderFragment<TItem> ItemTemplate { get; set; }
-    
+    [Parameter] public required bool ShowGroup { get; set; } = true;
+
+    private RenderFragment RenderItems(IEnumerable<TItem> items)
+    {
+        return @<FluentGrid Orientation="Orientation.Horizontal" Wrap="true" Spacing="1">
+                   @foreach (var data in items.OrderByDescending(GroupItemOrder))
+                   {
+                       <FluentGridItem xs="6" sm="4" xl="2">
+                           @ItemTemplate(data)
+                       </FluentGridItem>
+                   }
+               </FluentGrid>;
+    }
 }

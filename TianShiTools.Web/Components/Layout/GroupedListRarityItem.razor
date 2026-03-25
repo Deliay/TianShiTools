@@ -1,10 +1,12 @@
 <FluentCard
     @onclick="@OnItemClicked"
     Style="@CardStyle()">
-    <FluentLabel Style="@LabelStyle">
-        @NameTemplate
-        <CommonRarity Rarity="@Rarity"></CommonRarity>
-    </FluentLabel>
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="0">
+            <FluentLabel Style="@LabelStyle">
+                @NameTemplate
+            </FluentLabel>
+            <CommonRarity Rarity="@Rarity"></CommonRarity>
+        </FluentStack>
 </FluentCard>
 @code {
     [Parameter] public required int Rarity { get; set; }

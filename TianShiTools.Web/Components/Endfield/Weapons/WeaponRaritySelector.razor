@@ -13,11 +13,11 @@
         <I18NText TextRef="Texts.WeaponRarity"/>
     </LabelTemplate>
     <OptionTemplate>
-        @(context) ★
+        <CommonRarity Rarity="context"></CommonRarity>
     </OptionTemplate>
     <SelectedOptionTemplate>
         <FluentBadge>
-            @(context) ★
+            <CommonRarity Rarity="context"></CommonRarity>
         </FluentBadge>
     </SelectedOptionTemplate>
 </FluentAutocomplete>

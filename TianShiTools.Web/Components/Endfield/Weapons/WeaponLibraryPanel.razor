@@ -3,7 +3,7 @@
         <WeaponRaritySelector @bind-Rarities="@Rarities"/>
         <WeaponTypeSelector @bind-WeaponTypes="@WeaponTypes"/>
     </FluentStack>
-    <WeaponListSelector 
+    <WeaponGridSelector 
         Rarities="@Rarities" 
         WeaponTypes="@WeaponTypes" 
         SelectedWeaponId="@SelectedWeaponId"
@@ -21,5 +21,4 @@
     {
         return SelectedWeaponIdChanged.InvokeAsync(obj);
     }
-
 }

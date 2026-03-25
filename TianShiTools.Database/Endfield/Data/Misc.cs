@@ -48,6 +48,10 @@ public class TextTable : DataTable<TextTable, I18nRef>
     public I18nRef WeaponRarity => base["LUA_EQUIP_FILTER_GROUP_TITLE_RARITY"];
 
     public I18nRef WeaponType => base["LUA_WIKI_FILTER_GROUP_NAME_WEAPON_TYPE"];
+    public I18nRef ClassInfo => base["ui_char_info_controller_profession"];
+    public I18nRef OperatorAttribute => base["LUA_CHAR_INFO_OVERVIEW_ATTRIBUTE_TITLE"];
+    public I18nRef SubAttribute => base["ui_common_filter_attribute_sub_attr"];
+    public I18nRef MainAttribute => base["ui_char_info_full_attribute_main_attr"];
 
     public I18nRef Weapon => base["ui_weapon_exhibit_overview_all_weapon"];
 
