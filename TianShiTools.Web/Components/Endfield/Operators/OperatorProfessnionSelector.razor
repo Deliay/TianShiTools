@@ -18,7 +18,7 @@
         <FluentBadge>
             <FluentStack>
                 <img style="width: 1rem" alt="weapon_type_icon"
-                     src="assets/icon_profession_@($"{(int)context}").webp"/>
+                     src="@GetAvatar(context)"/>
                 <I18NText TextRef="ProfTable[context].name"/>
             </FluentStack>
         </FluentBadge>
@@ -27,7 +27,7 @@
         <FluentBadge>
             <FluentStack>
                 <img style="width: 1rem" alt="weapon_type_icon"
-                     src="assets/icon_profession_@($"{(int)context}").webp"/>
+                     src="@GetAvatar(context)"/>
                 <I18NText TextRef="ProfTable[context].name"/>
             </FluentStack>
         </FluentBadge>
@@ -43,4 +43,8 @@
         obj.Items = Enum.GetValues<ProfessionType>();
     }
 
+    private string GetAvatar(ProfessionType type)
+    {
+        return $"assets/{type.Avatar}.webp";
+    }
 }

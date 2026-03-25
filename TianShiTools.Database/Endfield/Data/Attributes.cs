@@ -97,6 +97,14 @@ public enum AttributeType
     UnknownAttribute92 = 92,
 }
 
+public static class AttributeExtensions
+{
+    extension(AttributeType type)
+    {
+        public string Avatar => $"icon_attribute_{type.ToString().ToLower()}";
+    }
+}
+
 public readonly record struct AttributeBlackboard(
     string key,
     double value,
@@ -117,7 +125,10 @@ public readonly record struct AttributeShowConfig(
     bool showPercent,
     string valueFormat);
 
-public readonly record struct AttributeShowConfigList(AttributeShowConfig[] list);
+public readonly record struct AttributeShowConfigList(AttributeShowConfig[] list)
+{
+    public I18nRef Name => list.First(i => !i.name.IsEmpty).name;
+}
 
 public class AttributeShowConfigTable : DataTable<AttributeShowConfigTable, AttributeShowConfigList>
 {

@@ -1,5 +1,163 @@
-<h3>OperatorPanel</h3>
+@rendermode InteractiveServer
+@inject CharacterTable Characters
+@inject CharacterTagTable CharTags
+@inject CharProfessionTable Professions
+@inject AttributeShowConfigTable AttributeShowTable
+@inject TextTable Texts
+@inject CharTypeTable CharTypeTable
+@inject BlocDataTable Blocs
+@inject CharBattleTagTable BattleTags
+@inject CharGrowthTable Growths
+@inject CharWpnRecommendTable WpnRecommendations
+
+<FluentStack Orientation="Orientation.Vertical" Width="100%">
+    <FluentStack>
+        <FluentStack Orientation="Orientation.Vertical" Style="flex-shrink: 1; flex-grow: 0; width: fit-content">
+            <img alt="op_avatar" src="@Avatar" style="
+            background: linear-gradient(180deg, #0087ff, #fff); 
+            max-width: 9rem;
+            max-height: 16rem;
+            object-fit: cover"/>
+        </FluentStack>
+        <FluentStack Orientation="Orientation.Vertical">
+            <FluentLabel Typo="Typography.H4">
+                <I18NText TextRef="@Character.name"/>
+                (@Character.engName) 
+                <div style="display: inline-flex; gap: 1rem;">
+                    @foreach (var battleTagId in Character.charBattleTagIds)
+                    {
+                        var battleTag = BattleTags[battleTagId];
+                        <FluentBadge>
+                            <I18NText TextRef="battleTag"/>
+                        </FluentBadge>
+                    }
+                </div>
+                <FluentLabel>
+                    @if (HasBloc)
+                    {
+                        <span>
+                            <I18NText TextRef="@Bloc.blocName"/>
+                            (@Bloc.engName)
+                        </span>
+                    }
+                    else
+                    {
+                        @Character.department
+                    }
+                </FluentLabel>
+                <CommonRarity Rarity="@Character.rarity"/>
+            </FluentLabel>
+            <FluentStack Wrap="true" VerticalAlignment="VerticalAlignment.Center" Style="width: fit-content;">
+                <I18NText TextRef="Prof.name"/>
+                <img alt="op_profession" style="width: 1.5rem;" src="@ProfAvatar"/>
+                <FluentLabel>
+                    <I18NText TextRef="Prof.desc"/>
+                </FluentLabel>
+            </FluentStack>
+            <FluentStack>
+                <FluentStack VerticalAlignment="VerticalAlignment.Center" Style="width: fit-content;">
+                    <FluentLabel>
+                        <I18NText TextRef="@(Texts[Character.weaponType])"/>
+                    </FluentLabel>
+                    <img alt="op_profession" style="width: 1.5rem" src="@WeaponAvatar"/>
+                </FluentStack>
+                <FluentStack VerticalAlignment="VerticalAlignment.Center" Style="width: fit-content;">
+                    <I18NText TextRef="@CharType.name"/>
+                    <img alt="op_type" style="width: 1.5rem; object-fit: contain; background-color: #@CharType.color"
+                         src="@CharTypeAvatar"/>
+                </FluentStack>
+            </FluentStack>
+            <FluentStack>
+                <FluentStack VerticalAlignment="VerticalAlignment.Center" Style="width: fit-content;">
+                    <I18NText TextRef="Texts.MainAttribute"/>
+                    <FluentLabel>
+                        <I18NText TextRef="@(AttributeShowTable[Character.mainAttrType].Name)"/>
+                    </FluentLabel>
+                    <img alt="op_main_attr" style="width: 1.5rem" src="@MainAttrAvatar"/>
+                </FluentStack>
+                <FluentStack VerticalAlignment="VerticalAlignment.Center" Style="width: fit-content;">
+                    <I18NText TextRef="Texts.SubAttribute"/>
+                    <I18NText TextRef="@(AttributeShowTable[Character.subAttrType].Name)"/>
+                    <img alt="op_main_attr" style="width: 1.5rem" src="@SubAttrAvatar"/>
+                </FluentStack>
+            </FluentStack>
+        </FluentStack>
+    </FluentStack>
+    <FluentStack Wrap="true">
+        <FluentGrid Style="width: 100%;">
+        @if (!Character.IsEndmin)
+        {
+                <FluentGridItem Style="padding-top: 2rem;">
+                    <ItemPanel ItemId="@CharacterId" ShowAmount="false" Style="width: 9rem;"/>
+                </FluentGridItem>
+        }
+            @if (WpnRecommend.weaponIds1 is { Length: > 0 })
+            {
+                <FluentGridItem Style="width: fit-content;">
+                    @{ var wpn1Items = WpnRecommend.weaponIds1.Select((i) => new ItemStack(i, 1)); }
+                    <I18NText TextRef="Texts.WeaponStableGroup1"/>
+                    <ItemList HiddenAmount="true" Items="@wpn1Items" ItemStyle="width: fit-content"/>
+                </FluentGridItem>
+            }
+            @if (WpnRecommend.weaponIds2 is { Length: > 0 })
+            {
+                <FluentGridItem Style="width: fit-content;">
+                    @{ var wpn2Items = WpnRecommend.weaponIds2.Select((i) => new ItemStack(i, 1)); }
+                    <I18NText TextRef="Texts.WeaponStableGroup2"/>
+                    <ItemList HiddenAmount="true" Items="@wpn2Items" ItemStyle="width: fit-content"/>
+                </FluentGridItem>
+            }
+            @if (WpnRecommend.weaponIds3 is { Length: > 0 })
+            {
+                <FluentGridItem Style="width: fit-content;">
+                    @{ var wpn2Items = WpnRecommend.weaponIds2.Select((i) => new ItemStack(i, 1)); }
+                    <I18NText TextRef="Texts.WeaponStableGroup2"/>
+                    <ItemList HiddenAmount="true" Items="@wpn2Items" ItemStyle="width: fit-content"/>
+                </FluentGridItem>
+            }
+        </FluentGrid>
+    </FluentStack>
+    <FluentStack Orientation="Orientation.Vertical" Width="100%">
+        <FluentAccordionItem Expanded="true" Style="width: 100%;">
+            <HeadingTemplate>
+                <FluentLabel Typo="Typography.Subject">
+                    <I18NText TextRef="Texts.OperatorElite"/>
+                </FluentLabel>
+            </HeadingTemplate>
+            <ChildContent>
+                <FluentGrid>
+                    @foreach (var breakCost in Growth.charBreakCostMap.Values.Where(c => c.nodeId.StartsWith("charBreak")).OrderBy(c => c.breakStage))
+                    {
+                        <FluentGridItem xs="12">
+                            <FluentLabel Typo="Typography.Subject">
+                                <I18NText TextRef="breakCost.name"/>
+                                (
+                                <I18NText TextRef="breakCost.description"/>
+                                )
+                            </FluentLabel>
+                            <ItemList Items="@breakCost.requiredItem"></ItemList>
+                        </FluentGridItem>
+                    }
+                </FluentGrid>
+            </ChildContent>
+        </FluentAccordionItem>
+    </FluentStack>
+</FluentStack>
 
 @code {
     [Parameter] public required string CharacterId { get; set; }
+    private Character Character => Characters[CharacterId];
+    private CharacterTag Tags => CharTags[CharacterId];
+    private CharacterGrowth Growth => Growths[CharacterId];
+    private CharWpnRecommend WpnRecommend => WpnRecommendations[CharacterId];
+    private bool HasBloc => Tags.blocId is { Length: > 0 };
+    private BlocData Bloc => Blocs[Tags.blocId];
+    private string Avatar => $"assets/{Character.GetIconAvatar()}";
+    private CharProfession Prof => Professions[Character.profession];
+    private string ProfAvatar => $"assets/{Character.profession.Avatar}.webp";
+    private string MainAttrAvatar => $"assets/{Character.mainAttrType.Avatar}.webp";
+    private string SubAttrAvatar => $"assets/{Character.subAttrType.Avatar}.webp";
+    private string WeaponAvatar => $"assets/{Character.weaponType.Avatar}.webp";
+    private string CharTypeAvatar => $"assets/{CharType.icon}.webp";
+    private CharacterType CharType => CharTypeTable[Character.charTypeId];
 }

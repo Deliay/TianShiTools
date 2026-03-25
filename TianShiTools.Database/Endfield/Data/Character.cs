@@ -64,6 +64,8 @@ public readonly record struct Character(
     {
         return $"icon_{RealCharacterId}.webp";
     }
+    
+    public bool IsEndmin => charId is "chr_9000_endmin" or "chr_0003_endminf" or "chr_0002_endminm";
 }
 
 public class CharacterTable : DataTable<CharacterTable, Character>
@@ -212,7 +214,7 @@ public readonly record struct CharacterType(
     string icon,
     I18nRef name);
 
-public class CharacterTypeTable : Dictionary<string, CharacterType> {}
+public class CharTypeTable : DataTable<CharTypeTable, CharacterType> {}
 
 public enum TalentNodeType
 {
@@ -326,10 +328,48 @@ public readonly record struct CharProfession(
     I18nRef name,
     I18nRef desc,
     string iconId,
-    ProfessionType professionType,
-    int sortId);
+    ProfessionType profession,
+    int sortId)
+{
+    public string Avatar => profession.Avatar;
+}
+
+public static class ProfessionExtensions
+{
+    extension(ProfessionType type)
+    {
+        public string Avatar => $"icon_profession_{(int)type}";
+    }
+}
 
 public class CharProfessionTable : DataTable<CharProfessionTable, CharProfession>
 {
     public CharProfession this[ProfessionType type] => base[$"{(int)type}"];
 }
+
+public readonly record struct CharacterTag(
+    string[] behaviourHateTagIds,
+    string[] behaviourUnavailableTagIds,
+    string blocId,
+    string blocTagId,
+    string charId,
+    string[] dispositionTagIds,
+    string[] expertTagIds,
+    string[] giftPreferTagId,
+    string[] hobbyTagIds,
+    string raceTagId);
+
+public class CharacterTagTable : DataTable<CharacterTagTable, CharacterTag>
+{
+    public new CharacterTag this[string id] => base[id == "chr_9000_endmin" ? "chr_0003_endminf" : id];
+}
+
+public class CharBattleTagTable : DataTable<CharBattleTagTable, I18nRef>;
+
+public readonly record struct CharWpnRecommend(
+    string charId,
+    string[] weaponIds1,
+    string[] weaponIds2,
+    string[] weaponIds3);
+
+public class CharWpnRecommendTable : DataTable<CharWpnRecommendTable, CharWpnRecommend>;

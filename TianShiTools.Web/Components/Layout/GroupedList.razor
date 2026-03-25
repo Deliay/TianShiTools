@@ -35,7 +35,7 @@
 
     private RenderFragment RenderItems(IEnumerable<TItem> items)
     {
-        return @<FluentGrid Orientation="Orientation.Horizontal" Wrap="true" Spacing="1">
+        return @<FluentGrid Spacing="1">
                    @foreach (var data in items.OrderByDescending(GroupItemOrder))
                    {
                        <FluentGridItem xs="6" sm="4" xl="2">

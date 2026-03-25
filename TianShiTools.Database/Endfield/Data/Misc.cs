@@ -45,6 +45,8 @@ public class TextTable : DataTable<TextTable, I18nRef>
 {
     public I18nRef this[WeaponType index] => base[$"LUA_WEAPON_TYPE_{(int)index}"];
 
+    public I18nRef MailAttach => base["ui_common_mail_mail_attach"];
+    
     public I18nRef WeaponRarity => base["LUA_EQUIP_FILTER_GROUP_TITLE_RARITY"];
 
     public I18nRef WeaponType => base["LUA_WIKI_FILTER_GROUP_NAME_WEAPON_TYPE"];
@@ -57,6 +59,8 @@ public class TextTable : DataTable<TextTable, I18nRef>
 
     public I18nRef Operator => base["ui_common_watch_char"];
 
+    public I18nRef OperatorElite => base["ui_char_info_talent_eliterize"];
+    
     public I18nRef OperatorDetail => base["key_hint_char_open_detail"];
 
     public I18nRef BattlePass => base["ui_common_watch_battle_pass"];
@@ -96,4 +100,21 @@ public class TextTable : DataTable<TextTable, I18nRef>
     public I18nRef Exp => base["LUA_COMMON_ITEM_TOAST_EXP_NAME"];
 
     public I18nRef TotalPay => base["ui_domainshop_buy_cost"];
+    
+    public I18nRef OperatorTalent => base["LUA_CHAR_INFO_TALENT_SKILL_NAME"];
+
+    public I18nRef WeaponRecommend => base["LUA_RECOMMENDED_TIPS_PANEL_TITLE"];
+    
+    public I18nRef WeaponStableGroup1 => base["LUA_RECOMMENDED_TIPS_PANEL_GROUP_NAME_1"];
+    public I18nRef WeaponStableGroup2 => base["LUA_RECOMMENDED_TIPS_PANEL_GROUP_NAME_2"];
+    public I18nRef WeaponStableGroup3 => base["LUA_RECOMMENDED_TIPS_PANEL_GROUP_NAME_3"];
 }
+
+public readonly record struct BlocData(
+    string blocId,
+    I18nRef blocName,
+    string engName,
+    string icon,
+    string tagId); 
+
+public class BlocDataTable : DataTable<BlocDataTable, BlocData>;

@@ -4,6 +4,6 @@
 
 @code {
     [Parameter] public I18nRef TextRef { get; set; }
-    [Parameter] public bool ShowTips { get; set; }
+    [Parameter] public bool ShowTips { get; set; } = true;
     [Parameter] public Func<string, string> RenderFormatter { get; set; } = id => id;
 }

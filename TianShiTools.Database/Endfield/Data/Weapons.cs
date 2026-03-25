@@ -9,6 +9,14 @@ public enum WeaponType
     Pistol = 6,
 }
 
+public static class WeaponTypeExtensions
+{
+    extension(WeaponType type)
+    {
+        public string Avatar => $"icon_weapontype_{(int)type:0#}";
+    }
+}
+
 public readonly record struct WeaponBasicData(
     string breakthroughTemplateId,
     I18nRef engName,

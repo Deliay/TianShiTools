@@ -1,7 +1,7 @@
 @inject ItemTable Items
 @inject ItemTypeTable ItemTypes
 
-<div id="@TipId" class="item-panel @Styles" @onclick="CallbackOnItemClicked" style="cursor: pointer">
+<div id="@TipId" class="item-panel @Classes" @onclick="CallbackOnItemClicked" style="cursor: pointer;  @Style">
     <ItemIcon ItemId="@ItemId" Style="@IconStyle"/>
     <div>
         @if (ShowExtraInfo || !ShowAmount)
@@ -41,7 +41,10 @@
     private RenderFragment AmountTitle => @<span>
                                         * @Amount
                                     </span>;
-    private string Styles => $"{(ShowExtraInfo ? "extra-info" : "")}";
+    
+    [Parameter] public string? Style { get; set; }
+
+    private string Classes => $"{(ShowExtraInfo ? "extra-info" : "")}";
 
     private bool _realShowTips = false;
 
