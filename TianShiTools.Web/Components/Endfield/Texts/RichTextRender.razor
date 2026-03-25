@@ -103,12 +103,19 @@
 
     private static bool IsOrphanTag(Match match)
     {
+        if (match.Groups[5].Success) return true;
+        
         var args = GetArgDict(match.Groups[3].Value);
         return OrphanTags.Contains(args.First().Key);
     }
 
     private static RenderFragment RenderOrphanTag(Match match) => builder =>
     {
+        if (match.Groups[5].Success)
+        {
+            builder.AddContent(0, @<br/>);
+            return;
+        }
         var opIndex = 0;
         var args = GetArgDict(match.Groups[3].Value);
         var (type, _) = args.First();

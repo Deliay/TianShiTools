@@ -25,7 +25,7 @@ public partial class RichTextRender : ComponentBase
     
     private static readonly Regex MatchImageRegex = GetImageRegex();
     
-    [GeneratedRegex("(<(@|#)?(.*?)>)|(</.*?>)")]
+    [GeneratedRegex("(<(@|#)?(.*?)>)|(</.*?>)|(\n)")]
     private static partial Regex GetMatchTagRegex();
 
     private static readonly Regex MatchTagRegex = GetMatchTagRegex();

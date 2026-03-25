@@ -1,42 +1,34 @@
 @rendermode InteractiveServer
 @page "/data/weapons"
 @inject TextTable Texts
-<PageTitle>武库</PageTitle>
-<div class="weapon-grid">
-    <FluentGrid OnBreakpointEnter="Callback" Style="height:100%; overflow: hidden; overflow-y: auto">
-        <FluentGridItem xs="12" md="6" lg="4" Style="max-height: 100%; overflow: hidden; overflow-y: auto;">
-            <FluentAccordionItem @bind-Expanded="FilterPanelExpanded">
-                <HeadingTemplate>
-                    <I18NText TextRef="Texts.WeaponFilter" />
-                </HeadingTemplate>
-                <ChildContent>
-                    <WeaponLibraryPanel SelectedWeaponId="@SelectedWeaponId" SelectedWeaponIdChanged="@OnWeaponSelected"/>
-                </ChildContent>
-            </FluentAccordionItem>
-        </FluentGridItem>
-        <FluentGridItem xs="12" md="6" lg="8" Style="height: 100%; overflow: hidden; overflow-y: auto; ">
-            @if (SelectedWeaponId is { Length: > 0 })
-            {
-                <WeaponPanel WeaponId="@SelectedWeaponId"/>
-            }
-        </FluentGridItem>
-    </FluentGrid>
-</div>
+<PageTitle><I18NText TextRef="Texts.Weapon"/></PageTitle>
+
+<ListContentPanelLayout 
+    ShouldFilterPanelCollapsedChanged="@((v) => ShouldFilterPanelCollapsed = v)"
+    @bind-FilterPanelExpanded="FilterPanelExpanded">
+    <LeftListHeaderTemplate>
+        <I18NText TextRef="Texts.WeaponFilter" />
+    </LeftListHeaderTemplate>
+    <LeftListTemplate>
+        <WeaponLibraryPanel SelectedWeaponId="@SelectedWeaponId" SelectedWeaponIdChanged="@OnWeaponSelected"/>
+    </LeftListTemplate>
+    <RightContentTemplate>
+        @if (SelectedWeaponId is { Length: > 0 })
+        {
+            <WeaponPanel WeaponId="@SelectedWeaponId"/>
+        }
+    </RightContentTemplate>
+</ListContentPanelLayout>
+
 @code {
     private string? SelectedWeaponId { get; set; }
     private bool FilterPanelExpanded { get; set; } = true;
-    private bool FilterPanelCollapse { get; set; }
+    private bool ShouldFilterPanelCollapsed { get; set; }
 
     private Task OnWeaponSelected(string obj)
     {
         SelectedWeaponId = obj;
-        if (FilterPanelCollapse) FilterPanelExpanded = false;
+        if (ShouldFilterPanelCollapsed) FilterPanelExpanded = false;
         return Task.CompletedTask;
     }
-
-    private void Callback(GridItemSize obj)
-    {
-        FilterPanelCollapse = obj is GridItemSize.Sm or GridItemSize.Xs;
-    }
-
 }
