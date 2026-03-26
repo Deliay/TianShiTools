@@ -1,7 +1,7 @@
 @inject RewardTable RewardTable
 @{
     var allRewards = RewardIds.Where(rewardId => rewardId is { Length: > 0 })
-        .Select(rewardId => RewardTable[rewardId]).ToList();
+        .Select(rewardId => RewardTable[rewardId!]).ToList();
     var fixedReward = allRewards.SelectMany(reward => reward.itemBundles).ToList();
     var probReward = allRewards.SelectMany(reward => reward.probItemBundles).ToList();
 }
@@ -24,6 +24,6 @@
 }
 
 @code {
-    [Parameter] public required IEnumerable<string> RewardIds { get; set; }
+    [Parameter] public required IEnumerable<string?> RewardIds { get; set; }
     [Parameter] public bool HiddenAmount { get; set; } = false;
 }

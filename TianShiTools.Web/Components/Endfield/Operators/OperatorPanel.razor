@@ -23,15 +23,6 @@
             <FluentLabel Typo="Typography.H4">
                 <I18NText TextRef="@Character.name"/>
                 (@Character.engName) 
-                <div style="display: inline-flex; gap: 1rem;">
-                    @foreach (var battleTagId in Character.charBattleTagIds)
-                    {
-                        var battleTag = BattleTags[battleTagId];
-                        <FluentBadge>
-                            <I18NText TextRef="battleTag"/>
-                        </FluentBadge>
-                    }
-                </div>
                 <FluentLabel>
                     @if (HasBloc)
                     {
@@ -47,33 +38,42 @@
                 </FluentLabel>
                 <CommonRarity Rarity="@Character.rarity"/>
             </FluentLabel>
-            <FluentStack Wrap="true" VerticalAlignment="VerticalAlignment.Center" Style="width: fit-content;">
-                <I18NText TextRef="Prof.name"/>
-                <img alt="op_profession" style="width: 1.5rem;" src="@ProfAvatar"/>
-                <FluentLabel>
-                    <I18NText TextRef="Prof.desc"/>
-                </FluentLabel>
-            </FluentStack>
-            <FluentStack>
-                <FluentStack VerticalAlignment="VerticalAlignment.Center" Style="width: fit-content;">
-                    <FluentLabel>
-                        <I18NText TextRef="@(Texts[Character.weaponType])"/>
-                    </FluentLabel>
-                    <img alt="op_profession" style="width: 1.5rem" src="@WeaponAvatar"/>
-                </FluentStack>
-                <FluentStack VerticalAlignment="VerticalAlignment.Center" Style="width: fit-content;">
+            <div style="display: inline-flex; gap: 1rem; flex-wrap: wrap;">
+                <FluentBadge Wrap="true" VerticalAlignment="VerticalAlignment.Center">
+                    <img alt="op_profession" style="width: 1rem;" src="@ProfAvatar"/>
+                    <I18NText TextRef="Prof.name"/>
+                </FluentBadge>
+                <FluentBadge VerticalAlignment="VerticalAlignment.Center">
+                    <img alt="op_type" style="width: 1rem; object-fit: contain; background-color: #@CharType.color"src="@CharTypeAvatar"/>
                     <I18NText TextRef="@CharType.name"/>
-                    <img alt="op_type" style="width: 1.5rem; object-fit: contain; background-color: #@CharType.color"
-                         src="@CharTypeAvatar"/>
-                </FluentStack>
+                </FluentBadge>
+                @foreach (var battleTagId in Character.charBattleTagIds)
+                {
+                    var battleTag = BattleTags[battleTagId];
+                    <FluentBadge>
+                        <I18NText TextRef="battleTag"/>
+                    </FluentBadge>
+                }
+                <FluentBadge VerticalAlignment="VerticalAlignment.Center">
+                    <img alt="op_profession" style="width: 1rem" src="@WeaponAvatar"/>
+                    <I18NText TextRef="@(Texts[Character.weaponType])"/>
+                </FluentBadge>
+                <FluentTitleBadge>
+                    <KeyTitleTemplate>
+                        <I18NText TextRef="Texts.MainAttribute"/>
+                    </KeyTitleTemplate>
+                    <ValueContentTemplate>
+                        <img alt="op_main_attr" style="width: 1.5rem" src="@MainAttrAvatar"/>
+                        <I18NText TextRef="@(AttributeShowTable[Character.mainAttrType].Name)"/>
+                    </ValueContentTemplate>
+                </FluentTitleBadge>
+            </div>
+            <FluentStack>
             </FluentStack>
             <FluentStack>
                 <FluentStack VerticalAlignment="VerticalAlignment.Center" Style="width: fit-content;">
-                    <I18NText TextRef="Texts.MainAttribute"/>
                     <FluentLabel>
-                        <I18NText TextRef="@(AttributeShowTable[Character.mainAttrType].Name)"/>
                     </FluentLabel>
-                    <img alt="op_main_attr" style="width: 1.5rem" src="@MainAttrAvatar"/>
                 </FluentStack>
                 <FluentStack VerticalAlignment="VerticalAlignment.Center" Style="width: fit-content;">
                     <I18NText TextRef="Texts.SubAttribute"/>

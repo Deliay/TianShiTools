@@ -108,6 +108,12 @@ public class TextTable : DataTable<TextTable, I18nRef>
     public I18nRef WeaponStableGroup1 => base["LUA_RECOMMENDED_TIPS_PANEL_GROUP_NAME_1"];
     public I18nRef WeaponStableGroup2 => base["LUA_RECOMMENDED_TIPS_PANEL_GROUP_NAME_2"];
     public I18nRef WeaponStableGroup3 => base["LUA_RECOMMENDED_TIPS_PANEL_GROUP_NAME_3"];
+
+    public I18nRef NodeReward => base["ui_AdventureStagePanel_preview"];
+    public I18nRef AllRewards => base["ui_BattlePassAdvancedPlanBuyPanel_reward_total"];
+    public I18nRef PreviewRewards => base["ui_dungeon_reward_popup_reward_info"];
+
+    public I18nRef DayFormat => base["TIME_FORMAT_DAY"];
 }
 
 public readonly record struct BlocData(

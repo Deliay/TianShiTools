@@ -1,9 +1,19 @@
+@inject ActivityTable Activities
 
 @if (Data.id == "activity_submit_food_1")
 {
-    <SubmitFoodActivityStagePanel Data="Data" />
+    <SubmitFoodActivityStagePanel ActivityId="@ActivityId" />
+}
+else if (Data.type == ActivityType.Checkin)
+{
+    <CheckinActivityPanel ActivityId="@ActivityId" />
+}
+else
+{
+    <GenericMultiStageActivity ActivityId="@ActivityId" />
 }
 
 @code {
-    [Parameter] public ActivityData Data { get; set; }
+    [Parameter] public string ActivityId { get; set; }
+    private ActivityData Data => Activities[ActivityId];
 }

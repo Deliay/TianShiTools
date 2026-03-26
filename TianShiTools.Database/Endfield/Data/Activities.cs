@@ -22,6 +22,22 @@ public readonly record struct ActivityCondition(
     I18nRef tips
 );
 
+public enum ActivityType
+{
+    Basic = 1,
+    Checkin = 2,
+    LevelRewards = 3,
+    PhotoTaking = 4,
+    GlobalEffect = 5,
+    BeginnerGachaPool = 6,
+    NormalChallenge = 7,
+    HighDifficultyChallenge = 8,
+    CharacterTrial = 9,
+    Reflow = 11,
+    NameUnknownItemSubmission = 12,
+    VersionGuide = 13,
+}
+
 public readonly record struct ActivityData(
     string bgImg,
     int bubbleSortId,
@@ -48,7 +64,7 @@ public readonly record struct ActivityData(
     string tabImgColor,
     bool tabImgGender,
     string[] tagIds,
-    int type
+    ActivityType type
 );
 
 public class ActivityTable : DataTable<ActivityTable, ActivityData>;
@@ -107,3 +123,18 @@ public readonly record struct SubmitItemData(
 );
 
 public class SubmitItem : DataTable<SubmitItem, SubmitItemData>;
+
+public readonly record struct CheckInRewardStage(
+    string activityId,
+    string charId,
+    int day,
+    bool isKeyReward,
+    bool isPopup,
+    string rewardId,
+    string rewardImg,
+    I18nRef rewardName,
+    string weaponId);
+
+public readonly record struct CheckInReward(CheckInRewardStage[] stageList);
+
+public class CheckInRewardTable : DataTable<CheckInRewardTable, CheckInReward>;

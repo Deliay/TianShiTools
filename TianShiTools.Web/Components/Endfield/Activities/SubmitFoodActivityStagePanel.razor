@@ -2,6 +2,7 @@
 @inject ActivityConditionalMultiStageTable StageTable
 @inject ActivitySubmitFoodTable SubmitFoodTable
 @inject RewardTable RewardTable
+@inject ActivityTable Activities
 
 <FluentAccordion Style="width: 100%">
     <FluentAccordionItem Heading="任务物品 & 奖励汇总" Expanded="true">
@@ -69,7 +70,8 @@
 
 
 @code {
-    [Parameter] public ActivityData Data { get; set; }
+    [Parameter] public string ActivityId { get; set; }
+    private ActivityData Data => Activities[ActivityId];
 
     private ActivityConditionalMultiStageTableData StageTableData => StageTable[Data.id];
 
@@ -87,7 +89,6 @@
         .SelectMany(t => t.paramList[0].valueStringList!
             .Zip(t.paramList[1].valueIntList!)
             .Select((pair) => new ItemStack(pair.First, pair.Second)))
-        .GroupBy(s => s.id)
-        .Select(p => new ItemStack(p.Key, p.Sum(i => i.count)));
+        .Merge();
 
 }

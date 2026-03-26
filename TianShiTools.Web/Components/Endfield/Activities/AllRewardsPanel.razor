@@ -1,0 +1,18 @@
+@inject TextTable Texts
+
+<FluentAccordion Style="width: 100%">
+    <FluentAccordionItem Expanded="true" Style="width: 100%">
+        <HeadingTemplate>
+            <FluentLabel Typo="Typography.Subject">
+                <I18NText TextRef="Texts.AllRewards"/>
+            </FluentLabel>
+        </HeadingTemplate>
+        <ChildContent>
+            <ItemList Items="AllRewards" />
+        </ChildContent>
+    </FluentAccordionItem>
+</FluentAccordion>
+
+@code {
+    [Parameter] public IEnumerable<ItemStack> AllRewards { get; set; }
+}

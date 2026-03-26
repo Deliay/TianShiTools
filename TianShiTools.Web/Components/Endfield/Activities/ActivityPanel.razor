@@ -1,3 +1,6 @@
+@inject ActivityTable Activities
+@inject TextTable Texts
+
 <FluentStack Orientation="Orientation.Vertical">
     <FluentLabel Typo="Typography.Subject">
         <I18NText TextRef="@Data.name" />
@@ -6,22 +9,24 @@
         <I18NText TextRef="@Data.desc" />
     </FluentLabel>
 
-    <FluentAccordion Style="width: 100%">
-        <FluentAccordionItem Heading="奖励预览" Expanded="true">
-            @if (HasReward)
-            {
-                <RewardPanel RewardIds="@RewardIds" HiddenAmount="true" />
-            }
-            else
-            {
-                <FluentLabel>暂无数据</FluentLabel>
-            }
-        </FluentAccordionItem>
-    </FluentAccordion>
-    <ActivityStagePanel Data="@Data"></ActivityStagePanel>
+    @if (HasReward)
+    {
+        <FluentAccordion Style="width: 100%">
+            <FluentAccordionItem Expanded="true">
+                <HeadingTemplate>
+                    <I18NText TextRef="Texts.PreviewRewards"/>
+                </HeadingTemplate>
+                <ChildContent>
+                    <RewardPanel RewardIds="@RewardIds" HiddenAmount="true"/>
+                </ChildContent>
+            </FluentAccordionItem>
+        </FluentAccordion>
+    }
+    <ActivityStagePanel ActivityId="@ActivityId"></ActivityStagePanel>
 </FluentStack>
 @code {
-    [Parameter] public ActivityData Data { get; set; }
+    [Parameter] public string ActivityId { get; set; }
+    private ActivityData Data => Activities[ActivityId];
     private bool HasReward => Data.rewardId is { Length: > 0 };
     private IEnumerable<string> RewardIds => Data.rewardId is { Length: > 0 } ? [Data.rewardId] : [];
 }

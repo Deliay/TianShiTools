@@ -10,7 +10,7 @@
 
     @if (SelectedActivity is { Length: > 0 })
     {
-        <ActivityPanel Data="Activities[SelectedActivity]" />
+        <ActivityPanel ActivityId="@SelectedActivity" />
     }
 </FluentStack>
 @code {
