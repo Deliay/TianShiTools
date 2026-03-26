@@ -1,5 +1,5 @@
 .item-list {
     display: flex;
-    gap: 1rem;
+    gap: 0.25rem;
     flex-wrap: wrap;
 }

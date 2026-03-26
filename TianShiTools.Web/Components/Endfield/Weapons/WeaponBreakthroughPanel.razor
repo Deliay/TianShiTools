@@ -4,7 +4,7 @@
 
 <FluentDataGrid TGridItem="int" Items="@BreakthroughLevels" MultiLine="true">
         
-    <TemplateColumn>
+    <TemplateColumn Width="8rem">
         <HeaderCellTitleTemplate>
             <I18NText TextRef="Texts.WeaponExhibitBreakthrough"/>
         </HeaderCellTitleTemplate>
@@ -32,7 +32,7 @@
                     ..breakthrough.breakItemList,
                 ];
             }
-            <ItemList Items="@requiredItems" ShowExtraInfo="false" ItemIconStyle="width:2rem;"></ItemList>
+            <ItemList Items="@requiredItems" ShowExtraInfo="false" ItemIconStyle="width:3rem;"></ItemList>
         </ChildContent>
     </TemplateColumn>
 </FluentDataGrid>

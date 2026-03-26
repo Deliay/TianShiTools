@@ -1,5 +1,16 @@
+.badge {
+    max-height: 1rem;
+    overflow: hidden;
+    width: fit-content;
+    border-radius: 0.1rem;
+    font-size: 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+}
+
 .badge-content-span {
-    height: 100%;
     display: flex;
     align-items: center;
     justify-content: center;

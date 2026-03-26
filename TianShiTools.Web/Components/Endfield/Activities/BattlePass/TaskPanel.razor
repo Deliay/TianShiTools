@@ -1,7 +1,13 @@
 @inject BattlePassConditionTable BpConditionTable
 
 <div class="bp-task">
-    <div><ItemPanel ShowExtraInfo="false" ItemId="item_cbp_exp" Amount="@BpTask.addexp"></ItemPanel> </div>
+    <div>
+        <ItemPanel 
+            ShowExtraInfo="false" 
+            ItemId="item_cbp_exp" 
+            Amount="@BpTask.addexp"
+            IconStyle="width: 3rem;"/>
+    </div>
     <div>@GetFormattedTaskName()</div>
 </div>
 

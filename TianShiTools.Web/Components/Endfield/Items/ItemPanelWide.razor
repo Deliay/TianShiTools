@@ -1,0 +1,63 @@
+@inject ItemTable Items
+@inject ItemTypeTable ItemTypes
+
+<div id="@TipId" class="item-panel @Classes" @onclick="CallbackOnItemClicked" style="cursor: pointer;  @Style">
+    <ItemIcon ItemId="@ItemId" Style="@IconStyle"/>
+    <div>
+        @if (ShowExtraInfo || !ShowAmount)
+        {
+            <div><b>@(ShowAmount ? Title : Name)</b></div>
+            <div>
+                <I18NText TextRef="@(ItemTypes[Item.type].name)" />
+            </div>
+        }
+        else
+        {
+            <div><b>@AmountTitle</b></div>
+        }
+    </div>
+</div>
+
+@if (ShowTips && !DisabledTipItem.Contains(ItemId) && _realShowTips)
+{
+    <ItemTooltip ShowTips="@_realShowTips" Anchor="@TipId" ItemId="@ItemId" OnClose="CallbackOnTipClose"></ItemTooltip>
+}
+
+@code {
+    [Parameter] public required string ItemId { get; set; }
+    [Parameter] public required int Amount { get; set; }
+    [Parameter] public bool ShowAmount { get; set; } = true;
+    [Parameter] public bool ShowTips { get; set; } = true;
+    [Parameter] public bool ShowExtraInfo { get; set; } = true;
+    [Parameter] public string IconStyle { get; set; }
+    private static readonly HashSet<string> DisabledTipItem = ["item_cbp_exp"];
+    
+    private string TipId { get; } = Guid.NewGuid().ToString()[..6];
+    private ItemData Item => Items[ItemId];
+    private RenderFragment Name => @<I18NText TextRef="@(Item.name)" />;
+    private RenderFragment Title => @<span>
+                                        <I18NText TextRef="@(Item.name)" /> * @Amount
+                                    </span>;
+    private RenderFragment AmountTitle => @<span>
+                                        * @Amount
+                                    </span>;
+    
+    [Parameter] public string? Style { get; set; }
+
+    private string Classes => $"{(ShowExtraInfo ? "extra-info" : "")}";
+
+    private bool _realShowTips = false;
+
+    private Task CallbackOnItemClicked()
+    {
+        _realShowTips = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private Task CallbackOnTipClose()
+    {
+        _realShowTips = false;
+        return InvokeAsync(StateHasChanged);
+    }
+
+}

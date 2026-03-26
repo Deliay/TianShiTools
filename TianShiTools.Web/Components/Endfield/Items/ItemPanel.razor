@@ -1,26 +1,24 @@
 @inject ItemTable Items
 @inject ItemTypeTable ItemTypes
 
-<div id="@TipId" class="item-panel @Classes" @onclick="CallbackOnItemClicked" style="cursor: pointer;  @Style">
-    <ItemIcon ItemId="@ItemId" Style="@IconStyle"/>
-    <div>
-        @if (ShowExtraInfo || !ShowAmount)
+<div id="@TipId" class="item-panel @Classes" @onclick="CallbackOnItemClicked" style="@Style">
+    <ItemIcon ItemId="@ItemId" Style="@(IconStyle)"/>
+    @if (ShowAmount)
+    {
+        <div class="item-amount">@AmountTitle</div>
+    }
+    <div style="background-color: @Item.GetRarityColor(); height: 0.2rem; width: 100%; max-width: 4rem;"></div>
+    <div class="item-description">
+        @if (ShowExtraInfo)
         {
-            <div><b>@(ShowAmount ? Title : Name)</b></div>
-            <div>
-                <I18NText TextRef="@(ItemTypes[Item.type].name)" />
-            </div>
-        }
-        else
-        {
-            <div><b>@AmountTitle</b></div>
+            <b>@Name</b>
         }
     </div>
 </div>
 
 @if (ShowTips && !DisabledTipItem.Contains(ItemId) && _realShowTips)
 {
-    <ItemTooltip ShowTips="@_realShowTips" Anchor="@TipId" ItemId="@ItemId" OnClose="CallbackOnTipClose"></ItemTooltip>
+    <ItemTooltip ShowTips="@_realShowTips" Anchor="@TipId" ItemId="@ItemId" OnClose="CallbackOnTipClose"/>
 }
 
 @code {
@@ -35,12 +33,7 @@
     private string TipId { get; } = Guid.NewGuid().ToString()[..6];
     private ItemData Item => Items[ItemId];
     private RenderFragment Name => @<I18NText TextRef="@(Item.name)" />;
-    private RenderFragment Title => @<span>
-                                        <I18NText TextRef="@(Item.name)" /> * @Amount
-                                    </span>;
-    private RenderFragment AmountTitle => @<span>
-                                        * @Amount
-                                    </span>;
+    private RenderFragment AmountTitle => @<span>@Amount.ToCountString()</span>;
     
     [Parameter] public string? Style { get; set; }
 

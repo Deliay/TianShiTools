@@ -1,11 +1,22 @@
 .item-panel {
     display: flex;
+    flex-direction: column;
     align-items: center;
+    justify-content: center;
+    position: relative;
+    cursor: pointer;
 }
 
 .item-panel.extra-info {
-    width: 15rem;
-    gap: 1rem;
+    font-size: small;
+}
+
+.item-panel .item-amount {
+    position: absolute;
+    top: 0;
+    right: 0;
+    background-color: #00000077;
+    color: white;
 }
 
 .item-panel-with-border {
@@ -17,6 +28,11 @@
 }
 
 .item-description {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    font-size: 0.6rem;
 }
 
 .item-description .obtain-ways img {

@@ -38,7 +38,7 @@
                 </FluentLabel>
                 <CommonRarity Rarity="@Character.rarity"/>
             </FluentLabel>
-            <div style="display: inline-flex; gap: 1rem; flex-wrap: wrap;">
+            <div style="display: inline-flex; gap: 0.25rem; flex-wrap: wrap;">
                 <FluentBadge Wrap="true" VerticalAlignment="VerticalAlignment.Center">
                     <img alt="op_profession" style="width: 1rem;" src="@ProfAvatar"/>
                     <I18NText TextRef="Prof.name"/>
@@ -54,32 +54,30 @@
                         <I18NText TextRef="battleTag"/>
                     </FluentBadge>
                 }
+            </div>
+            <FluentStack>
                 <FluentBadge VerticalAlignment="VerticalAlignment.Center">
                     <img alt="op_profession" style="width: 1rem" src="@WeaponAvatar"/>
                     <I18NText TextRef="@(Texts[Character.weaponType])"/>
                 </FluentBadge>
-                <FluentTitleBadge>
+                <FluentTitleBadge Color="#666666">
                     <KeyTitleTemplate>
                         <I18NText TextRef="Texts.MainAttribute"/>
                     </KeyTitleTemplate>
                     <ValueContentTemplate>
-                        <img alt="op_main_attr" style="width: 1.5rem" src="@MainAttrAvatar"/>
+                        <img alt="op_main_attr" style="width: 1rem" src="@MainAttrAvatar"/>
                         <I18NText TextRef="@(AttributeShowTable[Character.mainAttrType].Name)"/>
                     </ValueContentTemplate>
                 </FluentTitleBadge>
-            </div>
-            <FluentStack>
-            </FluentStack>
-            <FluentStack>
-                <FluentStack VerticalAlignment="VerticalAlignment.Center" Style="width: fit-content;">
-                    <FluentLabel>
-                    </FluentLabel>
-                </FluentStack>
-                <FluentStack VerticalAlignment="VerticalAlignment.Center" Style="width: fit-content;">
-                    <I18NText TextRef="Texts.SubAttribute"/>
-                    <I18NText TextRef="@(AttributeShowTable[Character.subAttrType].Name)"/>
-                    <img alt="op_main_attr" style="width: 1.5rem" src="@SubAttrAvatar"/>
-                </FluentStack>
+                <FluentTitleBadge Color="#555555">
+                    <KeyTitleTemplate>
+                        <I18NText TextRef="Texts.SubAttribute"/>
+                    </KeyTitleTemplate>
+                    <ValueContentTemplate>
+                        <img alt="op_main_attr" style="width: 1rem" src="@SubAttrAvatar"/>
+                        <I18NText TextRef="@(AttributeShowTable[Character.subAttrType].Name)"/>
+                    </ValueContentTemplate>
+                </FluentTitleBadge>
             </FluentStack>
         </FluentStack>
     </FluentStack>
@@ -88,7 +86,7 @@
         @if (!Character.IsEndmin)
         {
                 <FluentGridItem Style="padding-top: 2rem;">
-                    <ItemPanel ItemId="@CharacterId" ShowAmount="false" Style="width: 9rem;"/>
+                    <ItemPanel ItemId="@CharacterId" ShowAmount="false"/>
                 </FluentGridItem>
         }
             @if (WpnRecommend.weaponIds1 is { Length: > 0 })

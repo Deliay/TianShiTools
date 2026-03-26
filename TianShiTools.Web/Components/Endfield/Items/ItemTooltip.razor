@@ -2,14 +2,19 @@
 @inject SystemJumpTable JumpTable
 @inject UsableItemChestTable ItemChests
 <FluentOverlay Visible="ShowTips" OnClose="OnCloseCallback" Transparent="false">
-    <FluentTooltip Anchor="@Anchor" 
-                   Visible="@ShowTips" >
+    <FluentTooltip Anchor="@Anchor"
+                   Visible="@ShowTips">
+        <p>
+            <br/>
+            <FluentLabel Typo="Typography.H4"><I18NText TextRef="@Item.name"/></FluentLabel>
+            <CommonRarity Rarity="Item.rarity"/>
+        </p>
         <div class="item-description" @key="TipKey">
             @if (Item.desc.id != 0)
             {
                 <p>
                     <FluentLabel Typo="Typography.Subject">物品效果</FluentLabel>
-                    <I18NText TextRef="@Item.desc" />
+                    <I18NText TextRef="@Item.desc"/>
                 </p>
             }
 
@@ -17,7 +22,7 @@
             {
                 <p>
                     <FluentLabel Typo="Typography.Subject">物品描述</FluentLabel>
-                    <I18NText TextRef="@Item.decoDesc" />
+                    <I18NText TextRef="@Item.decoDesc"/>
                 </p>
             }
 
@@ -25,7 +30,7 @@
             {
                 <p>
                     <FluentLabel Typo="Typography.Subject">制作方式</FluentLabel>
-                    <I18NText TextRef="@Item.noObtainWayHint" />
+                    <I18NText TextRef="@Item.noObtainWayHint"/>
                 </p>
             }
 
@@ -38,7 +43,9 @@
                         {
                             var way = JumpTable[itemObtainWayId];
                             <li>
-                                <TipsIcon IconId="@way.iconId"/> <I18NText TextRef="@way.desc" /></li>
+                                <TipsIcon IconId="@way.iconId"/>
+                                <I18NText TextRef="@way.desc"/>
+                            </li>
                         }
                     </ul>
                 </div>
@@ -55,7 +62,7 @@
             @if (Item.type == ItemType.Weapon)
             {
                 <FluentLabel Typo="Typography.Subject">武器信息</FluentLabel>
-                <WeaponSkillPanel WeaponId="@Item.id" />
+                <WeaponSkillPanel WeaponId="@Item.id"/>
             }
         </div>
     </FluentTooltip>
@@ -68,7 +75,7 @@
     [Parameter] public bool ShowTips { get; set; } = true;
     private ItemData Item => Items[ItemId];
     private string TipKey => $"tooltip-{ItemId}";
-    
+
 
     private Task OnCloseCallback(MouseEventArgs obj)
     {
