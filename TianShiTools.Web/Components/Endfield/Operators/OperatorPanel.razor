@@ -9,6 +9,7 @@
 @inject CharBattleTagTable BattleTags
 @inject CharGrowthTable Growths
 @inject CharWpnRecommendTable WpnRecommendations
+@inject PotentialTalentEffectTable EffectTable
 
 <FluentStack Orientation="Orientation.Vertical" Width="100%">
     @* 干员基础信息 *@
@@ -51,8 +52,8 @@
                 <FluentBadge VerticalAlignment="VerticalAlignment.Center">
                     <img alt="op_type" style="
                         margin-right: 0.125rem;
-                        width: 1rem; 
-                        object-fit: contain; 
+                        width: 1rem;
+                        object-fit: contain;
                         background-color: #@CharType.color"
                          src="@CharTypeAvatar"/>
                     <I18NText TextRef="@CharType.name"/>
@@ -127,48 +128,24 @@
             }
         </FluentGrid>
     </FluentStack>
-    @* 精英化 *@
-    <FluentStack Orientation="Orientation.Vertical" Width="100%">
-        <FluentAccordionItem Expanded="true" Style="width: 100%;">
-            <HeadingTemplate>
-                <FluentLabel Typo="Typography.Subject">
-                    <I18NText TextRef="Texts.OperatorElite"/>
-                </FluentLabel>
-            </HeadingTemplate>
-            <ChildContent>
-                <FluentDataGrid Items="@BreakCosts.AsQueryable()" MultiLine="true">
-                    <TemplateColumn>
-                        <HeaderCellItemTemplate>
-                            <I18NText TextRef="Texts.OperatorElite"/>
-                        </HeaderCellItemTemplate>
-                        <ChildContent>
-                            <FluentLabel Typo="Typography.Subject">
-                                <I18NText TextRef="context.name"/>
-                            </FluentLabel>
-                            <FluentLabel>
-                                <I18NText TextRef="context.description"/>
-                            </FluentLabel>
-                        </ChildContent>
-                    </TemplateColumn>
-                    <TemplateColumn>
-                        <HeaderCellItemTemplate>
-                            <I18NText TextRef="Texts.WeaponRequirements"/>
-                        </HeaderCellItemTemplate>
-                        <ChildContent>
-                            <ItemList 
-                                Items="@context.requiredItem" 
-                                ItemIconStyle="width: 3rem;"
-                                ShowExtraInfo="false"/>
-                        </ChildContent>
-                    </TemplateColumn>
-                </FluentDataGrid>
-            </ChildContent>
-        </FluentAccordionItem>
-    </FluentStack>
     @* 天赋 *@
-    <FluentStack Orientation="Orientation.Vertical" Width="100%">
-        
-    </FluentStack>
+    <FluentLabel Typo="Typography.Subject">
+        <I18NText TextRef="@Texts.SkillPanel"/>
+    </FluentLabel>
+    <FluentTabs @bind-ActiveTabId="@CurrentTalentPageId" Style="width: 100%">
+        @foreach (var group in Talents.GroupBy(t => t.nodeType).OrderBy(t => t.Key))
+        {
+            var key = $"{group.Key}";
+            <FluentTab Id="@key" DeferredLoading="true">
+                <Header>
+                    @RenderTalentHeader(group.Key)
+                </Header>
+                <Content>
+                    @RenderTalents(group)
+                </Content>
+            </FluentTab>
+        }
+    </FluentTabs>
 </FluentStack>
 
 @code {
@@ -186,6 +163,98 @@
     private string SubAttrAvatar => $"assets/{Character.subAttrType.Avatar}.webp";
     private string WeaponAvatar => $"assets/{Character.weaponType.Avatar}.webp";
     private string CharTypeAvatar => $"assets/{CharType.icon}.webp";
-    private IEnumerable<CharacterBreakCost> BreakCosts => Growth.charBreakCostMap.Values.Where(c => c.nodeId.StartsWith("charBreak")).OrderBy(c => c.breakStage);
     private CharacterType CharType => CharTypeTable[Character.charTypeId];
+    private IEnumerable<CharacterTalentNode> Talents => Growth.talentNodeMap.Values;
+
+    private IEnumerable<CharacterTalentNode> CommonTalents => Growth.talentNodeMap.Values
+        .Where(t => t.nodeType is TalentNodeType.Attr or TalentNodeType.EquipBreak)
+        .OrderBy(n => n.nodeType);
+    
+    private IEnumerable<CharacterTalentNode> OperatorTalents => Growth.talentNodeMap.Values
+        .Where(t => t.nodeType is TalentNodeType.CharBreak or TalentNodeType.PassiveSkill or TalentNodeType.FactorySkill)
+        .OrderBy(n => n.nodeType);
+
+    private string CurrentTalentPageId = $"{TalentNodeType.CharBreak}";
+
+    private RenderFragment RenderTalentHeader(TalentNodeType nodeType)
+    {
+        return nodeType switch
+        {
+            TalentNodeType.CharBreak => @<I18NText TextRef="Texts.OperatorElite"/>,
+            TalentNodeType.Attr => @<I18NText TextRef="Texts.OperatorAttributeUpgrade"/>,
+            TalentNodeType.PassiveSkill => @<I18NText TextRef="Texts.OperatorTalentSkill"/>,
+            TalentNodeType.FactorySkill => @<I18NText TextRef="Texts.OperatorSpaceshipSkill"/>,
+            TalentNodeType.EquipBreak => @<I18NText TextRef="Texts.OperatorEquipStable"/>,
+            _ => @<span>Unknown talent @nodeType</span>,
+        };
+    }
+    
+    private RenderFragment RenderTalents(IEnumerable<CharacterTalentNode> talents)
+    {
+        return @<FluentDataGrid Items="@talents.AsQueryable()" MultiLine="true">
+                   <TemplateColumn>
+                       <HeaderCellTitleTemplate>
+                           <I18NText TextRef="Texts.OperatorSkill"/>
+                       </HeaderCellTitleTemplate>
+                       <ChildContent>
+                           @switch (context.nodeType)
+                           {
+                               case TalentNodeType.PassiveSkill:
+                                   var effect = EffectTable[context.passiveSkillNodeInfo.talentEffectId];
+                                   <div>
+                                       <img style="width: 2rem" alt="talent icon"
+                                            src="assets/@(context.passiveSkillNodeInfo.iconId).webp"/>
+                                       <span><I18NText TextRef="@context.passiveSkillNodeInfo.name"/></span>
+                                       <div>
+                                           <I18NText
+                                               TextRef="@(EffectTable[context.passiveSkillNodeInfo.talentEffectId].desc)"
+                                               RenderFormatter="@StringTemplateHelper.BlackboardFormatter(effect.Blackboards)"/>
+                                       </div>
+                                   </div>
+                                   break;
+                               case TalentNodeType.Attr:
+                                   var name = $"{context.attributeNodeInfo.attributeModifier.attrType}".ToLower();
+                                   <div>
+                                       <img style="width: 2rem" alt="talent icon"
+                                            src="assets/icon_talenttree_@(name).webp"/>
+                                       <span><I18NText TextRef="@context.attributeNodeInfo.title"/></span>
+                                       <div>
+                                           <I18NText TextRef="@context.attributeNodeInfo.desc"/>
+                                       </div>
+                                   </div>
+                                   break;
+                               case TalentNodeType.EquipBreak:
+                               case TalentNodeType.CharBreak:
+                                   var cost = Growth.charBreakCostMap[context.nodeId];
+                                   var icon = context.nodeType == TalentNodeType.EquipBreak
+                                       ? "assets/icon_talent_equipment_01.webp"
+                                       : $"assets/icon_elitemarker_{cost.breakStage:00}.webp";
+                                   <div>
+                                       <img style="width: 2rem" alt="talent icon" src="@icon"/>
+                                       <span><I18NText TextRef="@cost.name"/></span>
+                                       <div>
+                                           <I18NText TextRef="@cost.description"/>
+                                       </div>
+                                   </div>
+                                   break;
+                               default:
+                                   <div>Unknown Talent: @context.nodeId</div>
+                                   break;
+                           }
+                       </ChildContent>
+                   </TemplateColumn>
+                   <TemplateColumn>
+                       <HeaderCellItemTemplate>
+                           <I18NText TextRef="Texts.WeaponRequirements"/>
+                       </HeaderCellItemTemplate>
+                       <ChildContent>
+                           <ItemList
+                               Items="@context.requiredItem"
+                               ItemIconStyle="width: 3rem;"
+                               ShowExtraInfo="false"/>
+                       </ChildContent>
+                   </TemplateColumn>
+               </FluentDataGrid>;
+    }
+
 }

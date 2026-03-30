@@ -9,7 +9,7 @@
         "hotReloadEnabled": true,
         "environmentVariables": {
           "ASPNETCORE_ENVIRONMENT": "Development",
-          "ENDFIELD_TABLE_CFG_PATH": "/mnt/tmp/EndfieldDump/Data/TableCfg/"
+          "ENDFIELD_TABLE_CFG_PATH": "/home/ash/Repositories/endfield-text-assets/Data/TableCfg/"
         }
       }
     }

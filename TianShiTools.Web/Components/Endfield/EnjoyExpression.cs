@@ -4,7 +4,7 @@ namespace TianShiTools.Web.Components.Endfield;
 
 public static partial class EnjoyExpression
 {
-    [GeneratedRegex(@"([A-Za-z][A-Za-z0-9_]+)|([+\-*/])|(\()|(\))")]
+    [GeneratedRegex(@"([A-Za-z][A-Za-z0-9_]+)|([+\-*/])|(\()|(\))|([0-9][0-9]*[.]?[0-9]*e?[0-9]*)")]
     private static partial Regex EnjoyVariableNameRegex();
     private static readonly Regex VariableNameRegex = EnjoyVariableNameRegex();
 
@@ -14,6 +14,7 @@ public static partial class EnjoyExpression
         Operator,
         LeftParent,
         RightParent,
+        LiteralNumber,
         Unknown,
     }
     
@@ -30,6 +31,7 @@ public static partial class EnjoyExpression
             else if (match.Groups[2].Success) yield return new LexicalToken(TokenType.Operator, match.Groups[2].Value);
             else if (match.Groups[3].Success) yield return new LexicalToken(TokenType.LeftParent, match.Groups[3].Value);
             else if (match.Groups[4].Success) yield return new LexicalToken(TokenType.RightParent, match.Groups[4].Value);
+            else if (match.Groups[5].Success) yield return new LexicalToken(TokenType.LiteralNumber, match.Groups[5].Value);
             else yield return new LexicalToken(TokenType.Unknown, match.Value);
             lastIndex = match.Index + match.Length;
         }
@@ -42,6 +44,8 @@ public static partial class EnjoyExpression
 
     private record EnjoyVariable(LexicalToken Token) : EnjoyNode(Token);
 
+    private record EnjoyLiteralNumber(LexicalToken Token) : EnjoyNode(Token);
+    
     private record EnjoyExpr(
         EnjoyNode Left, EnjoyNode Right, LexicalToken Token)
         : EnjoyNode(Token);
@@ -56,7 +60,10 @@ public static partial class EnjoyExpression
                 case TokenType.Variable:
                     stack.Push(new EnjoyVariable(token));
                     break;
-                case TokenType.Operator when stack.Peek() is not EnjoyVariable and not EnjoyExpr:
+                case TokenType.LiteralNumber:
+                    stack.Push(new EnjoyLiteralNumber(token));
+                    break;
+                case TokenType.Operator when stack.Peek() is not EnjoyVariable and not EnjoyExpr and not EnjoyLiteralNumber:
                     throw new InvalidOperationException("Bad expression!");
                 case TokenType.Operator:
                 {
@@ -99,6 +106,7 @@ public static partial class EnjoyExpression
         {
             EnjoyVariable => (dict) => dict[node.Token.Content],
             EnjoyExpr expr => CompileExpr(expr),
+            EnjoyLiteralNumber expr => _ => double.Parse(expr.Token.Content),
             _ => throw new NotImplementedException("Unsupported!")
         };
     }

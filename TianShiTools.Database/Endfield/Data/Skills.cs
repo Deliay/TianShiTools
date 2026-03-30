@@ -49,3 +49,18 @@ public readonly record struct SkillData(
 }
 
 public class SkillPatchTable : DataTable<SkillPatchTable, SkillData>;
+
+public readonly record struct SpaceshipSkill(
+    I18nRef desc,
+    int effectType,
+    string icon,
+    string id,
+    int level,
+    I18nRef name,
+    ConditionParameter[] parameters,
+    int roomType,
+    string skillNamePostfix,
+    int sortId,
+    I18nRef talentName);
+
+public class SpaceshipSkillTable : DataTable<SpaceshipSkillTable, SpaceshipSkill>;

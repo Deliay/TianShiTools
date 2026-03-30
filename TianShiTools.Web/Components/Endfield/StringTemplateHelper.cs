@@ -12,7 +12,7 @@ public static partial class StringTemplateHelper
     
     private static readonly Regex FormatPatternRegex = GetFormatPatternRegex();
     
-    public static string FormatBlackboard(string format, AttributeBlackboard[] levelBlackboards)
+    public static string FormatBlackboard(string format, IEnumerable<AttributeBlackboard> levelBlackboards)
     {
         var allPattern = FormatPatternRegex.Matches(format);
         var allBlackboards = levelBlackboards
@@ -56,6 +56,6 @@ public static partial class StringTemplateHelper
     public static Func<string, string> NumberFormatter<T>(params T[] args) where T : struct, INumber<T>
         => str => FormatNumber(str, args);
     
-    public static Func<string, string> BlackboardFormatter(AttributeBlackboard[] blackboards)
+    public static Func<string, string> BlackboardFormatter(IEnumerable<AttributeBlackboard> blackboards)
         => str => FormatBlackboard(str, blackboards);
 }

@@ -316,6 +316,23 @@ public readonly record struct PotentialTalentEffectData(
     {
         return Sum(data => data.attrModifier.attrType == type, data => data.attrModifier.attrValue);
     }
+
+    public IEnumerable<AttributeBlackboard> Blackboards =>
+        dataList.SelectMany(l =>
+        {
+            return l.modifyType switch
+            {
+                TalentModifierType.ChangeSkillBlackboard =>
+                [
+                    new AttributeBlackboard(
+                        l.skillBbModifier.bbKey, l.skillBbModifier.floatValue, $"{l.skillBbModifier.floatValue}")
+                ],
+                TalentModifierType.AddBuff or TalentModifierType.AddPassiveSkill =>
+                    l.attachBuff.blackboard
+                        .Concat(l.attachSkill.blackboard),
+                _ => throw new NotImplementedException(),
+            };
+        }).DistinctBy(k => k.key);
 }
 
 public class PotentialTalentEffectTable : DataTable<PotentialTalentEffectTable, PotentialTalentEffectData>

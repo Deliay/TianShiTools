@@ -114,6 +114,22 @@ public class TextTable : DataTable<TextTable, I18nRef>
     public I18nRef PreviewRewards => base["ui_dungeon_reward_popup_reward_info"];
 
     public I18nRef DayFormat => base["TIME_FORMAT_DAY"];
+
+    public I18nRef SkillPanel => base["ui_char_info_cultivate"];
+
+    public I18nRef SkillType => base["LUA_DEPOT_FILTER_GROUP_TITLE_SKILL_TYPE"];
+
+    public I18nRef OperatorSkill => base["ui_char_info_skill"];
+
+    public I18nRef OperatorSpaceshipSkill => base["ui_char_info_talent_fac_skill"];
+
+    public I18nRef OperatorTalentSkill => base["ui_char_info_talent_char_talent"];
+
+    public I18nRef OperatorAttributeUpgrade => base["ui_char_upgrade_attribute_stage_up"];
+
+    public I18nRef OperatorEquipStable => base["ui_char_info_talent_equip_suit"];
+
+    public I18nRef GameSettingCommon => base["ui_set_gamesetting_common"];
 }
 
 public readonly record struct BlocData(

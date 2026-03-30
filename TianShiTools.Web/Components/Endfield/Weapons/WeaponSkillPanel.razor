@@ -2,10 +2,20 @@
 @inject SkillPatchTable Skills
 @inject TextTable Texts
 
-<FluentStack Orientation="Orientation.Vertical">
-    @foreach (var skill in WeaponSkills)
+<FluentStack Orientation="Orientation.Vertical" Style="width: 100%">
+    @foreach (var (idx, skill) in WeaponSkills.Index())
     {
-        <div>
+        <FluentCard MinimalStyle="true" AreaRestricted="false">
+            @if (ShowLevelSlider)
+            {
+                <FluentSlider
+                    Style="width: 100%"
+                    Value="@Levels[idx]"
+                    Min="@((int)1)"
+                    Max="@((int)9)"
+                    Step="@((int)1)"
+                    ValueChanged="@OnSliderChanged(idx)"/>
+            }
             <FluentLabel Typo="Typography.Subject">
                 <b>
                     <I18NText TextRef="@skill.skillName"/>
@@ -21,12 +31,23 @@
                         RenderFormatter="@StringTemplateHelper.BlackboardFormatter(skill.blackboard)"/>
                 </FluentLabel>
             }
-        </div>
+        </FluentCard>
     }
 </FluentStack>
 @code {
     [Parameter] public required string WeaponId { get; set; }
     [Parameter] public required int[] Levels { get; set; } = [9, 9, 9];
+    [Parameter] public bool ShowLevelSlider { get; set; }
     private WeaponBasicData Weapon => WeaponTable[WeaponId];
     private IEnumerable<SkillPatchData> WeaponSkills => Weapon.weaponSkillList.Select((skillId, index) => Skills[skillId].GetPatchByLevel(Levels[index]));
+
+    private Func<int, Task> OnSliderChanged(int idx)
+    {
+        return (value) =>
+        {
+            Levels[idx] = value;
+            return InvokeAsync(StateHasChanged);
+        };
+    }
+
 }
