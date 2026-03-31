@@ -198,14 +198,23 @@
                           Min="@((int)1)"
                           Max="@((int)12)"
                           Step="@((int)1)"
-                          ValueChanged="@OnSkillSliderChanged(groupIdx)"/>
-            @{
-                var cumulativeCost = Growth.skillLevelUp
-                    .Where(lv => lv.skillGroupId == group.skillGroupId && lv.level <= SkillLevels[groupIdx])
-                    .SelectMany(lv => lv.itemBundle.Append(new ItemStack("item_gold", lv.goldCost)))
-                    .Merge();
-            }
-            <ItemList Items="@cumulativeCost" ItemStyle="width: fit-content"/>
+                          ValueChanged="@OnSkillSliderChanged(groupIdx)">
+                <FluentSliderLabel Position="@((int)9)">9</FluentSliderLabel>
+                <FluentSliderLabel Position="@((int)12)">M3</FluentSliderLabel>
+            </FluentSlider>
+            <FluentStack Orientation="Orientation.Vertical">
+                @{
+                    var cumulativeCost = Growth.skillLevelUp
+                        .Where(lv => lv.skillGroupId == group.skillGroupId && lv.level <= SkillLevels[groupIdx])
+                        .SelectMany(lv => lv.itemBundle.Append(new ItemStack("item_gold", lv.goldCost)))
+                        .Merge();
+                }
+                <FluentLabel Typo="Typography.Subject">
+                    <I18NText TextRef="Texts.TotalPay"/>
+                </FluentLabel>
+                <FluentDivider/>
+                <ItemList Items="@cumulativeCost" ItemStyle="width: fit-content"/>
+            </FluentStack>
         </FluentCard>
     }
 </FluentStack>
