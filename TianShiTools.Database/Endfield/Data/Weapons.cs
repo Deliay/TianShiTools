@@ -31,7 +31,33 @@ public readonly record struct WeaponBasicData(
     string weaponPotentialSkill,
     string[] weaponSkillList,
     WeaponType weaponType
-);
+)
+{
+    public static int GetBreakthroughMinimalLevel(int breakthroughLevel)
+    {
+        return breakthroughLevel switch
+        {
+            1 => 1,
+            2 => 20,
+            3 => 40,
+            4 => 60,
+            5 => 80,
+            _ => throw new ArgumentOutOfRangeException(nameof(breakthroughLevel), breakthroughLevel, null)
+        };
+    }
+    public static int GetLevelMaxBreakthrough(int level)
+    {
+        return level switch
+        {
+            < 20 => 1,
+            < 40 => 2,
+            < 60 => 3,
+            < 80 => 4,
+            <= 90 => 5,
+            _ => throw new ArgumentOutOfRangeException(nameof(level), level, null)
+        };
+    }
+}
 
 public class WeaponBasicTable : DataTable<WeaponBasicTable, WeaponBasicData>;
 

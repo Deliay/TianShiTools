@@ -141,7 +141,7 @@
             var key = $"{group.Key}";
             <FluentTab Id="@key" DeferredLoading="true">
                 <Header>
-                    @RenderTalentHeader(group.Key)
+                    <TalentCategoryLabel NodeType="@group.Key"/>
                 </Header>
                 <Content>
                     @RenderTalents(group)
@@ -269,85 +269,15 @@
             .ToArray();
     }
 
-    private RenderFragment RenderTalentHeader(TalentNodeType nodeType)
-    {
-        return nodeType switch
-        {
-            TalentNodeType.CharBreak => @<I18NText TextRef="Texts.OperatorElite"/>,
-            TalentNodeType.Attr => @<I18NText TextRef="Texts.OperatorAttributeUpgrade"/>,
-            TalentNodeType.PassiveSkill => @<I18NText TextRef="Texts.OperatorTalentSkill"/>,
-            TalentNodeType.FactorySkill => @<I18NText TextRef="Texts.OperatorSpaceshipSkill"/>,
-            TalentNodeType.EquipBreak => @<I18NText TextRef="Texts.OperatorEquipStable"/>,
-            _ => @<span>Unknown talent @nodeType</span>,
-        };
-    }
-
     private RenderFragment RenderTalents(IEnumerable<CharacterTalentNode> talents)
     {
         return @<FluentDataGrid Items="@talents.AsQueryable()" MultiLine="true">
                    <TemplateColumn>
                        <HeaderCellTitleTemplate>
-                           <I18NText TextRef="Texts.OperatorSkill"/>
+                           <I18NText TextRef="Texts.OperatorTalentSkill"/>
                        </HeaderCellTitleTemplate>
                        <ChildContent>
-                           @switch (context.nodeType)
-                           {
-                               case TalentNodeType.PassiveSkill:
-                                   var effect = EffectTable[context.passiveSkillNodeInfo.talentEffectId];
-                                   <div>
-                                       <img style="width: 2rem" alt="talent icon"
-                                            src="assets/@(context.passiveSkillNodeInfo.iconId).webp"/>
-                                       <span><I18NText TextRef="@context.passiveSkillNodeInfo.name"/></span>
-                                       <div>
-                                           <I18NText
-                                               TextRef="@(EffectTable[context.passiveSkillNodeInfo.talentEffectId].desc)"
-                                               RenderFormatter="@StringTemplateHelper.BlackboardFormatter(effect.Blackboards)"/>
-                                       </div>
-                                   </div>
-                                   break;
-                               case TalentNodeType.Attr:
-                                   var name = $"{context.attributeNodeInfo.attributeModifier.attrType}".ToLower();
-                                   <div>
-                                       <img style="width: 2rem" alt="talent icon"
-                                            src="assets/icon_talenttree_@(name).webp"/>
-                                       <span><I18NText TextRef="@context.attributeNodeInfo.title"/></span>
-                                       <div>
-                                           <I18NText TextRef="@context.attributeNodeInfo.desc"/>
-                                       </div>
-                                   </div>
-                                   break;
-                               case TalentNodeType.EquipBreak:
-                               case TalentNodeType.CharBreak:
-                                   var cost = Growth.charBreakCostMap[context.nodeId];
-                                   var icon = context.nodeType == TalentNodeType.EquipBreak
-                                       ? "assets/icon_talent_equipment_01.webp"
-                                       : $"assets/icon_elitemarker_{cost.breakStage:00}.webp";
-                                   <div>
-                                       <img style="width: 2rem" alt="talent icon" src="@icon"/>
-                                       <span><I18NText TextRef="@cost.name"/></span>
-                                       <div>
-                                           <I18NText TextRef="@cost.description"/>
-                                       </div>
-                                   </div>
-                                   break;
-                               case TalentNodeType.FactorySkill:
-                                   var factorySkillNode = context.factorySkillNodeInfo;
-                                   var charSkillList = SpaceshipCharSkills[CharacterId];
-                                   var charSkill = charSkillList.skillList[factorySkillNode.index];
-                                   var spaceshipSkill = SpaceshipSkills[charSkill.skillId];
-                                   <div>
-                                       <img style="width: 2rem" alt="talent icon"
-                                            src="assets/@(spaceshipSkill.icon).webp"/>
-                                       <span><I18NText TextRef="@spaceshipSkill.name"/></span>
-                                       <div>
-                                           <I18NText TextRef="@spaceshipSkill.desc"/>
-                                       </div>
-                                   </div>
-                                   break;
-                               default:
-                                   <div>Unknown Talent: @context.nodeId</div>
-                                   break;
-                           }
+                           <TalentLabel NodeId="@context.nodeId" CharacterId="@CharacterId"></TalentLabel>
                        </ChildContent>
                    </TemplateColumn>
                    <TemplateColumn>

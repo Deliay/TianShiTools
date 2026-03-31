@@ -1,0 +1,24 @@
+@inject CharacterTable Characters
+
+<FluentStack Orientation="Orientation.Horizontal" Style="height: 100%">
+    <img src="@Avatar" alt="character avatar" style="height: 100%" />
+    <FluentStack Orientation="Orientation.Vertical" VerticalAlignment="VerticalAlignment.Center" Style="height: 100%">
+        @if (ChildContent is not null)
+        {
+            @ChildContent(Character);
+        }
+        else
+        {
+            <FluentLabel Typo="Typography.Subject">
+                <I18NText TextRef="@Character.name"/>
+            </FluentLabel>
+        }
+    </FluentStack>
+</FluentStack>
+
+@code {
+    [Parameter] public required string CharacterId { get; set; }
+    [Parameter] public RenderFragment<Character>? ChildContent { get; set; }
+    private Character Character => Characters[CharacterId];
+    private string Avatar => $"assets/{Character.GetIconRoundAvatar()}";
+}

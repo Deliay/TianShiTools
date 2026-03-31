@@ -1,0 +1,95 @@
+@inject TextTable Texts
+@inject CharacterTable Characters
+@inject CharGrowthTable Growths
+@implements IDialogContentComponent<OperatorUpgradePlan?>
+
+<FluentDialogHeader>
+    <FluentStack VerticalAlignment="VerticalAlignment.Center">
+        <FluentLabel Typo="Typography.Header">
+            @if (Content is null)
+            {
+                <I18NText TextRef="Texts.Add"></I18NText>
+                <I18NText TextRef="Texts.Operator"></I18NText>
+            }
+            else
+            {
+                <I18NText TextRef="Texts.OperatorUpgrade"/>
+                <I18NText TextRef="@(Characters[Content.CharacterId].name)"/>
+            }
+        </FluentLabel>
+    </FluentStack>
+</FluentDialogHeader>
+<FluentDialogFooter>    
+    <FluentButton Appearance="Appearance.Accent" OnClick="@SaveAsync">Save</FluentButton>
+    <FluentButton Appearance="Appearance.Neutral" OnClick="@CancelAsync">Cancel</FluentButton>
+</FluentDialogFooter>
+
+<FluentDialogBody>
+    <FluentStack Wrap="true" Orientation="Orientation.Horizontal" Style="width: 100%">
+        <FluentAccordionItem @bind-Expanded="@OperatorSelectorExpanded" Style="width: 100%">
+            <HeadingTemplate>
+                @if (Content is null)
+                {
+                    <I18NText TextRef="Texts.Operator"/>
+                }
+                else
+                {
+                    <OperatorSelectorItem CharacterId="@Content.CharacterId" />
+                }
+            </HeadingTemplate>
+            <ChildContent>
+                <OperatorGridSelector SelectedCharacterId="@Content?.CharacterId"
+                                      ExcludedCharacterIds="@SelectedOperatorIds"
+                                      SelectedCharacterIdChanged="OnCharacterSelected" />
+            </ChildContent>
+        </FluentAccordionItem>
+        <FluentStack>
+            @if (Content is not null)
+            {
+                <OperatorPlanEditor Content="@Content"/>
+            }
+        </FluentStack>
+    </FluentStack>
+</FluentDialogBody>
+
+
+@code {
+    private bool OperatorSelected { get; set; }
+    private bool OperatorSelectorExpanded { get; set; }
+    [Parameter] public OperatorUpgradePlan? Content { get; set; }
+    [Parameter] public IEnumerable<string> SelectedOperatorIds { get; set; }
+    [CascadingParameter] public required FluentDialog Dialog { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        OperatorSelected = Content?.CharacterId is not null;
+        OperatorSelectorExpanded = !OperatorSelected;
+    }
+
+    private void OnCharacterSelected(string charId)
+    {
+        if (Content is not null && Content.CharacterId == charId) return;
+
+        var growth = Growths[charId];
+        Content = new OperatorUpgradePlan(charId)
+        {
+            TargetBreakthrough = 5,
+            TargetLevel = 80,
+            WillUnlockedTalents = [..growth.talentNodeMap.Keys],
+            SkillGroupLevels = growth.skillGroupMap.Keys.ToDictionary(k => k, _ => 12),
+        };
+        OperatorSelected = true;
+        OperatorSelectorExpanded = false;
+    }
+
+    private Task SaveAsync(MouseEventArgs obj)
+    {
+        return Dialog.CloseAsync(Content);
+    }
+
+    private Task CancelAsync(MouseEventArgs obj)
+    {
+        return Dialog.CancelAsync();
+    }
+
+}

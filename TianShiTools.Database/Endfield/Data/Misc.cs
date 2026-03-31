@@ -125,13 +125,19 @@ public class TextTable : DataTable<TextTable, I18nRef>
 
     public I18nRef OperatorTalentSkill => base["ui_char_info_talent_char_talent"];
 
-    public I18nRef OperatorAttributeUpgrade => base["ui_cshar_upgrade_attribute_stage_up"];
+    public I18nRef OperatorAttributeUpgrade => base["ui_char_upgrade_attribute_stage_up"];
 
     public I18nRef OperatorEquipStable => base["ui_char_info_talent_equip_suit"];
 
     public I18nRef GameSettingCommon => base["ui_set_gamesetting_common"];
 
-    public I18nRef UpgradeResources => base["ui_recycling_upgradepanel_reward_upgraded"];   
+    public I18nRef UpgradeResources => base["ui_recycling_upgradepanel_reward_upgraded"];
+
+    public I18nRef CurrentLevel => base["ui_recycling_upgradepanel_currenlevel"];
+
+    public I18nRef Level => base["ui_wpn_exhibit_upgrade_popup_level"];
+
+    public I18nRef Add => base["virtual_mouse_hint_add"];
 }
 
 public readonly record struct BlocData(

@@ -66,6 +66,31 @@ public readonly record struct Character(
     }
     
     public bool IsEndmin => charId is "chr_9000_endmin" or "chr_0003_endminf" or "chr_0002_endminm";
+
+    public static int GetBreakthroughMinimalLevel(int breakthroughLevel)
+    {
+        return breakthroughLevel switch
+        {
+            0 => 1,
+            1 => 20,
+            2 => 40,
+            3 => 60,
+            4 => 80,
+            _ => throw new ArgumentOutOfRangeException(nameof(breakthroughLevel), breakthroughLevel, null)
+        };
+    }
+    public static int GetLevelMaxBreakthrough(int level)
+    {
+        return level switch
+        {
+            < 20 => 0,
+            < 40 => 1,
+            < 60 => 2,
+            < 80 => 3,
+            <= 90 => 4,
+            _ => throw new ArgumentOutOfRangeException(nameof(level), level, null)
+        };
+    }
 }
 
 public class CharacterTable : DataTable<CharacterTable, Character>

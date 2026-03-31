@@ -28,9 +28,10 @@
 
 @code {
     [Parameter] public IEnumerable<int> Rarities { get; set; } = [3, 4, 5, 6];
-    [Parameter] public required IEnumerable<ProfessionType> ProfessionTypes { get; set; }
-    [Parameter] public required IEnumerable<AttributeType> MainAttrTypes { get; set; }
-    [Parameter] public required IEnumerable<AttributeType> SubAttrTypes { get; set; }
+    [Parameter] public IEnumerable<ProfessionType>? ProfessionTypes { get; set; }
+    [Parameter] public IEnumerable<AttributeType>? MainAttrTypes { get; set; }
+    [Parameter] public IEnumerable<AttributeType>? SubAttrTypes { get; set; }
+    [Parameter] public IEnumerable<string>? ExcludedCharacterIds { get; set; }
     [Parameter] public string? SelectedCharacterId { get; set; }
     [Parameter] public EventCallback<string> SelectedCharacterIdChanged { get; set; }
     [Parameter] public bool ShowGroup { get; set; }
@@ -41,10 +42,11 @@
     } 
     
     public IEnumerable<Character> Characters => CharacterTable.RealCharacters
-        .Where(d => ProfessionTypes.Contains(d.profession))
+        .Where(d => ProfessionTypes is null || ProfessionTypes.Contains(d.profession))
         .Where(d => Rarities.Contains(d.rarity))
-        .Where(d => MainAttrTypes.Contains(d.mainAttrType))
-        .Where(d => SubAttrTypes.Contains(d.subAttrType));
+        .Where(d => MainAttrTypes is null || MainAttrTypes.Contains(d.mainAttrType))
+        .Where(d => SubAttrTypes is null || SubAttrTypes.Contains(d.subAttrType))
+        .Where(d => ExcludedCharacterIds is null || !ExcludedCharacterIds.Contains(d.charId));
 
     private static string CardStyle(Character data) 
         => $"background: center url('assets/{data.GetIconRoundAvatar()}');";

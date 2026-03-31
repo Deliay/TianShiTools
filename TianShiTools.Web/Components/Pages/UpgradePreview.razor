@@ -1,0 +1,70 @@
+@rendermode InteractiveServer
+@inject TextTable Texts
+@inject IDialogService DialogService
+@page "/simulator/upgrade"
+
+<FluentGrid>
+    <FluentGridItem md="8" xs="12">
+        <FluentStack Style="width: 100%" Orientation="Orientation.Vertical">
+            <FluentCard MinimalStyle="true">
+                <FluentButton OnClick="AddOperatorClicked">
+                    <I18NText TextRef="Texts.Add"/>
+                    <I18NText TextRef="Texts.Operator"/>
+                </FluentButton>
+            </FluentCard>
+            @foreach (var plan in _plans)
+            {
+                if (plan is OperatorUpgradePlan operatorPlan)
+                {
+                    <FluentCard MinimalStyle="true" Height="8rem">
+                        <OperatorPersona CharacterId="@operatorPlan.CharacterId">
+                            <FluentStack Orientation="Orientation.Horizontal">
+                                <FluentStack Width="fit-content;min-width:4rem" Orientation="Orientation.Vertical">
+                                    <FluentLabel Typo="Typography.Subject">
+                                        <I18NText TextRef="@context.name"/>
+                                    </FluentLabel>
+                                    <FluentLabel Typo="Typography.Body">
+                                        <I18NText TextRef="Texts.LevelDot" RenderFormatter="@StringTemplateHelper.NumberFormatter(operatorPlan.TargetLevel)" />
+                                    </FluentLabel>
+                                </FluentStack>
+                                <FluentDivider Orientation="Orientation.Vertical"/>
+                                <FluentStack Orientation="Orientation.Horizontal" Wrap="true">
+                                    @foreach (var talent in operatorPlan.WillUnlockedTalents.OrderBy(t => t))
+                                    {
+                                        <TalentImage NodeId="@talent" CharacterId="@operatorPlan.CharacterId" />
+                                    }
+                                </FluentStack>
+                                <FluentDivider Orientation="Orientation.Vertical"/>
+                                <FluentStack Style="height: 100%" Width="fit-content" VerticalAlignment="VerticalAlignment.Center">
+                                    <FluentIcon Value="@(new Icons.Regular.Size24.Edit())"></FluentIcon>
+                                </FluentStack>
+                            </FluentStack>
+                        </OperatorPersona>
+                    </FluentCard>
+                }
+            }
+        </FluentStack>
+    </FluentGridItem>
+    <FluentGridItem md="4" xs="12">
+        
+    </FluentGridItem>
+</FluentGrid>
+
+
+@code {
+    private readonly HashSet<object> _plans = [];
+
+    private IEnumerable<string> SelectedOperatorIds => _plans.OfType<OperatorUpgradePlan>().Select(i => i.CharacterId);
+    
+    private async Task AddOperatorClicked(MouseEventArgs obj)
+    {
+        var dialog = await DialogService.ShowDialogAsync(@<OperatorPlanDialog SelectedOperatorIds="@SelectedOperatorIds" />, new DialogParameters());
+        var result = await dialog.GetReturnValueAsync<OperatorUpgradePlan>();
+
+        if (result is not null)
+        {
+            _plans.Add(result);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+}
