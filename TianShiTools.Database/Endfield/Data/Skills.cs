@@ -64,3 +64,13 @@ public readonly record struct SpaceshipSkill(
     I18nRef talentName);
 
 public class SpaceshipSkillTable : DataTable<SpaceshipSkillTable, SpaceshipSkill>;
+
+
+public readonly record struct SpaceshipCharSkill(
+    string charId,
+    string skillId,
+    int skillIndex,
+    I18nRef unlockHint);
+public readonly record struct SpaceshipCharSkillList(int maxSkillCount, SpaceshipCharSkill[] skillList);
+
+public class SpaceshipCharSkillTable : DataTable<SpaceshipCharSkillTable, SpaceshipCharSkillList>;

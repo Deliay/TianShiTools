@@ -10,6 +10,8 @@
 @inject CharGrowthTable Growths
 @inject CharWpnRecommendTable WpnRecommendations
 @inject PotentialTalentEffectTable EffectTable
+@inject SpaceshipSkillTable SpaceshipSkills
+@inject SpaceshipCharSkillTable SpaceshipCharSkills
 
 <FluentStack Orientation="Orientation.Vertical" Width="100%">
     @* 干员基础信息 *@
@@ -223,20 +225,33 @@
                                        </div>
                                    </div>
                                    break;
-                               case TalentNodeType.EquipBreak:
-                               case TalentNodeType.CharBreak:
-                                   var cost = Growth.charBreakCostMap[context.nodeId];
-                                   var icon = context.nodeType == TalentNodeType.EquipBreak
-                                       ? "assets/icon_talent_equipment_01.webp"
-                                       : $"assets/icon_elitemarker_{cost.breakStage:00}.webp";
-                                   <div>
-                                       <img style="width: 2rem" alt="talent icon" src="@icon"/>
-                                       <span><I18NText TextRef="@cost.name"/></span>
-                                       <div>
-                                           <I18NText TextRef="@cost.description"/>
-                                       </div>
-                                   </div>
-                                   break;
+                                case TalentNodeType.EquipBreak:
+                                case TalentNodeType.CharBreak:
+                                    var cost = Growth.charBreakCostMap[context.nodeId];
+                                    var icon = context.nodeType == TalentNodeType.EquipBreak
+                                        ? "assets/icon_talent_equipment_01.webp"
+                                        : $"assets/icon_elitemarker_{cost.breakStage:00}.webp";
+                                    <div>
+                                        <img style="width: 2rem" alt="talent icon" src="@icon"/>
+                                        <span><I18NText TextRef="@cost.name"/></span>
+                                        <div>
+                                            <I18NText TextRef="@cost.description"/>
+                                        </div>
+                                    </div>
+                                    break;
+                                case TalentNodeType.FactorySkill:
+                                    var factorySkillNode = context.factorySkillNodeInfo;
+                                    var charSkillList = SpaceshipCharSkills[CharacterId];
+                                    var charSkill = charSkillList.skillList[factorySkillNode.index];
+                                    var spaceshipSkill = SpaceshipSkills[charSkill.skillId];
+                                    <div>
+                                        <img style="width: 2rem" alt="talent icon" src="assets/@(spaceshipSkill.icon).webp"/>
+                                        <span><I18NText TextRef="@spaceshipSkill.name"/></span>
+                                        <div>
+                                            <I18NText TextRef="@spaceshipSkill.desc"/>
+                                        </div>
+                                    </div>
+                                    break;
                                default:
                                    <div>Unknown Talent: @context.nodeId</div>
                                    break;
