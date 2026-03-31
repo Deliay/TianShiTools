@@ -171,7 +171,7 @@
             {
                 <FluentLabel Style="margin-bottom: 1rem;">
                     <I18NText TextRef="@group.desc"
-                              RenderFormatter="@StringTemplateHelper.BlackboardFormatter(GetAttackBlackboards(group, SkillLevels[groupIdx]))"/>
+                              RenderFormatter="@StringTemplateHelper.BlackboardFormatter(GetSkillBlackboards(group, SkillLevels[groupIdx]))"/>
                 </FluentLabel>
             }
             <FluentDivider/>
@@ -242,10 +242,11 @@
         };
     }
 
-    private AttributeBlackboard[] GetAttackBlackboards(CharacterSkillGroup group, int level)
+    private AttributeBlackboard[] GetSkillBlackboards(CharacterSkillGroup group, int level)
     {
+        var allSkills = new HashSet<string>(group.skillIdList);
         return group.skillIdList
-            .Where(id => Regex.IsMatch(id, @"_attack\d$"))
+            .Where(id => allSkills.Contains(id))
             .Select(id => Skills[id].GetPatchByLevel(level))
             .SelectMany(skill => skill.blackboard)
             .DistinctBy(b => b.key)
