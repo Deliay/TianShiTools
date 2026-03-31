@@ -132,7 +132,7 @@
     <FluentLabel Typo="Typography.Subject">
         <I18NText TextRef="@Texts.SkillPanel"/>
     </FluentLabel>
-    <FluentTabs @bind-ActiveTabId="@CurrentTalentPageId" Style="width: 100%">
+    <FluentTabs @bind-ActiveTabId="@_currentTalentPageId" Style="width: 100%">
         @foreach (var group in Talents.GroupBy(t => t.nodeType).OrderBy(t => t.Key))
         {
             var key = $"{group.Key}";
@@ -174,7 +174,7 @@
         .Where(t => t.nodeType is TalentNodeType.CharBreak or TalentNodeType.PassiveSkill or TalentNodeType.FactorySkill)
         .OrderBy(n => n.nodeType);
 
-    private string CurrentTalentPageId = $"{TalentNodeType.CharBreak}";
+    private string _currentTalentPageId = $"{TalentNodeType.CharBreak}";
 
     private RenderFragment RenderTalentHeader(TalentNodeType nodeType)
     {
