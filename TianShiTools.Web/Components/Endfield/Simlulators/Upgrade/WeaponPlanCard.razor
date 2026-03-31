@@ -1,0 +1,40 @@
+@using TianShiTools.Web.Components.Endfield.Simlulators.Upgrade
+@inject ItemTable ItemTable
+@inject TextTable Texts
+
+<FluentCard MinimalStyle="true">
+    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" Style="gap: 0.5rem;">
+        <img src="assets/@(Plan.TargetId).webp" style="width: 2rem;" alt="weapon icon"/>
+        <FluentStack Orientation="Orientation.Vertical" Style="gap: 0.25rem;">
+            <FluentLabel Typo="Typography.Subject">
+                @if (!string.IsNullOrEmpty(Plan.TargetId))
+                {
+                    <I18NText TextRef="@(ItemTable[Plan.TargetId].name)"/>
+                }
+                else
+                {
+                    <span>武器计划</span>
+                }
+            </FluentLabel>
+            <FluentLabel>
+                等级: @Plan.CurrentLevel -> @Plan.TargetLevel
+            </FluentLabel>
+            <FluentLabel>
+                突破: @Plan.CurrentBreakthrough -> @Plan.TargetBreakthrough
+            </FluentLabel>
+        </FluentStack>
+        <FluentSpacer/>
+        <FluentButton Appearance="Appearance.Lightweight" @onclick="OnEdit">
+            <FluentIcon Value="@(new Icons.Regular.Size16.Edit())"/>
+        </FluentButton>
+        <FluentButton Appearance="Appearance.Lightweight" @onclick="OnDelete">
+            <FluentIcon Value="@(new Icons.Regular.Size16.Delete())"/>
+        </FluentButton>
+    </FluentStack>
+</FluentCard>
+
+@code {
+    [Parameter] public ResourcePlan Plan { get; set; } = new();
+    [Parameter] public EventCallback OnEdit { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+}

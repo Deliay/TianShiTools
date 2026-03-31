@@ -1,0 +1,113 @@
+@using TianShiTools.Web.Components.Endfield.Simlulators.Upgrade
+
+<FluentStack Orientation="Orientation.Vertical" Width="100%">
+    @* 新增按钮 *@
+    <FluentCard MinimalStyle="true" Style="cursor: pointer;" @onclick="ShowAddPlanOptions">
+        <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" Style="gap: 0.5rem;">
+            <FluentIcon Value="@(new Icons.Regular.Size20.Add())"/>
+            <FluentLabel>新增计划</FluentLabel>
+        </FluentStack>
+    </FluentCard>
+
+    @if (ShowAddOptions)
+    {
+        <FluentCard MinimalStyle="true">
+            <FluentStack Orientation="Orientation.Vertical" Style="gap: 0.5rem;">
+                <FluentLabel>选择计划类型：</FluentLabel>
+                <FluentButton Appearance="Appearance.Accent" @onclick="AddWeaponPlan">武器培养计划</FluentButton>
+                <FluentButton Appearance="Appearance.Accent" @onclick="AddOperatorPlan">干员培养计划</FluentButton>
+                <FluentButton Appearance="Appearance.Lightweight" @onclick="CancelAdd">取消</FluentButton>
+            </FluentStack>
+        </FluentCard>
+    }
+
+    @* 计划列表 *@
+    @foreach (var plan in Plans)
+    {
+        @if (plan.Type == ResourcePlanType.Weapon)
+        {
+            <WeaponPlanCard Plan="@plan" OnEdit="@(() => EditWeaponPlan(plan))" OnDelete="@(() => DeletePlan(plan))"/>
+        }
+        else if (plan.Type == ResourcePlanType.Operator)
+        {
+            <OperatorPlanCard Plan="@plan" OnEdit="@(() => EditOperatorPlan(plan))" OnDelete="@(() => DeletePlan(plan))"/>
+        }
+    }
+
+    @if (EditingWeaponPlan != null)
+    {
+        <WeaponPlanDialog Plan="@EditingWeaponPlan" OnSave="@SaveWeaponPlan"/>
+    }
+
+    @if (EditingOperatorPlan != null)
+    {
+        <OperatorPlanDialog Plan="@EditingOperatorPlan" OnSave="@SaveOperatorPlan"/>
+    }
+</FluentStack>
+
+@code {
+    [Parameter] public List<ResourcePlan> Plans { get; set; } = new();
+    [Parameter] public EventCallback<List<ResourcePlan>> PlansChanged { get; set; }
+
+    private bool ShowAddOptions { get; set; } = false;
+    private ResourcePlan? EditingWeaponPlan { get; set; }
+    private ResourcePlan? EditingOperatorPlan { get; set; }
+
+    private void ShowAddPlanOptions()
+    {
+        ShowAddOptions = true;
+    }
+
+    private void CancelAdd()
+    {
+        ShowAddOptions = false;
+    }
+
+    private void AddWeaponPlan()
+    {
+        ShowAddOptions = false;
+        EditingWeaponPlan = new ResourcePlan { Type = ResourcePlanType.Weapon };
+    }
+
+    private void AddOperatorPlan()
+    {
+        ShowAddOptions = false;
+        EditingOperatorPlan = new ResourcePlan { Type = ResourcePlanType.Operator };
+    }
+
+    private void EditWeaponPlan(ResourcePlan plan)
+    {
+        EditingWeaponPlan = plan;
+    }
+
+    private void EditOperatorPlan(ResourcePlan plan)
+    {
+        EditingOperatorPlan = plan;
+    }
+
+    private async Task SaveWeaponPlan(ResourcePlan plan)
+    {
+        if (!Plans.Contains(plan))
+        {
+            Plans.Add(plan);
+        }
+        EditingWeaponPlan = null;
+        await PlansChanged.InvokeAsync(Plans);
+    }
+
+    private async Task SaveOperatorPlan(ResourcePlan plan)
+    {
+        if (!Plans.Contains(plan))
+        {
+            Plans.Add(plan);
+        }
+        EditingOperatorPlan = null;
+        await PlansChanged.InvokeAsync(Plans);
+    }
+
+    private async Task DeletePlan(ResourcePlan plan)
+    {
+        Plans.Remove(plan);
+        await PlansChanged.InvokeAsync(Plans);
+    }
+}

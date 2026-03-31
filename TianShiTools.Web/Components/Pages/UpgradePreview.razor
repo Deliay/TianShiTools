@@ -1,0 +1,82 @@
+@rendermode InteractiveServer
+@page "/simulator/upgrade"
+@inject TextTable Texts
+@inject UpgradeCalculatorService UpgradeCalculator
+@using TianShiTools.Web.Components.Endfield.Simlulators.Upgrade
+@using TianShiTools.Web.Components.Endfield.Items
+
+<PageTitle>升级模拟器</PageTitle>
+
+<FluentGrid>
+    <FluentGridItem xs="12" md="8">
+        <FluentLabel Typo="Typography.H3">资源计划汇总</FluentLabel>
+        <ResourcePlanList Plans="@Plans" PlansChanged="@OnPlansChanged"/>
+    </FluentGridItem>
+    <FluentGridItem xs="12" md="4">
+        <FluentLabel Typo="Typography.H3">材料花费汇总</FluentLabel>
+        <FluentTabs>
+            <FluentTab Id="overview">
+                <Header>
+                    整体资源概览
+                </Header>
+                <Content>
+                    @if (TotalRequiredItems.Any())
+                    {
+                        <ItemList Items="@TotalRequiredItems" ItemStyle="width: fit-content"/>
+                    }
+                    else
+                    {
+                        <FluentLabel>暂无资源需求</FluentLabel>
+                    }
+                </Content>
+            </FluentTab>
+            <FluentTab Id="activities">
+                <Header>
+                    参与活动资源
+                </Header>
+                <Content>
+                    <FluentLabel>活动选择功能开发中...</FluentLabel>
+                </Content>
+            </FluentTab>
+            <FluentTab Id="estimation">
+                <Header>
+                    资源概算
+                </Header>
+                <Content>
+                    <FluentLabel>资源概算功能开发中...</FluentLabel>
+                </Content>
+            </FluentTab>
+        </FluentTabs>
+    </FluentGridItem>
+</FluentGrid>
+
+@code {
+    private List<ResourcePlan> Plans { get; set; } = new();
+
+    private IEnumerable<ItemStack> TotalRequiredItems
+    {
+        get
+        {
+            var items = new List<ItemStack>();
+            foreach (var plan in Plans)
+            {
+                IEnumerable<ItemStack> planItems = plan.Type switch
+                {
+                    ResourcePlanType.Weapon => UpgradeCalculator.CalculateWeaponUpgradeResources(
+                        plan.TargetId, plan.CurrentLevel, plan.TargetLevel, plan.CurrentBreakthrough, plan.TargetBreakthrough),
+                    ResourcePlanType.Operator => UpgradeCalculator.CalculateOperatorUpgradeResources(
+                        plan.TargetId, plan.CurrentLevel, plan.TargetLevel, plan.CurrentBreakthrough, plan.TargetBreakthrough, plan.TalentSelections, plan.SkillLevels),
+                    _ => Enumerable.Empty<ItemStack>()
+                };
+                items.AddRange(planItems);
+            }
+            return items.Merge();
+        }
+    }
+
+    private void OnPlansChanged(List<ResourcePlan> newPlans)
+    {
+        Plans = newPlans;
+        StateHasChanged();
+    }
+}

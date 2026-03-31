@@ -26,6 +26,7 @@
     </ItemGroup>
 
     <ItemGroup>
+      <Folder Include="Components\Endfield\Simlulators\Upgrade\" />
       <Folder Include="Utils\" />
     </ItemGroup>
 </Project>

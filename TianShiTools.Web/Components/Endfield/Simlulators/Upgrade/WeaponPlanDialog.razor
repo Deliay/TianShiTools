@@ -1,0 +1,72 @@
+@using TianShiTools.Web.Components.Endfield.Simlulators.Upgrade
+@inject WeaponBasicTable WeaponTable
+@inject ItemTable ItemTable
+@inject TextTable Texts
+
+<FluentDialog>
+    <FluentDialogHeader>
+        <FluentLabel Typo="Typography.Subject">
+            武器培养计划
+        </FluentLabel>
+    </FluentDialogHeader>
+
+    <FluentDialogBody>
+        <FluentStack Orientation="Orientation.Vertical" Style="gap: 1rem;">
+            @* 武器选择器 *@
+            <FluentLabel>选择武器</FluentLabel>
+            <WeaponGridSelector 
+                SelectedWeaponId="@Plan.TargetId"
+                SelectedWeaponIdChanged="@OnWeaponSelected"
+                WeaponTypes="@WeaponTypes"
+                Rarities="@Rarities"/>
+
+            @if (!string.IsNullOrEmpty(Plan.TargetId))
+            {
+                @* 突破等级输入 *@
+                <FluentLabel>突破等级</FluentLabel>
+                <FluentNumberField @bind-Value="Plan.CurrentBreakthrough" Min="0" Max="4" Label="当前"/>
+                <FluentNumberField @bind-Value="Plan.TargetBreakthrough" Min="0" Max="4" Label="目标"/>
+
+                @* 等级输入 *@
+                <FluentLabel>等级</FluentLabel>
+                <FluentNumberField @bind-Value="Plan.CurrentLevel" Min="1" Max="90" Label="当前"/>
+                <FluentNumberField @bind-Value="Plan.TargetLevel" Min="1" Max="90" Label="目标"/>
+            }
+        </FluentStack>
+    </FluentDialogBody>
+
+    <FluentDialogFooter>
+        <FluentButton Appearance="Appearance.Accent" @onclick="Save">
+            保存
+        </FluentButton>
+        <FluentButton Appearance="Appearance.Lightweight" @onclick="Cancel">
+            取消
+        </FluentButton>
+    </FluentDialogFooter>
+</FluentDialog>
+
+@code {
+    [Parameter] public ResourcePlan Plan { get; set; } = new();
+    [Parameter] public EventCallback<ResourcePlan> OnSave { get; set; }
+    [CascadingParameter] public FluentDialog? Dialog { get; set; }
+
+    private IEnumerable<WeaponType> WeaponTypes { get; set; } = Enum.GetValues<WeaponType>();
+    private IEnumerable<int> Rarities { get; set; } = [5, 6];
+
+    private void OnWeaponSelected(string weaponId)
+    {
+        Plan.TargetId = weaponId;
+        var weapon = WeaponTable[weaponId];
+        Plan.Name = weapon.weaponId;
+    }
+
+    private async Task Save()
+    {
+        await OnSave.InvokeAsync(Plan);
+    }
+
+    private void Cancel()
+    {
+        // Just close by not invoking OnSave
+    }
+}

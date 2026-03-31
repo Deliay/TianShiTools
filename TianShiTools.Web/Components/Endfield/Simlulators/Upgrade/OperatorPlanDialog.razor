@@ -1,0 +1,106 @@
+@using TianShiTools.Web.Components.Endfield.Simlulators.Upgrade
+@inject CharacterTable CharacterTable
+@inject CharGrowthTable GrowthTable
+@inject TextTable Texts
+
+<FluentDialog>
+    <FluentDialogHeader>
+        <FluentLabel Typo="Typography.Subject">
+            干员培养计划
+        </FluentLabel>
+    </FluentDialogHeader>
+
+    <FluentDialogBody>
+        <FluentStack Orientation="Orientation.Vertical" Style="gap: 1rem;">
+            @* 干员选择器 *@
+            <FluentLabel>选择干员</FluentLabel>
+            <OperatorGridSelector 
+                SelectedCharacterId="@Plan.TargetId"
+                SelectedCharacterIdChanged="@OnOperatorSelected"
+                ProfessionTypes="@ProfessionTypes"
+                MainAttrTypes="@MainAttrTypes"
+                SubAttrTypes="@SubAttrTypes"/>
+
+            @if (!string.IsNullOrEmpty(Plan.TargetId))
+            {
+                @* 突破等级输入 *@
+                <FluentLabel>突破等级</FluentLabel>
+                <FluentNumberField @bind-Value="Plan.CurrentBreakthrough" Min="0" Max="4" Label="当前"/>
+                <FluentNumberField @bind-Value="Plan.TargetBreakthrough" Min="0" Max="4" Label="目标"/>
+
+                @* 等级输入 *@
+                <FluentLabel>等级</FluentLabel>
+                <FluentNumberField @bind-Value="Plan.CurrentLevel" Min="1" Max="90" Label="当前"/>
+                <FluentNumberField @bind-Value="Plan.TargetLevel" Min="1" Max="90" Label="目标"/>
+
+                @* 天赋选择 *@
+                <FluentLabel>天赋选择</FluentLabel>
+                @if (Growth.HasValue)
+                {
+                    @foreach (var talent in Growth.Value.talentNodeMap.Values.Where(t => t.nodeType != TalentNodeType.CharBreak))
+                    {
+                        <FluentCheckbox Label="@talent.nodeId" @bind-Value="SelectedTalentIds[talent.nodeId]"/>
+                    }
+                }
+
+                @* 技能升级滑块 *@
+                <FluentLabel>技能升级</FluentLabel>
+                @for (int i = 0; i < SkillLevels.Length; i++)
+                {
+                    var index = i;
+                    <FluentSlider Label="@($"技能 {index + 1}")" 
+                                  @bind-Value="SkillLevels[index]" 
+                                  Min="1" Max="12" Step="1"/>
+                }
+            }
+        </FluentStack>
+    </FluentDialogBody>
+
+    <FluentDialogFooter>
+        <FluentButton Appearance="Appearance.Accent" @onclick="Save">
+            保存
+        </FluentButton>
+        <FluentButton Appearance="Appearance.Lightweight" @onclick="Cancel">
+            取消
+        </FluentButton>
+    </FluentDialogFooter>
+</FluentDialog>
+
+@code {
+    [Parameter] public ResourcePlan Plan { get; set; } = new();
+    [Parameter] public EventCallback<ResourcePlan> OnSave { get; set; }
+    [CascadingParameter] public FluentDialog? Dialog { get; set; }
+
+    private IEnumerable<ProfessionType> ProfessionTypes { get; set; } = Enum.GetValues<ProfessionType>();
+    private IEnumerable<AttributeType> MainAttrTypes { get; set; } = Enum.GetValues<AttributeType>();
+    private IEnumerable<AttributeType> SubAttrTypes { get; set; } = Enum.GetValues<AttributeType>();
+
+    private Dictionary<string, bool> SelectedTalentIds { get; set; } = new();
+    private int[] SkillLevels { get; set; } = [1, 1, 1, 1];
+
+    private CharacterGrowth? Growth => !string.IsNullOrEmpty(Plan.TargetId) && GrowthTable.ContainsKey(Plan.TargetId) ? GrowthTable[Plan.TargetId] : null;
+
+    private void OnOperatorSelected(string characterId)
+    {
+        Plan.TargetId = characterId;
+        var character = CharacterTable[characterId];
+        Plan.Name = character.charId;
+    }
+
+    private async Task Save()
+    {
+        // Save talent and skill selections to plan
+        Plan.TalentSelections = SelectedTalentIds
+            .Where(kvp => kvp.Value)
+            .Select(kvp => kvp.Key)
+            .ToList();
+        Plan.SkillLevels = SkillLevels.ToList();
+
+        await OnSave.InvokeAsync(Plan);
+    }
+
+    private void Cancel()
+    {
+        // Just close by not invoking OnSave
+    }
+}
