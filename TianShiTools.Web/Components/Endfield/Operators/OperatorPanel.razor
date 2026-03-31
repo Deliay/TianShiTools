@@ -12,6 +12,7 @@
 @inject PotentialTalentEffectTable EffectTable
 @inject SpaceshipSkillTable SpaceshipSkills
 @inject SpaceshipCharSkillTable SpaceshipCharSkills
+@inject SkillPatchTable Skills
 
 <FluentStack Orientation="Orientation.Vertical" Width="100%">
     @* 干员基础信息 *@
@@ -148,6 +149,58 @@
             </FluentTab>
         }
     </FluentTabs>
+    @* 干员技能 *@
+    <FluentLabel Typo="Typography.Subject">
+        <I18NText TextRef="@Texts.OperatorSkill"/>
+    </FluentLabel>
+    @foreach (var (groupIdx, group) in Growth.skillGroupMap.Values.Index())
+    {
+        <FluentCard MinimalStyle="true" AreaRestricted="false" Style="margin-bottom: 1rem;">
+            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center"
+                         Style="gap: 0.5rem; margin-bottom: 1rem;">
+                <img src="assets/@(group.icon).webp" style="width: 2rem;" alt="skill group icon"/>
+                <FluentLabel Typo="Typography.Subject">
+                    <b>
+                        <I18NText TextRef="@group.name"/>
+                    </b>
+                    <I18NText TextRef="@Texts.LevelDot"
+                              RenderFormatter="StringTemplateHelper.NumberFormatter(SkillLevels[groupIdx])"/>
+                </FluentLabel>
+            </FluentStack>
+            @if (!group.desc.IsEmpty)
+            {
+                <FluentLabel Style="margin-bottom: 1rem;">
+                    <I18NText TextRef="@group.desc"
+                              RenderFormatter="@StringTemplateHelper.BlackboardFormatter(GetAttackBlackboards(group, SkillLevels[groupIdx]))"/>
+                </FluentLabel>
+            }
+            <FluentDivider/>
+            <FluentStack Orientation="Orientation.Horizontal" Wrap="true" Style="margin-top: 1rem; gap: 0.5rem;">
+                @foreach (var skillId in (Character.IsEndmin ? group.skillIdList.Where(id => id.StartsWith("chr_0003_endminf")) : group.skillIdList))
+                {
+                    var skillData = Skills[skillId];
+                    var skill = skillData.GetPatchByLevel(SkillLevels[groupIdx]);
+                    @if (skill.subDescNameList is { Length: > 0 })
+                    {
+                        @foreach (var (subIdx, subName) in skill.subDescNameList.Index().Where(x => !x.Item.IsEmpty))
+                        {
+                            var value = subIdx < skill.subDescList.Length ? skill.subDescList[subIdx] : "";
+                            <FluentBadge Appearance="Appearance.Neutral">
+                                <I18NText TextRef="@subName"/>
+                                : @value
+                            </FluentBadge>
+                        }
+                    }
+                }
+            </FluentStack>
+            <FluentSlider Style="width: 100%; margin-top: 1rem;"
+                          Value="@SkillLevels[groupIdx]"
+                          Min="@((int)1)"
+                          Max="@((int)12)"
+                          Step="@((int)1)"
+                          ValueChanged="@OnSkillSliderChanged(groupIdx)"/>
+        </FluentCard>
+    }
 </FluentStack>
 
 @code {
@@ -171,12 +224,33 @@
     private IEnumerable<CharacterTalentNode> CommonTalents => Growth.talentNodeMap.Values
         .Where(t => t.nodeType is TalentNodeType.Attr or TalentNodeType.EquipBreak)
         .OrderBy(n => n.nodeType);
-    
+
     private IEnumerable<CharacterTalentNode> OperatorTalents => Growth.talentNodeMap.Values
         .Where(t => t.nodeType is TalentNodeType.CharBreak or TalentNodeType.PassiveSkill or TalentNodeType.FactorySkill)
         .OrderBy(n => n.nodeType);
 
     private string _currentTalentPageId = $"{TalentNodeType.CharBreak}";
+
+    private int[] SkillLevels = [12, 12, 12, 12];
+
+    private Func<int, Task> OnSkillSliderChanged(int idx)
+    {
+        return (value) =>
+        {
+            SkillLevels[idx] = value;
+            return InvokeAsync(StateHasChanged);
+        };
+    }
+
+    private AttributeBlackboard[] GetAttackBlackboards(CharacterSkillGroup group, int level)
+    {
+        return group.skillIdList
+            .Where(id => Regex.IsMatch(id, @"_attack\d$"))
+            .Select(id => Skills[id].GetPatchByLevel(level))
+            .SelectMany(skill => skill.blackboard)
+            .DistinctBy(b => b.key)
+            .ToArray();
+    }
 
     private RenderFragment RenderTalentHeader(TalentNodeType nodeType)
     {
@@ -190,7 +264,7 @@
             _ => @<span>Unknown talent @nodeType</span>,
         };
     }
-    
+
     private RenderFragment RenderTalents(IEnumerable<CharacterTalentNode> talents)
     {
         return @<FluentDataGrid Items="@talents.AsQueryable()" MultiLine="true">
@@ -225,33 +299,34 @@
                                        </div>
                                    </div>
                                    break;
-                                case TalentNodeType.EquipBreak:
-                                case TalentNodeType.CharBreak:
-                                    var cost = Growth.charBreakCostMap[context.nodeId];
-                                    var icon = context.nodeType == TalentNodeType.EquipBreak
-                                        ? "assets/icon_talent_equipment_01.webp"
-                                        : $"assets/icon_elitemarker_{cost.breakStage:00}.webp";
-                                    <div>
-                                        <img style="width: 2rem" alt="talent icon" src="@icon"/>
-                                        <span><I18NText TextRef="@cost.name"/></span>
-                                        <div>
-                                            <I18NText TextRef="@cost.description"/>
-                                        </div>
-                                    </div>
-                                    break;
-                                case TalentNodeType.FactorySkill:
-                                    var factorySkillNode = context.factorySkillNodeInfo;
-                                    var charSkillList = SpaceshipCharSkills[CharacterId];
-                                    var charSkill = charSkillList.skillList[factorySkillNode.index];
-                                    var spaceshipSkill = SpaceshipSkills[charSkill.skillId];
-                                    <div>
-                                        <img style="width: 2rem" alt="talent icon" src="assets/@(spaceshipSkill.icon).webp"/>
-                                        <span><I18NText TextRef="@spaceshipSkill.name"/></span>
-                                        <div>
-                                            <I18NText TextRef="@spaceshipSkill.desc"/>
-                                        </div>
-                                    </div>
-                                    break;
+                               case TalentNodeType.EquipBreak:
+                               case TalentNodeType.CharBreak:
+                                   var cost = Growth.charBreakCostMap[context.nodeId];
+                                   var icon = context.nodeType == TalentNodeType.EquipBreak
+                                       ? "assets/icon_talent_equipment_01.webp"
+                                       : $"assets/icon_elitemarker_{cost.breakStage:00}.webp";
+                                   <div>
+                                       <img style="width: 2rem" alt="talent icon" src="@icon"/>
+                                       <span><I18NText TextRef="@cost.name"/></span>
+                                       <div>
+                                           <I18NText TextRef="@cost.description"/>
+                                       </div>
+                                   </div>
+                                   break;
+                               case TalentNodeType.FactorySkill:
+                                   var factorySkillNode = context.factorySkillNodeInfo;
+                                   var charSkillList = SpaceshipCharSkills[CharacterId];
+                                   var charSkill = charSkillList.skillList[factorySkillNode.index];
+                                   var spaceshipSkill = SpaceshipSkills[charSkill.skillId];
+                                   <div>
+                                       <img style="width: 2rem" alt="talent icon"
+                                            src="assets/@(spaceshipSkill.icon).webp"/>
+                                       <span><I18NText TextRef="@spaceshipSkill.name"/></span>
+                                       <div>
+                                           <I18NText TextRef="@spaceshipSkill.desc"/>
+                                       </div>
+                                   </div>
+                                   break;
                                default:
                                    <div>Unknown Talent: @context.nodeId</div>
                                    break;

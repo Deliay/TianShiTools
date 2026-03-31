@@ -138,6 +138,14 @@ public readonly record struct CharacterBreakCost(
 
 public class CharacterBreakCostMap : Dictionary<string, CharacterBreakCost>;
 
+public enum SkillGroupType
+{
+    NormalAttack = 0,
+    NormalSkill = 1,
+    UltimateSkill = 2,
+    ComboSkill = 3,
+}
+
 public readonly record struct CharacterSkillGroup(
     I18nRef desc,
     string icon,
@@ -192,7 +200,7 @@ public readonly record struct CharacterGrowth(
     I18nRef name,
     ProfessionType profession,
     int rarity,
-    CharacterSkillGroup skillGroupMap,
+    Dictionary<string, CharacterSkillGroup> skillGroupMap,
     CharacterSkillLevelUp[] skillLevelUp,
     AttributeType subAttrType,
     CharacterTalentNodeMap talentNodeMap,
