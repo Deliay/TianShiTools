@@ -199,6 +199,13 @@
                           Max="@((int)12)"
                           Step="@((int)1)"
                           ValueChanged="@OnSkillSliderChanged(groupIdx)"/>
+            @{
+                var cumulativeCost = Growth.skillLevelUp
+                    .Where(lv => lv.skillGroupId == group.skillGroupId && lv.level <= SkillLevels[groupIdx])
+                    .SelectMany(lv => lv.itemBundle.Append(new ItemStack("item_gold", lv.goldCost)))
+                    .Merge();
+            }
+            <ItemList Items="@cumulativeCost" ItemStyle="width: fit-content"/>
         </FluentCard>
     }
 </FluentStack>
