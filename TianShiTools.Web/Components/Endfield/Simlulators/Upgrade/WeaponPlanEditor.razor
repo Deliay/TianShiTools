@@ -1,0 +1,55 @@
+@inject TextTable Texts
+@inject WeaponBasicTable Weapons
+
+<FluentStack Orientation="Orientation.Vertical" Width="100%">
+    <FluentStack Orientation="Orientation.Horizontal">
+        <FluentStack Orientation="Orientation.Vertical">
+            <FluentNumberField TValue="int" Value="@Content.TargetLevel" ValueChanged="@(v => LevelChanged(v))" Max="90"
+                               Min="1">
+                <LabelTemplate>
+                    <I18NText TextRef="Texts.Level"></I18NText>
+                </LabelTemplate>
+            </FluentNumberField>
+        </FluentStack>
+        <FluentStack Orientation="Orientation.Vertical">
+            <FluentNumberField TValue="int" Value="@Content.TargetBreakthrough"
+                               ValueChanged="@(v => BreakthroughChanged(v))" Max="5" Min="1">
+                <LabelTemplate>
+                    <I18NText TextRef="Texts.WeaponExhibitBreakthrough"></I18NText>
+                </LabelTemplate>
+            </FluentNumberField>
+        </FluentStack>
+    </FluentStack>
+</FluentStack>
+
+
+@code {
+    [Parameter] public required WeaponUpgradePlan Content { get; set; }
+
+    private async Task BreakthroughChanged(int breakthroughLevel, bool updateRender = false)
+    {
+        var level = WeaponBasicData.GetBreakthroughMinimalLevel(breakthroughLevel);
+        if (level < Content.TargetLevel)
+        {
+            Content.TargetLevel = level;
+        }
+
+        Content.TargetBreakthrough = breakthroughLevel;
+
+        if (updateRender) await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LevelChanged(int level, bool updateRender = false)
+    {
+        var minimalBreakthrough = WeaponBasicData.GetLevelMaxBreakthrough(level);
+        if (minimalBreakthrough > Content.TargetBreakthrough)
+        {
+            await BreakthroughChanged(minimalBreakthrough, updateRender);
+        }
+
+        Content.TargetLevel = level;
+
+        if (updateRender) await InvokeAsync(StateHasChanged);
+    }
+
+}

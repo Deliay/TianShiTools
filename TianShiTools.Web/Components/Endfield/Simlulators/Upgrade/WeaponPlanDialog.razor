@@ -1,0 +1,97 @@
+@inject TextTable Texts
+@inject WeaponBasicTable Weapons
+@inject ItemTable Items
+@implements IDialogContentComponent<WeaponUpgradePlan?>
+
+<FluentDialogHeader>
+    <FluentStack VerticalAlignment="VerticalAlignment.Center">
+        <FluentLabel Typo="Typography.Header">
+            @if (Content is null)
+            {
+                <I18NText TextRef="Texts.Add"></I18NText>
+                <I18NText TextRef="Texts.Weapon"></I18NText>
+            }
+            else
+            {
+                <I18NText TextRef="Texts.WeaponUpgrade"/>
+                <I18NText TextRef="@(Items[Content.WeaponId].name)"/>
+            }
+        </FluentLabel>
+    </FluentStack>
+</FluentDialogHeader>
+<FluentDialogFooter>
+    <FluentButton Appearance="Appearance.Accent" OnClick="@SaveAsync">Save</FluentButton>
+    <FluentButton Appearance="Appearance.Neutral" OnClick="@CancelAsync">Cancel</FluentButton>
+</FluentDialogFooter>
+
+<FluentDialogBody>
+    <FluentStack Wrap="true" Orientation="Orientation.Horizontal" Style="width: 100%">
+        @if (AllowEditWeapon)
+        {
+            <FluentAccordionItem @bind-Expanded="@WeaponSelectorExpanded" Style="width: 100%">
+                <HeadingTemplate>
+                    @if (Content is null)
+                    {
+                        <I18NText TextRef="Texts.Weapon"/>
+                    }
+                    else
+                    {
+                        <FluentLabel>
+                            <I18NText TextRef="@(Items[Content.WeaponId].name)"/>
+                        </FluentLabel>
+                    }
+                </HeadingTemplate>
+                <ChildContent>
+                    <WeaponGridSelector SelectedWeaponId="@Content?.WeaponId"
+                                        SelectedWeaponIdChanged="OnWeaponSelected"/>
+                </ChildContent>
+            </FluentAccordionItem>
+        }
+        <FluentStack>
+            @if (Content is not null)
+            {
+                <WeaponPlanEditor Content="@Content"/>
+            }
+        </FluentStack>
+    </FluentStack>
+</FluentDialogBody>
+
+
+@code {
+    private bool WeaponSelected { get; set; }
+    private bool WeaponSelectorExpanded { get; set; }
+    [Parameter] public bool AllowEditWeapon { get; set; } = true;
+    [Parameter] public WeaponUpgradePlan? Content { get; set; }
+    [Parameter] public IEnumerable<string>? SelectedWeaponIds { get; set; }
+    [CascadingParameter] public required FluentDialog Dialog { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        WeaponSelected = Content?.WeaponId is not null;
+        WeaponSelectorExpanded = !WeaponSelected;
+    }
+
+    private void OnWeaponSelected(string weaponId)
+    {
+        if (Content is not null && Content.WeaponId == weaponId) return;
+
+        Content = new WeaponUpgradePlan(weaponId)
+        {
+            TargetBreakthrough = 5,
+            TargetLevel = 80,
+        };
+        WeaponSelected = true;
+        WeaponSelectorExpanded = false;
+    }
+
+    private Task SaveAsync(MouseEventArgs obj)
+    {
+        return Dialog.CloseAsync(Content);
+    }
+
+    private Task CancelAsync(MouseEventArgs obj)
+    {
+        return Dialog.CancelAsync();
+    }
+
+}

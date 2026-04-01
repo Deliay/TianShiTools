@@ -1,0 +1,43 @@
+@inject TextTable Texts
+@inject ItemTable Items
+@inject WeaponBasicTable Weapons
+
+<FluentCard MinimalStyle="true" Height="8rem" AreaRestricted="false">
+    <FluentStack Orientation="Orientation.Horizontal">
+        <img style="width: 5rem; height: 5rem; object-fit: contain;" alt="weapon_img" src="assets/@(Plan.WeaponId).webp"/>
+        <FluentDivider Orientation="Orientation.Vertical"/>
+        <FluentStack Orientation="Orientation.Vertical">
+            <FluentStack Orientation="Orientation.Vertical">
+                <FluentLabel Typo="Typography.Subject">
+                    <I18NText TextRef="@(Items[Plan.WeaponId].name)"/>
+                </FluentLabel>
+                <CommonRarity Rarity="@Weapons[Plan.WeaponId].rarity"/>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal">
+                <FluentLabel Typo="Typography.Body">
+                    <I18NText TextRef="Texts.LevelDot"
+                              RenderFormatter="@StringTemplateHelper.NumberFormatter(Plan.TargetLevel)"/>
+                </FluentLabel>
+                <FluentLabel Typo="Typography.Body">
+                    <I18NText TextRef="Texts.WeaponExhibitBreakthrough"/>: @Plan.TargetBreakthrough
+                </FluentLabel>
+            </FluentStack>
+        </FluentStack>
+        <FluentDivider Orientation="Orientation.Vertical"/>
+        <FluentStack Orientation="Orientation.Vertical" Style="height: 100%" Width="fit-content"
+                     VerticalAlignment="VerticalAlignment.Center">
+            <FluentIcon
+                Value="@(new Icons.Regular.Size24.Edit())"
+                OnClick="@(() => EditPlanClicked.InvokeAsync(Plan))"/>
+            <FluentIcon
+                Value="@(new Icons.Regular.Size24.BinRecycle())"
+                OnClick="(() => RemovePlanClicked.InvokeAsync(Plan))"/>
+        </FluentStack>
+    </FluentStack>
+</FluentCard>
+
+@code {
+    [Parameter] public required WeaponUpgradePlan Plan { get; set; }
+    [Parameter] public EventCallback<WeaponUpgradePlan> EditPlanClicked { get; set; }
+    [Parameter] public EventCallback<WeaponUpgradePlan> RemovePlanClicked { get; set; }
+}

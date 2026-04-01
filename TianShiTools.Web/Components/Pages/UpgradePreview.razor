@@ -12,12 +12,20 @@
                     <I18NText TextRef="Texts.Add"/>
                     <I18NText TextRef="Texts.Operator"/>
                 </FluentButton>
+                <FluentButton OnClick="AddWeaponClicked">
+                    <I18NText TextRef="Texts.Add"/>
+                    <I18NText TextRef="Texts.Weapon"/>
+                </FluentButton>
             </FluentCard>
             @foreach (var plan in _plans)
             {
                 if (plan is OperatorUpgradePlan operatorPlan)
                 {
-                    <OperatorPlanCard Plan="operatorPlan" EditPlanClicked="@EditClicked" RemovePlanClicked="@RemoveClicked"/>
+                    <OperatorPlanCard Plan="operatorPlan" EditPlanClicked="@EditOperatorClicked" RemovePlanClicked="@RemoveOperatorClicked"/>
+                }
+                else if (plan is WeaponUpgradePlan weaponPlan)
+                {
+                    <WeaponPlanCard Plan="weaponPlan" EditPlanClicked="@EditWeaponClicked" RemovePlanClicked="@RemoveWeaponClicked"/>
                 }
             }
         </FluentStack>
@@ -50,6 +58,7 @@
     }
     
     private IEnumerable<string> SelectedOperatorIds => _plans.OfType<OperatorUpgradePlan>().Select(i => i.CharacterId);
+    private IEnumerable<string> SelectedWeaponIds => _plans.OfType<WeaponUpgradePlan>().Select(i => i.WeaponId);
     
     private async Task AddOperatorClicked(MouseEventArgs obj)
     {
@@ -63,7 +72,7 @@
         }
     }
 
-    private async Task EditClicked(OperatorUpgradePlan plan)
+    private async Task EditOperatorClicked(OperatorUpgradePlan plan)
     {
         var dialog = await DialogService.ShowDialogAsync(@<OperatorPlanDialog Content="plan" AllowEditOperator="false"/>, new DialogParameters());
         await dialog.GetReturnValueAsync<OperatorUpgradePlan>();
@@ -71,7 +80,33 @@
         await UpdateItems();
     }
 
-    private Task RemoveClicked(OperatorUpgradePlan plan)
+    private Task RemoveOperatorClicked(OperatorUpgradePlan plan)
+    {
+        _plans.Remove(plan);
+        return UpdateItems();
+    }
+
+    private async Task AddWeaponClicked(MouseEventArgs obj)
+    {
+        var dialog = await DialogService.ShowDialogAsync(@<WeaponPlanDialog SelectedWeaponIds="@SelectedWeaponIds" />, new DialogParameters());
+        var result = await dialog.GetReturnValueAsync<WeaponUpgradePlan>();
+
+        if (result is not null)
+        {
+            _plans.Add(result);
+            await UpdateItems();
+        }
+    }
+
+    private async Task EditWeaponClicked(WeaponUpgradePlan plan)
+    {
+        var dialog = await DialogService.ShowDialogAsync(@<WeaponPlanDialog Content="plan" AllowEditWeapon="false"/>, new DialogParameters());
+        await dialog.GetReturnValueAsync<WeaponUpgradePlan>();
+            
+        await UpdateItems();
+    }
+
+    private Task RemoveWeaponClicked(WeaponUpgradePlan plan)
     {
         _plans.Remove(plan);
         return UpdateItems();

@@ -27,8 +27,8 @@
 </GroupedList>
 
 @code {
-    [Parameter] public IEnumerable<int> Rarities { get; set; } = [5, 6];
-    [Parameter] public required IEnumerable<WeaponType> WeaponTypes { get; set; }
+    [Parameter] public IEnumerable<int>? Rarities { get; set; } = [5, 6];
+    [Parameter] public IEnumerable<WeaponType>? WeaponTypes { get; set; }
     [Parameter] public string? SelectedWeaponId { get; set; }
     [Parameter] public EventCallback<string> SelectedWeaponIdChanged { get; set; }
 
@@ -38,8 +38,8 @@
     } 
     
     public IEnumerable<WeaponBasicData> Weapons => WeaponBasicTable.Values
-        .Where(d => WeaponTypes.Contains(d.weaponType))
-        .Where(d => Rarities.Contains(d.rarity));
+        .Where(d => WeaponTypes is null || WeaponTypes.Contains(d.weaponType))
+        .Where(d => Rarities is null || Rarities.Contains(d.rarity));
 
     private static string CardStyle(WeaponBasicData data) 
         => $"background: center url('assets/{data.weaponId}.webp');";
