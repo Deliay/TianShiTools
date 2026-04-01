@@ -56,6 +56,7 @@ public class UpgradeCalculatorService(
         return plans.SelectMany(p => p switch
         {
             OperatorUpgradePlan op => GetOperatorResources(op),
+            WeaponUpgradePlan weapon => GetWeaponResources(weapon),
             _ => throw new NotImplementedException(),
         }).Merge().OrderByDescending(i => items[i.id].rarity);
     }
