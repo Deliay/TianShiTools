@@ -211,12 +211,9 @@ public readonly record struct ItemStack(string id, int count)
         remaining %= 1000;
         var lowCards = (remaining + 199) / 200; // Round up
 
-        return
-        [
-            new ItemStack("item_expcard_stage1_high", highCards),
-            new ItemStack("item_expcard_stage1_mid", midCards),
-            new ItemStack("item_expcard_stage1_low", lowCards),
-        ];
+        if (highCards > 0) yield return new ItemStack("item_expcard_stage1_high", highCards);
+        if (midCards > 0) yield return new ItemStack("item_expcard_stage1_mid", midCards);
+        if (lowCards > 0) yield return new ItemStack("item_expcard_stage1_low", lowCards);
     }
 
     public static IEnumerable<ItemStack> GetWeaponExpItems(int totalExp)
@@ -226,13 +223,9 @@ public readonly record struct ItemStack(string id, int count)
         var midCards = remaining / 1000;
         remaining %= 1000;
         var lowCards = (remaining + 99) / 100; // Round up
-
-        return
-        [
-            new ItemStack("item_weapon_expcard_high", highCards),
-            new ItemStack("item_weapon_expcard_mid", midCards),
-            new ItemStack("item_weapon_expcard_low", lowCards),
-        ];
+        if (highCards > 0) yield return new ItemStack("item_weapon_expcard_high", highCards);
+        if (midCards > 0) yield return new ItemStack("item_weapon_expcard_mid", midCards);
+        if (lowCards > 0) yield return new ItemStack("item_weapon_expcard_low", lowCards);
     }
 
     public static IEnumerable<ItemStack> GetOperatorExpItemsGreaterLv60(int totalExp)
@@ -240,11 +233,8 @@ public readonly record struct ItemStack(string id, int count)
         var highCards = totalExp / 10000;
         var remaining = totalExp % 10000;
         var lowCards = (remaining + 999) / 1000;
-        return
-        [
-            new ItemStack("item_expcard_stage2_high", highCards),
-            new ItemStack("item_expcard_stage2_low", lowCards),
-        ];
+        if (highCards > 0) yield return new ItemStack("item_expcard_stage2_high", highCards);
+        if (lowCards > 0) yield return new ItemStack("item_expcard_stage2_low", lowCards);
     }
 }
 

@@ -3,7 +3,13 @@ using TianShiTools.Web.Components.Endfield.Items;
 
 namespace TianShiTools.Web.Services.Upgrade;
 
-public class UpgradeCalculatorService(CharGrowthTable growths, CharLevelUpTable charLevelUpTable, ItemTable items)
+public class UpgradeCalculatorService(
+    CharGrowthTable growths, 
+    CharLevelUpTable charLevelUpTable, 
+    ItemTable items,
+    WeaponBasicTable weapons,
+    WeaponUpgradeTemplateSumTable weaponUpgradeSumTable,
+    WeaponBreakThroughTemplateTable weaponBreakthroughTable)
 {
     public IEnumerable<ItemStack> GetOperatorResources(OperatorUpgradePlan plan)
     {
@@ -27,6 +33,21 @@ public class UpgradeCalculatorService(CharGrowthTable growths, CharLevelUpTable 
             ..skills,
             ..talents,
             ..expAndGolds,
+        ];
+    }
+
+    public IEnumerable<ItemStack> GetWeaponResources(WeaponUpgradePlan plan)
+    {
+        var weapon = weapons[plan.WeaponId];
+        var exp = weaponUpgradeSumTable[weapon.levelTemplateId].Lv(plan.TargetLevel);
+        var breakthrough = weaponBreakthroughTable[weapon.breakthroughTemplateId]
+            .GetBoundsDataByBreakthroughLevel(plan.TargetBreakthrough);
+
+        return
+        [
+            ItemStack.Gold(exp.lvUpGoldSum),
+            ..breakthrough.breakItemList,
+            ..ItemStack.GetWeaponExpItems(exp.lvUpExpSum)
         ];
     }
     
