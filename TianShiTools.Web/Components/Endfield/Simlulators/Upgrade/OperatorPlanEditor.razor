@@ -5,14 +5,16 @@
 <FluentStack Orientation="Orientation.Vertical" Width="100%">
     <FluentStack Orientation="Orientation.Horizontal">
         <FluentStack Orientation="Orientation.Vertical">
-            <FluentNumberField TValue="int" Value="@Content.TargetLevel" ValueChanged="@(v => LevelChanged(v))" Max="90" Min="1">
+            <FluentNumberField TValue="int" Value="@Content.TargetLevel" ValueChanged="@(v => LevelChanged(v))" Max="90"
+                               Min="1">
                 <LabelTemplate>
                     <I18NText TextRef="Texts.Level"></I18NText>
                 </LabelTemplate>
             </FluentNumberField>
         </FluentStack>
         <FluentStack Orientation="Orientation.Vertical">
-            <FluentNumberField TValue="int" Value="@Content.TargetBreakthrough" ValueChanged="@(v => BreakthroughChanged(v))" Max="4" Min="0">
+            <FluentNumberField TValue="int" Value="@Content.TargetBreakthrough"
+                               ValueChanged="@(v => BreakthroughChanged(v))" Max="4" Min="0">
                 <LabelTemplate>
                     <I18NText TextRef="Texts.WeaponExhibitBreakthrough"></I18NText>
                 </LabelTemplate>
@@ -20,36 +22,65 @@
         </FluentStack>
     </FluentStack>
     <FluentStack Orientation="Orientation.Vertical" Style="width: 100%">
-        @{
-            var groups = Growth.talentNodeMap.Values.GroupBy(n => n.nodeType).OrderByDescending(t => t.Key);
-        }
-        <FluentTabs Style="width: 100%" @bind-ActiveTabId="@_currentSelectedTalentTable">
-            @foreach (var group in groups)
-            {
-                var key = $"{group.Key}";
-                <FluentTab Id="@key" DeferredLoading="true" Style="width: 100%">
-                    <Header>
-                        <TalentCategoryLabel NodeType="@group.Key"/>
-                    </Header>
-                    <Content>
-                        <FluentStack Width="100%" Orientation="Orientation.Vertical">
-                            @foreach (var cost in group)
-                            {
-                                <FluentCard MinimalStyle="true">
-                                    <FluentCheckbox Disabled="@(cost.nodeType == TalentNodeType.CharBreak)" 
-                                                    Value="@Content.WillUnlockedTalents.Contains(cost.nodeId)" 
-                                                    ValueChanged="SwitchTalent(cost.nodeId)">
-                                        <LabelTemplate>
-                                            <TalentLabel NodeId="@cost.nodeId" CharacterId="@Content.CharacterId"></TalentLabel>
-                                        </LabelTemplate>
-                                    </FluentCheckbox>
-                                </FluentCard>
-                            }
+        <FluentAccordion Style="width: 100%">
+            <FluentAccordionItem Style="width: 100%">
+                <HeadingTemplate>
+                    <I18NText TextRef="Texts.OperatorSkill"/>
+                </HeadingTemplate>
+                <ChildContent>
+                    @foreach (var skillGroupId in Growth.skillGroupMap.Keys)
+                    {
+                        <FluentStack Orientation="Orientation.Vertical">
+                            <OperatorPanelSkill 
+                                CharacterId="@Content.CharacterId"
+                                SkillGroupId="@skillGroupId"
+                                ShowResourcePanel="false"
+                                ShowDescription="false"
+                                Level="@Content.SkillGroupLevels[skillGroupId]"
+                                LevelChanged="@(level => @Content.SkillGroupLevels[skillGroupId] = level)"/>
                         </FluentStack>
-                    </Content>
-                </FluentTab>
-            }
-        </FluentTabs>
+                    }
+                </ChildContent>
+            </FluentAccordionItem>
+            <FluentAccordionItem Style="width: 100%">
+                <HeadingTemplate>
+                    <I18NText TextRef="Texts.OperatorTalentSkill"/>
+                </HeadingTemplate>
+                <ChildContent>
+                    @{
+                        var groups = Growth.talentNodeMap.Values.GroupBy(n => n.nodeType).OrderByDescending(t => t.Key);
+                    }
+                    <FluentTabs Style="width: 100%" @bind-ActiveTabId="@_currentSelectedTalentTable">
+                        @foreach (var group in groups)
+                        {
+                            var key = $"{group.Key}";
+                            <FluentTab Id="@key" DeferredLoading="true" Style="width: 100%">
+                                <Header>
+                                    <TalentCategoryLabel NodeType="@group.Key"/>
+                                </Header>
+                                <Content>
+                                    <FluentStack Width="100%" Orientation="Orientation.Vertical">
+                                        @foreach (var cost in group)
+                                        {
+                                            <FluentCard MinimalStyle="true">
+                                                <FluentCheckbox Disabled="@(cost.nodeType == TalentNodeType.CharBreak)"
+                                                                Value="@Content.WillUnlockedTalents.Contains(cost.nodeId)"
+                                                                ValueChanged="SwitchTalent(cost.nodeId)">
+                                                    <LabelTemplate>
+                                                        <TalentLabel NodeId="@cost.nodeId"
+                                                                     CharacterId="@Content.CharacterId"></TalentLabel>
+                                                    </LabelTemplate>
+                                                </FluentCheckbox>
+                                            </FluentCard>
+                                        }
+                                    </FluentStack>
+                                </Content>
+                            </FluentTab>
+                        }
+                    </FluentTabs>
+                </ChildContent>
+            </FluentAccordionItem>
+        </FluentAccordion>
     </FluentStack>
 </FluentStack>
 
@@ -79,10 +110,10 @@
 
         if (Content.TargetBreakthrough < breakthroughLevel)
         {
-            var talents = Growth.charBreakCostMap.Values.Where(c => 
+            var talents = Growth.charBreakCostMap.Values.Where(c =>
                 c.nodeType == TalentNodeType.CharBreak
-                  && c.breakStage > Content.TargetBreakthrough
-                  && c.breakStage <= breakthroughLevel);
+                && c.breakStage > Content.TargetBreakthrough
+                && c.breakStage <= breakthroughLevel);
             foreach (var characterBreakCost in talents)
             {
                 Content.WillUnlockedTalents.Add(characterBreakCost.nodeId);
@@ -90,7 +121,7 @@
         }
         else if (Content.TargetBreakthrough > breakthroughLevel)
         {
-            var talents = Growth.charBreakCostMap.Values.Where(c => 
+            var talents = Growth.charBreakCostMap.Values.Where(c =>
                 c.nodeType == TalentNodeType.CharBreak
                 && c.breakStage <= Content.TargetBreakthrough
                 && c.breakStage > breakthroughLevel);
@@ -100,7 +131,7 @@
                 Content.WillUnlockedTalents.Remove(characterBreakCost.nodeId);
             }
         }
-        
+
         Content.TargetBreakthrough = breakthroughLevel;
 
         if (updateRender) await InvokeAsync(StateHasChanged);

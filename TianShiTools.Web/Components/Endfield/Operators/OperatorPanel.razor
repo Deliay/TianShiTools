@@ -9,9 +9,6 @@
 @inject CharBattleTagTable BattleTags
 @inject CharGrowthTable Growths
 @inject CharWpnRecommendTable WpnRecommendations
-@inject PotentialTalentEffectTable EffectTable
-@inject SpaceshipSkillTable SpaceshipSkills
-@inject SpaceshipCharSkillTable SpaceshipCharSkills
 @inject SkillPatchTable Skills
 
 <FluentStack Orientation="Orientation.Vertical" Width="100%">
@@ -144,7 +141,7 @@
                     <TalentCategoryLabel NodeType="@group.Key"/>
                 </Header>
                 <Content>
-                    @RenderTalents(group)
+                    <OperatorPanelTalents CharacterId="@CharacterId" Talents="@group"/>
                 </Content>
             </FluentTab>
         }
@@ -153,68 +150,14 @@
     <FluentLabel Typo="Typography.Subject">
         <I18NText TextRef="@Texts.OperatorSkill"/>
     </FluentLabel>
-    @foreach (var (groupIdx, group) in Growth.skillGroupMap.Values.Index())
+    @foreach (var (idx, groupId) in Growth.skillGroupMap.Keys.Index())
     {
         <FluentCard MinimalStyle="true" AreaRestricted="false" Style="margin-bottom: 1rem;">
-            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center"
-                         Style="gap: 0.5rem; margin-bottom: 1rem;">
-                <img src="assets/@(group.icon).webp" style="width: 2rem;" alt="skill group icon"/>
-                <FluentLabel Typo="Typography.Subject">
-                    <b>
-                        <I18NText TextRef="@group.name"/>
-                    </b>
-                    <I18NText TextRef="@Texts.LevelDot"
-                              RenderFormatter="StringTemplateHelper.NumberFormatter(SkillLevels[groupIdx])"/>
-                </FluentLabel>
-            </FluentStack>
-            @if (!group.desc.IsEmpty)
-            {
-                <FluentLabel Style="margin-bottom: 1rem;">
-                    <I18NText TextRef="@group.desc"
-                              RenderFormatter="@StringTemplateHelper.BlackboardFormatter(GetSkillBlackboards(group, SkillLevels[groupIdx]))"/>
-                </FluentLabel>
-            }
-            <FluentDivider/>
-            <FluentStack Orientation="Orientation.Horizontal" Wrap="true" Style="margin-top: 1rem; gap: 0.5rem;">
-                @foreach (var skillId in (Character.IsEndmin ? group.skillIdList.Where(id => id.StartsWith("chr_0003_endminf")) : group.skillIdList))
-                {
-                    var skillData = Skills[skillId];
-                    var skill = skillData.GetPatchByLevel(SkillLevels[groupIdx]);
-                    @if (skill.subDescNameList is { Length: > 0 })
-                    {
-                        @foreach (var (subIdx, subName) in skill.subDescNameList.Index().Where(x => !x.Item.IsEmpty))
-                        {
-                            var value = subIdx < skill.subDescList.Length ? skill.subDescList[subIdx] : "";
-                            <FluentBadge Appearance="Appearance.Neutral">
-                                <I18NText TextRef="@subName"/>
-                                : @value
-                            </FluentBadge>
-                        }
-                    }
-                }
-            </FluentStack>
-            <FluentSlider Style="width: 100%; margin-top: 1rem;"
-                          Value="@SkillLevels[groupIdx]"
-                          Min="@((int)1)"
-                          Max="@((int)12)"
-                          Step="@((int)1)"
-                          ValueChanged="@OnSkillSliderChanged(groupIdx)">
-                <FluentSliderLabel Position="@((int)9)">9</FluentSliderLabel>
-                <FluentSliderLabel Position="@((int)12)">M3</FluentSliderLabel>
-            </FluentSlider>
-            <FluentStack Orientation="Orientation.Vertical">
-                @{
-                    var cumulativeCost = Growth.skillLevelUp
-                        .Where(lv => lv.skillGroupId == group.skillGroupId && lv.level <= SkillLevels[groupIdx])
-                        .SelectMany(lv => lv.itemBundle.Append(new ItemStack("item_gold", lv.goldCost)))
-                        .Merge();
-                }
-                <FluentLabel Typo="Typography.Subject">
-                    <I18NText TextRef="Texts.TotalPay"/>
-                </FluentLabel>
-                <FluentDivider/>
-                <ItemList Items="@cumulativeCost" ItemStyle="width: fit-content"/>
-            </FluentStack>
+            <OperatorPanelSkill 
+                CharacterId="@CharacterId"
+                SkillGroupId="@groupId"
+                Level="@SkillLevels[idx]"
+                LevelChanged="@OnSkillSliderChanged(idx)"/>
         </FluentCard>
     }
 </FluentStack>
@@ -256,42 +199,6 @@
             SkillLevels[idx] = value;
             return InvokeAsync(StateHasChanged);
         };
-    }
-
-    private AttributeBlackboard[] GetSkillBlackboards(CharacterSkillGroup group, int level)
-    {
-        var allSkills = new HashSet<string>(group.skillIdList);
-        return group.skillIdList
-            .Where(id => allSkills.Contains(id))
-            .Select(id => Skills[id].GetPatchByLevel(level))
-            .SelectMany(skill => skill.blackboard)
-            .DistinctBy(b => b.key)
-            .ToArray();
-    }
-
-    private RenderFragment RenderTalents(IEnumerable<CharacterTalentNode> talents)
-    {
-        return @<FluentDataGrid Items="@talents.AsQueryable()" MultiLine="true">
-                   <TemplateColumn>
-                       <HeaderCellTitleTemplate>
-                           <I18NText TextRef="Texts.OperatorTalentSkill"/>
-                       </HeaderCellTitleTemplate>
-                       <ChildContent>
-                           <TalentLabel NodeId="@context.nodeId" CharacterId="@CharacterId"></TalentLabel>
-                       </ChildContent>
-                   </TemplateColumn>
-                   <TemplateColumn>
-                       <HeaderCellItemTemplate>
-                           <I18NText TextRef="Texts.WeaponRequirements"/>
-                       </HeaderCellItemTemplate>
-                       <ChildContent>
-                           <ItemList
-                               Items="@context.requiredItem"
-                               ItemIconStyle="width: 3rem;"
-                               ShowExtraInfo="false"/>
-                       </ChildContent>
-                   </TemplateColumn>
-               </FluentDataGrid>;
     }
 
 }

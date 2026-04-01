@@ -238,7 +238,7 @@ public class CharGrowthTable : DataTable<CharGrowthTable, CharacterGrowth>
 
 public readonly record struct CharacterLevelUp(int exp, int gold);
 
-public class CharacterLevelUpTable : Dictionary<string, CharacterLevelUp> {}
+public class CharLevelUpTable : DataTable<CharLevelUpTable, CharacterLevelUp> {}
 
 public readonly record struct CharacterType(
     string charTypeId,

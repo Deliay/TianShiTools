@@ -2,6 +2,7 @@ using TianShiTools.Database.Endfield.Data;
 using TianShiTools.Database.Endfield.Extensions;
 using TianShiTools.Gameplay.Extensions;
 using TianShiTools.Web.Services;
+using TianShiTools.Web.Services.Upgrade;
 
 namespace TianShiTools.Web.Extensions;
 
@@ -18,6 +19,7 @@ public static class EndfieldGameplayExtension
             await services.AddEndfieldDataTableByRequirements(path, [typeof(Program).Assembly]);
             await services.AddEndfieldI18N<Languages.Chinese>(path);
             services.AddSingleton<EndfieldLanguageProvider>();
+            services.AddSingleton<UpgradeCalculatorService>();
         }
     }
 }

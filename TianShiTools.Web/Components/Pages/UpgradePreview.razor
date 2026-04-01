@@ -1,6 +1,7 @@
 @rendermode InteractiveServer
 @inject TextTable Texts
 @inject IDialogService DialogService
+@inject UpgradeCalculatorService UpgradeCalculatorService
 @page "/simulator/upgrade"
 
 <FluentGrid>
@@ -16,7 +17,7 @@
             {
                 if (plan is OperatorUpgradePlan operatorPlan)
                 {
-                    <FluentCard MinimalStyle="true" Height="8rem">
+                    <FluentCard MinimalStyle="true" Height="8rem" AreaRestricted="false">
                         <OperatorPersona CharacterId="@operatorPlan.CharacterId">
                             <FluentStack Orientation="Orientation.Horizontal">
                                 <FluentStack Width="fit-content;min-width:4rem" Orientation="Orientation.Vertical">
@@ -28,15 +29,39 @@
                                     </FluentLabel>
                                 </FluentStack>
                                 <FluentDivider Orientation="Orientation.Vertical"/>
-                                <FluentStack Orientation="Orientation.Horizontal" Wrap="true">
-                                    @foreach (var talent in operatorPlan.WillUnlockedTalents.OrderBy(t => t))
-                                    {
-                                        <TalentImage NodeId="@talent" CharacterId="@operatorPlan.CharacterId" />
-                                    }
+                                <FluentStack Orientation="Orientation.Vertical">
+                                    <FluentOverflow Style="width: 100%;">
+                                        @foreach (var talent in operatorPlan.WillUnlockedTalents.OrderBy(t => t))
+                                        {
+                                            <FluentOverflowItem>
+                                                <TalentImage NodeId="@talent" CharacterId="@operatorPlan.CharacterId" />
+                                            </FluentOverflowItem>   
+                                        }
+                                    </FluentOverflow>
+                                    <FluentOverflow Style="width: 100%;">
+                                        @foreach (var (groupId, level) in operatorPlan.SkillGroupLevels)
+                                        {
+                                            <FluentOverflowItem>
+                                                <OperatorPanelSkill
+                                                    CharacterId="@operatorPlan.CharacterId"
+                                                    SkillGroupId="@groupId"
+                                                    Level="@level"
+                                                    ShowDescription="false"
+                                                    ShowResourcePanel="false"
+                                                    ShowBandage="false"
+                                                    ShowSlider="false"/>
+                                            </FluentOverflowItem>
+                                        }
+                                    </FluentOverflow>
                                 </FluentStack>
                                 <FluentDivider Orientation="Orientation.Vertical"/>
-                                <FluentStack Style="height: 100%" Width="fit-content" VerticalAlignment="VerticalAlignment.Center">
-                                    <FluentIcon Value="@(new Icons.Regular.Size24.Edit())"></FluentIcon>
+                                <FluentStack Orientation="Orientation.Vertical" Style="height: 100%" Width="fit-content" VerticalAlignment="VerticalAlignment.Center">
+                                    <FluentIcon 
+                                        Value="@(new Icons.Regular.Size24.Edit())"
+                                        OnClick="@EditClicked(operatorPlan)" />
+                                    <FluentIcon 
+                                        Value="@(new Icons.Regular.Size24.BinRecycle())"
+                                        OnClick="@RemoveClicked(operatorPlan)" />
                                 </FluentStack>
                             </FluentStack>
                         </OperatorPersona>
@@ -46,14 +71,32 @@
         </FluentStack>
     </FluentGridItem>
     <FluentGridItem md="4" xs="12">
-        
+        <FluentTabs>
+            <FluentTab Style="width: 100%">
+                <Header>
+                    Overall
+                </Header>
+                <Content>
+                    <FluentStack Orientation="Orientation.Horizontal" Style="width: 100%">
+                        <ItemList Items="_currentItems" />
+                    </FluentStack>
+                </Content>
+            </FluentTab>
+        </FluentTabs>
     </FluentGridItem>
 </FluentGrid>
 
 
 @code {
-    private readonly HashSet<object> _plans = [];
+    private readonly HashSet<IUpgradePlans> _plans = [];
+    private IEnumerable<ItemStack> _currentItems = [];
 
+    private Task UpdateItems()
+    {
+        _currentItems = UpgradeCalculatorService.GetAllResources(_plans);
+        return InvokeAsync(StateHasChanged);
+    }
+    
     private IEnumerable<string> SelectedOperatorIds => _plans.OfType<OperatorUpgradePlan>().Select(i => i.CharacterId);
     
     private async Task AddOperatorClicked(MouseEventArgs obj)
@@ -64,7 +107,27 @@
         if (result is not null)
         {
             _plans.Add(result);
-            await InvokeAsync(StateHasChanged);
+            await UpdateItems();
         }
+    }
+
+    private Func<MouseEventArgs, Task> EditClicked(OperatorUpgradePlan plan)
+    {
+        return async (_) =>
+        {
+            var dialog = await DialogService.ShowDialogAsync(@<OperatorPlanDialog Content="plan" AllowEditOperator="false"/>, new DialogParameters());
+            await dialog.GetReturnValueAsync<OperatorUpgradePlan>();
+            
+            await UpdateItems();
+        };
+    }
+
+    private Func<MouseEventArgs, Task> RemoveClicked(OperatorUpgradePlan plan)
+    {
+        return (_) =>
+        {
+            _plans.Remove(plan);
+            return UpdateItems();
+        };
     }
 }

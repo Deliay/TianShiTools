@@ -2,7 +2,18 @@ using TianShiTools.Database.Endfield.Data;
 
 namespace TianShiTools.Web.Services.Upgrade;
 
-public class OperatorUpgradePlan(string characterId)
+public enum PlanType
+{
+    Operator,
+    Weapon,
+}
+
+public interface IUpgradePlans
+{
+    public PlanType Type { get; }
+}
+
+public class OperatorUpgradePlan(string characterId) : IUpgradePlans
 {
     public string CharacterId => characterId;
     public int TargetLevel { get; set; } = 80;
@@ -24,11 +35,13 @@ public class OperatorUpgradePlan(string characterId)
     {
         return CharacterId.GetHashCode();
     }
+
+    public PlanType Type => PlanType.Operator;
 }
 
-public class WeaponUpgradePlan
+public class WeaponUpgradePlan(string weaponId) : IUpgradePlans
 {
-    public required string WeaponId { get; init; }
+    public string WeaponId => weaponId;
     public int TargetLevel { get; set; } = 80;
     public int TargetBreakthrough { get; set; } = 5;
 
@@ -46,5 +59,7 @@ public class WeaponUpgradePlan
     {
         return WeaponId == other.WeaponId;
     }
+
+    public PlanType Type => PlanType.Weapon;
 }
     

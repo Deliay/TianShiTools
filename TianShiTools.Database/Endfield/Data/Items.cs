@@ -197,7 +197,56 @@ public readonly record struct UseItemData(
 );
 
 public class UseItemTable : DataTable<UseItemTable, UseItemData> {}
-public readonly record struct ItemStack(string id, int count);
+
+public readonly record struct ItemStack(string id, int count)
+{
+    public static ItemStack Gold(int amount) => new ItemStack("item_gold", amount);
+
+
+    public static IEnumerable<ItemStack> GetOperatorExpItemsLessLv60(int totalExp)
+    {
+        var highCards = totalExp / 10000;
+        var remaining = totalExp % 10000;
+        var midCards = remaining / 1000;
+        remaining %= 1000;
+        var lowCards = (remaining + 199) / 200; // Round up
+
+        return
+        [
+            new ItemStack("item_expcard_stage1_high", highCards),
+            new ItemStack("item_expcard_stage1_mid", midCards),
+            new ItemStack("item_expcard_stage1_low", lowCards),
+        ];
+    }
+
+    public static IEnumerable<ItemStack> GetWeaponExpItems(int totalExp)
+    {
+        var highCards = totalExp / 10000;
+        var remaining = totalExp % 10000;
+        var midCards = remaining / 1000;
+        remaining %= 1000;
+        var lowCards = (remaining + 99) / 100; // Round up
+
+        return
+        [
+            new ItemStack("item_weapon_expcard_high", highCards),
+            new ItemStack("item_weapon_expcard_mid", midCards),
+            new ItemStack("item_weapon_expcard_low", lowCards),
+        ];
+    }
+
+    public static IEnumerable<ItemStack> GetOperatorExpItemsGreaterLv60(int totalExp)
+    {
+        var highCards = totalExp / 10000;
+        var remaining = totalExp % 10000;
+        var lowCards = (remaining + 999) / 1000;
+        return
+        [
+            new ItemStack("item_expcard_stage2_high", highCards),
+            new ItemStack("item_expcard_stage2_low", lowCards),
+        ];
+    }
+}
 
 public readonly record struct UsableItemChestTableData(
     string id,

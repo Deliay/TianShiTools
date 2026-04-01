@@ -26,23 +26,26 @@
 
 <FluentDialogBody>
     <FluentStack Wrap="true" Orientation="Orientation.Horizontal" Style="width: 100%">
-        <FluentAccordionItem @bind-Expanded="@OperatorSelectorExpanded" Style="width: 100%">
-            <HeadingTemplate>
-                @if (Content is null)
-                {
-                    <I18NText TextRef="Texts.Operator"/>
-                }
-                else
-                {
-                    <OperatorSelectorItem CharacterId="@Content.CharacterId" />
-                }
-            </HeadingTemplate>
-            <ChildContent>
-                <OperatorGridSelector SelectedCharacterId="@Content?.CharacterId"
-                                      ExcludedCharacterIds="@SelectedOperatorIds"
-                                      SelectedCharacterIdChanged="OnCharacterSelected" />
-            </ChildContent>
-        </FluentAccordionItem>
+        @if (AllowEditOperator)
+        {
+            <FluentAccordionItem @bind-Expanded="@OperatorSelectorExpanded" Style="width: 100%">
+                <HeadingTemplate>
+                    @if (Content is null)
+                    {
+                        <I18NText TextRef="Texts.Operator"/>
+                    }
+                    else
+                    {
+                        <OperatorSelectorItem CharacterId="@Content.CharacterId"/>
+                    }
+                </HeadingTemplate>
+                <ChildContent>
+                    <OperatorGridSelector SelectedCharacterId="@Content?.CharacterId"
+                                          ExcludedCharacterIds="@SelectedOperatorIds"
+                                          SelectedCharacterIdChanged="OnCharacterSelected"/>
+                </ChildContent>
+            </FluentAccordionItem>
+        }
         <FluentStack>
             @if (Content is not null)
             {
@@ -56,8 +59,9 @@
 @code {
     private bool OperatorSelected { get; set; }
     private bool OperatorSelectorExpanded { get; set; }
+    [Parameter] public bool AllowEditOperator { get; set; } = true;
     [Parameter] public OperatorUpgradePlan? Content { get; set; }
-    [Parameter] public IEnumerable<string> SelectedOperatorIds { get; set; }
+    [Parameter] public IEnumerable<string>? SelectedOperatorIds { get; set; }
     [CascadingParameter] public required FluentDialog Dialog { get; set; }
 
     protected override void OnParametersSet()
