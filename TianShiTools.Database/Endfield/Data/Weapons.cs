@@ -37,11 +37,11 @@ public readonly record struct WeaponBasicData(
     {
         return breakthroughLevel switch
         {
-            1 => 1,
-            2 => 20,
-            3 => 40,
-            4 => 60,
-            5 => 80,
+            0 => 1,
+            1 => 20,
+            2 => 40,
+            3 => 60,
+            4 => 80,
             _ => throw new ArgumentOutOfRangeException(nameof(breakthroughLevel), breakthroughLevel, null)
         };
     }
@@ -49,11 +49,11 @@ public readonly record struct WeaponBasicData(
     {
         return level switch
         {
-            < 20 => 1,
-            < 40 => 2,
-            < 60 => 3,
-            < 80 => 4,
-            <= 90 => 5,
+            < 20 => 0,
+            < 40 => 1,
+            < 60 => 2,
+            < 80 => 3,
+            <= 90 => 4,
             _ => throw new ArgumentOutOfRangeException(nameof(level), level, null)
         };
     }

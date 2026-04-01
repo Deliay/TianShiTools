@@ -20,7 +20,7 @@ public class UpgradeCalculatorService(
         
         var talents = plan.WillUnlockedTalents.SelectMany(t => growth.talentNodeMap[t].requiredItem);
         
-        var expAndGolds = Enumerable.Range(1, Math.Max(89, plan.TargetLevel))
+        var expAndGolds = Enumerable.Range(1, Math.Min(90, plan.TargetLevel) - 1)
             .Select(i => (level: i, req: charLevelUpTable[i.ToString()]))
             .GroupBy(i => i.level < 60)
             .Select(g => (isLess60: g.Key, total: g.Aggregate((exp: 0, gold: 0), (acc, curr) => (curr.req.exp + acc.exp, curr.req.gold + acc.gold))))
@@ -41,12 +41,13 @@ public class UpgradeCalculatorService(
         var weapon = weapons[plan.WeaponId];
         var exp = weaponUpgradeSumTable[weapon.levelTemplateId].Lv(plan.TargetLevel);
         var breakthrough = weaponBreakthroughTable[weapon.breakthroughTemplateId]
-            .GetBoundsDataByBreakthroughLevel(plan.TargetBreakthrough);
+            .list.Where(i => i.breakthroughShowLv <= plan.TargetBreakthrough)
+            .SelectMany(i => i.breakItemList.Append(ItemStack.Gold(i.breakthroughGold)));
 
         return
         [
             ItemStack.Gold(exp.lvUpGoldSum),
-            ..breakthrough.breakItemList,
+            ..breakthrough,
             ..ItemStack.GetWeaponExpItems(exp.lvUpExpSum)
         ];
     }
@@ -58,6 +59,6 @@ public class UpgradeCalculatorService(
             OperatorUpgradePlan op => GetOperatorResources(op),
             WeaponUpgradePlan weapon => GetWeaponResources(weapon),
             _ => throw new NotImplementedException(),
-        }).Merge().OrderByDescending(i => items[i.id].rarity);
+        }).Merge().OrderByDescending(i => (items[i.id].rarity, i.count));
     }
 }
