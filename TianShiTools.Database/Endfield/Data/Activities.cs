@@ -138,3 +138,37 @@ public readonly record struct CheckInRewardStage(
 public readonly record struct CheckInReward(CheckInRewardStage[] stageList);
 
 public class CheckInRewardTable : DataTable<CheckInRewardTable, CheckInReward>;
+
+public readonly record struct ActivityCharTrialData(
+    string activityId,
+    string bgRolePath,
+    I18nRef desc,
+    string dungeonBgPath,
+    string dungeonId,
+    string jumpId,
+    string rewardId,
+    int sortId);
+
+public class ActivityCharTrial : DataTable<ActivityCharTrial, ActivityCharTrialData>;
+
+public readonly record struct ActivityGameEntranceGame(
+    string gameId,
+    int sortId,
+    int timeOffset);
+
+public readonly record struct ActivityGameEntranceGameList(ActivityGameEntranceGame[] gameList);
+
+public class ActivityGameEntranceGameTable : DataTable<ActivityGameEntranceGameTable, ActivityGameEntranceGameList>;
+
+public readonly record struct ActivityGameEntranceSeries(
+    string achieveId,
+    string bgImg,
+    string bgPrefab,
+    I18nRef name,
+    int sortId);
+
+public readonly record struct ActivityGameEntranceSeriesMap(
+    string introMissionId,
+    Dictionary<string, ActivityGameEntranceSeries> seriesMap);
+
+public class ActivityGameEntranceSeriesTable : DataTable<ActivityGameEntranceSeriesTable, ActivityGameEntranceSeriesMap>;

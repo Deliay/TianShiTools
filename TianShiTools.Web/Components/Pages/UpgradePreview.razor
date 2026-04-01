@@ -34,12 +34,20 @@
         <FluentTabs>
             <FluentTab Style="width: 100%">
                 <Header>
-                    Overall
+                    整体资源概览
                 </Header>
                 <Content>
                     <FluentStack Orientation="Orientation.Horizontal" Style="width: 100%">
-                        <ItemList Items="_currentItems" />
+                        <ItemList Items="_currentItems" ShowExtraInfo="false" />
                     </FluentStack>
+                </Content>
+            </FluentTab>
+            <FluentTab Style="width: 100%">
+                <Header>
+                    参与活动资源
+                </Header>
+                <Content>
+                    <ActivityRewardsPanel />
                 </Content>
             </FluentTab>
         </FluentTabs>
