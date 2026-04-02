@@ -59,6 +59,6 @@ public class UpgradeCalculatorService(
             OperatorUpgradePlan op => GetOperatorResources(op),
             WeaponUpgradePlan weapon => GetWeaponResources(weapon),
             _ => throw new NotImplementedException(),
-        }).Merge().OrderByDescending(i => (items[i.id].rarity, i.count));
+        }).Merge().OrderByDescending(i => (items[i.id].rarity, items[i.id].type, i.count));
     }
 }

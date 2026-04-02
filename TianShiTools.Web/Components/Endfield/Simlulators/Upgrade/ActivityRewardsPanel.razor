@@ -122,7 +122,9 @@
     private Task ActivityIdsChanged(IEnumerable<string>? obj)
     {
         SelectedActivityIds = obj ?? [];
-        ActivityRewards = SelectedActivityIds.SelectMany(GetActivityReward).Merge().OrderByDescending(i => (Items[i.id].rarity, i.count));
+        ActivityRewards = SelectedActivityIds
+            .SelectMany(GetActivityReward).Merge()
+            .OrderByDescending(i => (Items[i.id].rarity, Items[i.id].type, i.count));
         return ActivityItemsChanged.InvokeAsync(ActivityRewards) ?? Task.CompletedTask;
     }
 }
