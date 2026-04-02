@@ -7,7 +7,10 @@ EXPOSE 8081
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
+COPY ["Directory.Packages.props", ""]
 COPY ["TianShiTools.Web/TianShiTools.Web.csproj", "TianShiTools.Web/"]
+COPY ["TianShiTools.Database/TianShiTools.Database.csproj", "TianShiTools.Database/"]
+COPY ["TianShiTools.Gameplay/TianShiTools.Gameplay.csproj", "TianShiTools.Gameplay/"]
 RUN dotnet restore "TianShiTools.Web/TianShiTools.Web.csproj"
 COPY . .
 WORKDIR "/src/TianShiTools.Web"
