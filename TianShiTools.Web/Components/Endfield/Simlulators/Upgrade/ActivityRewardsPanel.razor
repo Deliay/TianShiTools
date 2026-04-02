@@ -15,7 +15,8 @@
                         Placeholder="选择活动（可多选）"
                         Multiple="true"
                         Items="ActivityIds"
-                        @bind-SelectedOptions="SelectedActivityIds"
+                        SelectedOptions="SelectedActivityIds"
+                        SelectedOptionsChanged="ActivityIdsChanged"
                         Height="20rem"
                         MaximumOptionsSearch="int.MaxValue"
                         KeepOpen="true"
@@ -32,6 +33,8 @@
 
 @code {
     private IEnumerable<string> SelectedActivityIds { get; set; } = [];
+    private IEnumerable<ItemStack> ActivityRewards { get; set; } = [];
+    [Parameter] public EventCallback<IEnumerable<ItemStack>> ActivityItemsChanged { get; set; }
 
     private void RemoveActivity(string activityId)
     {
@@ -42,9 +45,6 @@
         .OrderBy(p => p.type)
         .Select(p => p.id);
 
-    private IEnumerable<ItemStack> ActivityRewards => SelectedActivityIds
-        .SelectMany(GetActivityReward)
-        .Merge();
 
     private IEnumerable<ItemStack> GetActivityReward(string activityId)
     {
@@ -117,4 +117,10 @@
                </span>;
     }
 
+    private Task ActivityIdsChanged(IEnumerable<string>? obj)
+    {
+        SelectedActivityIds = obj ?? [];
+        ActivityRewards = SelectedActivityIds.SelectMany(GetActivityReward).Merge();
+        return ActivityItemsChanged.InvokeAsync(ActivityRewards) ?? Task.CompletedTask;
+    }
 }

@@ -47,7 +47,7 @@
                     参与活动资源
                 </Header>
                 <Content>
-                    <ActivityRewardsPanel />
+                    <ActivityRewardsPanel ActivityItemsChanged="@ActivityItemsChanged" />
                 </Content>
             </FluentTab>
         </FluentTabs>
@@ -58,6 +58,7 @@
 @code {
     private readonly HashSet<IUpgradePlans> _plans = [];
     private IEnumerable<ItemStack> _currentItems = [];
+    private IEnumerable<ItemStack> _activityItems = [];
 
     private Task UpdateItems()
     {
@@ -118,5 +119,11 @@
     {
         _plans.Remove(plan);
         return UpdateItems();
+    }
+
+    private Task ActivityItemsChanged(IEnumerable<ItemStack> items)
+    {
+        _activityItems = items;
+        return InvokeAsync(StateHasChanged);
     }
 }
