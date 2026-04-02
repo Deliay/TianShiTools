@@ -11,6 +11,20 @@ public static class ItemExtensions
             return items.GroupBy(item => item.id)
                 .Select(g => new ItemStack(g.Key, g.Sum(i => i.count)));
         }
+
+        public IEnumerable<ItemStack> Subtract(IEnumerable<ItemStack> other)
+        {
+            var otherDict = other.GroupBy(item => item.id)
+                .ToDictionary(g => g.Key, g => g.Sum(i => i.count));
+            return items.GroupBy(item => item.id)
+                .Select(g =>
+                {
+                    var count = g.Sum(i => i.count);
+                    otherDict.TryGetValue(g.Key, out var otherCount);
+                    return new ItemStack(g.Key, count - otherCount);
+                })
+                .Where(item => item.count > 0);
+        }
     }
 
     extension(int amount)

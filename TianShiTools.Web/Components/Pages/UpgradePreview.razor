@@ -34,7 +34,7 @@
         <FluentTabs>
             <FluentTab Style="width: 100%">
                 <Header>
-                    整体资源概览
+                    支出
                 </Header>
                 <Content>
                     <FluentStack Orientation="Orientation.Horizontal" Style="width: 100%">
@@ -44,10 +44,25 @@
             </FluentTab>
             <FluentTab Style="width: 100%">
                 <Header>
-                    参与活动资源
+                    收入
                 </Header>
                 <Content>
                     <ActivityRewardsPanel ActivityItemsChanged="@ActivityItemsChanged" />
+                </Content>
+            </FluentTab>
+            <FluentTab Style="width: 100%">
+                <Header>
+                    总计
+                </Header>
+                <Content>
+                    <FluentAccordion>
+                        <FluentAccordionItem Heading="剩余所需资源" Expanded="true">
+                            <ItemList Items="_remainingNeededItems" ShowExtraInfo="false" />
+                        </FluentAccordionItem>
+                        <FluentAccordionItem Heading="活动资源结余" Expanded="true">
+                            <ItemList Items="_remainingActivityItems" ShowExtraInfo="false" />
+                        </FluentAccordionItem>
+                    </FluentAccordion>
                 </Content>
             </FluentTab>
         </FluentTabs>
@@ -59,6 +74,9 @@
     private readonly HashSet<IUpgradePlans> _plans = [];
     private IEnumerable<ItemStack> _currentItems = [];
     private IEnumerable<ItemStack> _activityItems = [];
+
+    private IEnumerable<ItemStack> _remainingNeededItems => _currentItems.Merge().Subtract(_activityItems.Merge());
+    private IEnumerable<ItemStack> _remainingActivityItems => _activityItems.Merge().Subtract(_currentItems.Merge());
 
     private Task UpdateItems()
     {

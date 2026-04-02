@@ -7,6 +7,7 @@
 @inject ActivityGameEntranceGameTable ActivityGameTable
 @inject ActivityGameEntranceSeriesTable ActivitySeriesTable
 @inject DungeonTable Dungeons
+@inject ItemTable Items
 
 <FluentStack Orientation="Orientation.Vertical" Style="width: 100%">
     <FluentAutocomplete TOption="string"
@@ -19,6 +20,7 @@
                         SelectedOptionsChanged="ActivityIdsChanged"
                         Height="20rem"
                         MaximumOptionsSearch="int.MaxValue"
+                        MaximumSelectedOptions="int.MaxValue"
                         KeepOpen="true"
                         Style="width: 100%">
         <SelectedOptionTemplate>
@@ -120,7 +122,7 @@
     private Task ActivityIdsChanged(IEnumerable<string>? obj)
     {
         SelectedActivityIds = obj ?? [];
-        ActivityRewards = SelectedActivityIds.SelectMany(GetActivityReward).Merge();
+        ActivityRewards = SelectedActivityIds.SelectMany(GetActivityReward).Merge().OrderByDescending(i => (Items[i.id].rarity, i.count));
         return ActivityItemsChanged.InvokeAsync(ActivityRewards) ?? Task.CompletedTask;
     }
 }
