@@ -7,7 +7,7 @@
     </span>
 </div>
 @code {
-    [Parameter] public RenderFragment KeyTitleTemplate { get; set; }
-    [Parameter] public RenderFragment ValueContentTemplate { get; set; }
+    [Parameter] public required RenderFragment KeyTitleTemplate { get; set; }
+    [Parameter] public required RenderFragment ValueContentTemplate { get; set; }
     [Parameter] public string Color { get; set; } = "#66ccff";
 }

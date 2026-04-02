@@ -3,7 +3,7 @@
 <img alt="@Item.id" src="assets/@(Item.iconId).webp" style="@Style;max-width: 4rem;background-color: #4e4e4e; ">
 
 @code {
-    [Parameter] public string ItemId { get; set; }
+    [Parameter] public required string ItemId { get; set; }
     [Parameter] public string Style { get; set; } = "width: 4rem";
     private ItemData Item => Items[ItemId];
 }

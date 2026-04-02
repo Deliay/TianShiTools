@@ -14,6 +14,6 @@
     [Parameter] public IEnumerable<ItemStack> Items { get; set; } = [];
     [Parameter] public bool HiddenAmount { get; set; } = false;
     [Parameter] public bool ShowExtraInfo { get; set; } = true;
-    [Parameter] public string ItemIconStyle { get; set; }
-    [Parameter] public string ItemStyle { get; set; }
+    [Parameter] public required string ItemIconStyle { get; set; }
+    [Parameter] public required string ItemStyle { get; set; }
 }

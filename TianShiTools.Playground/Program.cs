@@ -18,10 +18,6 @@ await serviceCollection.AddDataTable<SkillPatchTable>(cfgPath);
 
 var services = serviceCollection.BuildServiceProvider();
 
-var table = services.GetRequiredService<SkillPatchTable>();
-Console.WriteLine(string.Join('\n', table.Keys.Order()));
-return;
-
 var characterTemplate = new CharacterTemplate("chr_9000_endmin", 90, 2, [
     "chr_9000_endmin_1", "chr_9000_endmin_3", "chr_9000_endmin_5", "chr_9000_endmin_7"
 ]);

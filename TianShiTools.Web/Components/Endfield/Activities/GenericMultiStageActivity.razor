@@ -22,7 +22,7 @@
 }
 @code {
     
-    [Parameter] public string ActivityId { get; set; }
+    [Parameter] public required string ActivityId { get; set; }
     private bool HasStage => StageTable.ContainsKey(ActivityId);
     private ActivityConditionalMultiStageTableData StageList => StageTable[ActivityId];
 

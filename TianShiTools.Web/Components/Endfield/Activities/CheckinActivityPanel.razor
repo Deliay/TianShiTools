@@ -18,7 +18,7 @@
 
 
 @code {
-    [Parameter] public string ActivityId { get; set; }
+    [Parameter] public required string ActivityId { get; set; }
     private CheckInReward CheckInReward => CheckInRewards[ActivityId];
 
     private IEnumerable<ItemStack> AllRewards => CheckInReward.stageList

@@ -9,8 +9,6 @@ public class CharacterFactory(CharacterTable charaTable,
     PotentialTalentEffectTable potentialTalentEffectTable,
     CharGrowthTable charGrowthTable,
     SpecialCharacterFactory specialCharacterFactory,
-    EquipSuitTable equipSuitTable,
-    SkillPatchTable skillPatchTable,
     ArmorFactory armorFactory)
 {
     

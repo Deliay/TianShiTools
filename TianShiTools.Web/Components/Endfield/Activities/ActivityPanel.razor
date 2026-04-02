@@ -25,7 +25,7 @@
     <ActivityStagePanel ActivityId="@ActivityId"></ActivityStagePanel>
 </FluentStack>
 @code {
-    [Parameter] public string ActivityId { get; set; }
+    [Parameter] public required string ActivityId { get; set; }
     private ActivityData Data => Activities[ActivityId];
     private bool HasReward => Data.rewardId is { Length: > 0 };
     private IEnumerable<string> RewardIds => Data.rewardId is { Length: > 0 } ? [Data.rewardId] : [];

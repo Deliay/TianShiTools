@@ -70,7 +70,7 @@
 
 
 @code {
-    [Parameter] public string ActivityId { get; set; }
+    [Parameter] public required string ActivityId { get; set; }
     private ActivityData Data => Activities[ActivityId];
 
     private ActivityConditionalMultiStageTableData StageTableData => StageTable[Data.id];
