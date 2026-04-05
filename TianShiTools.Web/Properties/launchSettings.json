@@ -8,8 +8,7 @@
         "applicationUrl": "http://localhost:5149",
         "hotReloadEnabled": true,
         "environmentVariables": {
-          "ASPNETCORE_ENVIRONMENT": "Development",
-          "ENDFIELD_TABLE_CFG_PATH": "/home/ash/Repositories/endfield-text-assets/Data/TableCfg/"
+          "ASPNETCORE_ENVIRONMENT": "Development"
         }
       }
     }

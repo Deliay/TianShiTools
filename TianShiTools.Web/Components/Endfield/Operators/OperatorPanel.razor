@@ -150,7 +150,7 @@
     <FluentLabel Typo="Typography.Subject">
         <I18NText TextRef="@Texts.OperatorSkill"/>
     </FluentLabel>
-    @foreach (var (idx, groupId) in Growth.skillGroupMap.Keys.Index())
+    @foreach (var (idx, groupId) in Growth.SortedSkillGroupNames.Index())
     {
         <FluentCard MinimalStyle="true" AreaRestricted="false" Style="margin-bottom: 1rem;">
             <OperatorPanelSkill 

@@ -229,7 +229,12 @@ public readonly record struct CharacterGrowth(
     CharacterSkillLevelUp[] skillLevelUp,
     AttributeType subAttrType,
     CharacterTalentNodeMap talentNodeMap,
-    WeaponType weaponType);
+    WeaponType weaponType)
+{
+    public IEnumerable<string> SortedSkillGroupNames => skillGroupMap
+        .OrderBy(p => p.Value.skillGroupType)
+        .Select(p => p.Key);
+}
 
 public class CharGrowthTable : DataTable<CharGrowthTable, CharacterGrowth>
 {

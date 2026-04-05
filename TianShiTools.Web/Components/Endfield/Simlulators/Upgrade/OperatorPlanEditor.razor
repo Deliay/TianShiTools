@@ -28,7 +28,7 @@
                     <I18NText TextRef="Texts.OperatorSkill"/>
                 </HeadingTemplate>
                 <ChildContent>
-                    @foreach (var skillGroupId in Growth.skillGroupMap.Keys)
+                    @foreach (var skillGroupId in Growth.SortedSkillGroupNames)
                     {
                         <FluentStack Orientation="Orientation.Vertical">
                             <OperatorPanelSkill 
@@ -62,7 +62,7 @@
                                     <FluentStack Width="100%" Orientation="Orientation.Vertical">
                                         @foreach (var cost in group)
                                         {
-                                            <FluentCard MinimalStyle="true">
+                                            <FluentCard MinimalStyle="true" AreaRestricted="false">
                                                 <FluentCheckbox Disabled="@(cost.nodeType == TalentNodeType.CharBreak)"
                                                                 Value="@Content.WillUnlockedTalents.Contains(cost.nodeId)"
                                                                 ValueChanged="SwitchTalent(cost.nodeId)">

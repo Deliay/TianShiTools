@@ -17,7 +17,7 @@ public static class EndfieldGameplayExtension
 
             await services.AddEndfieldGameplay(path);
             await services.AddEndfieldDataTableByRequirements(path, [typeof(Program).Assembly]);
-            await services.AddEndfieldI18N<Languages.Chinese>(path);
+            await services.AddEndfieldI18N<Languages.English>(path);
             services.AddSingleton<EndfieldLanguageProvider>();
             services.AddSingleton<UpgradeCalculatorService>();
         }
