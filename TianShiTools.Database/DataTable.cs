@@ -70,9 +70,21 @@ public class DataTable<TSelf, TData>
         _dictionaryImplementation.Add(key, value);
     }
 
+    public object? GetTableValue(string key)
+    {
+        return ContainsKey(key) ? this[key] : null;
+    }
+
     bool IDictionary<string, TData>.ContainsKey(string key)
     {
         return _dictionaryImplementation.ContainsKey(key);
+    }
+
+    public bool TryGetTableValue(string key, out object? value)
+    {
+        var result = TryGetValue(key, out var data);
+        value = data;
+        return result;
     }
 
     public bool TryGetValue(string key, [MaybeNullWhen(false)] out TData value)
