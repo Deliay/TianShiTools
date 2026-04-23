@@ -74,5 +74,16 @@ public class I18N<T> : I18N, IDataTableInFile<I18N<T>> where T : ILocale
         return await JsonSerializer.DeserializeAsync<I18N<T>>(readStream, cancellationToken: cancellationToken)
                ?? throw new InvalidOperationException($"{path} includes invalid content!");
     }
-    
+
+    IEnumerable<string> IDataTableInFile.Keys => base.Keys.Select(k => k.ToString());
+    public object? GetTableValue(string key) => this[long.Parse(key)];
+
+    public bool ContainsKey(string key) => this.ContainsKey(long.Parse(key));
+
+    public bool TryGetTableValue(string key, out object? value)
+    {
+        var res = this.TryGetValue(long.Parse(key), out var strValue);
+        value = strValue;
+        return res;
+    }
 }

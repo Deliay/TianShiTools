@@ -1,9 +1,10 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace TianShiTools.Database.Api.GameVersion;
 
-public class GameVersionService
+public class GameVersionService(IMemoryCache cache)
 {
     private const string GameLatestUrl = "https://launcher.hypergryph.com/api/game/get_latest?sub_channel=1&platform=Windows&channel=1&appcode=6LL0KJuqHBVz33WK&source=game";
     private const string LatestResourceBaseUrl = $"https://launcher.hypergryph.com/api/game/get_latest_resources?platform=Windows";
@@ -47,8 +48,20 @@ public class GameVersionService
         var url = $"{LatestResourceBaseUrl}{query}";
         return await _client.GetFromJsonAsync<EndfieldLatestResources>(url, cancellationToken);
     }
+    
+    private async ValueTask<string> GetGameVersionAsync(CancellationToken cancellationToken = default)
+    {
+        return (await cache.GetOrCreateAsync("game_version", async (e) =>
+        {
+            var endfieldLatestData = await GetGameLatestDataAsync(cancellationToken);
+            var extraConfig = await GetExtraConfigCoreAsync(endfieldLatestData, cancellationToken);
+            var latest = await GetLatestResourcesAsync(endfieldLatestData, extraConfig, cancellationToken);
 
-    private byte[] DecryptRcContent(byte[] data)
+            return latest.res_version;
+        }))!;
+    }
+
+    private static byte[] DecryptRcContent(byte[] data)
     {
         var iv = data[..16];
         var cipher = data[16..];
@@ -58,22 +71,15 @@ public class GameVersionService
         return aes.DecryptCbc(cipher, iv);
     }
 
-    public async ValueTask<EndfieldNetworkConfig> GetNetworkConfigAsync(CancellationToken cancellationToken = default)
+    private async ValueTask<EndfieldNetworkConfig> GetNetworkConfigAsync(CancellationToken cancellationToken = default)
     {
         var data = await _client.GetByteArrayAsync(NetworkConfigUrl, cancellationToken);
         return JsonSerializer.Deserialize<EndfieldNetworkConfig>(DecryptRcContent(data));
     }
 
-    public async ValueTask<EndfieldGameConfig> GetGameConfigAsync(CancellationToken cancellationToken = default)
+    private async ValueTask<EndfieldGameConfig> GetGameConfigAsync(CancellationToken cancellationToken = default)
     {
         var data = await _client.GetByteArrayAsync(GameConfigUrl, cancellationToken);
         return JsonSerializer.Deserialize<EndfieldGameConfig>(DecryptRcContent(data));
-    }
-    
-    
-    
-    public async ValueTask<string> GetCurrentVersionAsync(CancellationToken cancellationToken = default)
-    {
-        public 
     }
 }

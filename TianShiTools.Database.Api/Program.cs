@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using TianShiTools.Database.Api;
+using TianShiTools.Database.Api.GameVersion;
 using TianShiTools.Database.Endfield.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,6 +15,8 @@ builder.Services.AddOpenApi();
 builder.Services.AddOutputCache();
 await builder.Services.AddAllDataTable(path);
 builder.Services.AddSingleton<DataTableList>();
+builder.Services.AddSingleton<GameVersionService>();
+builder.Services.AddMemoryCache();
 
 var app = builder.Build();
 
@@ -23,12 +27,14 @@ if (app.Environment.IsDevelopment())
 }
 
 var tables = app.Services.GetRequiredService<DataTableList>();
+var versions = app.Services.GetRequiredService<GameVersionService>();
 
 app.MapGet("/table/{table}", ([FromRoute] string table, HttpContext context) =>
 {
-    !tables.HasTable(table) 
-        ? Results.Ok(tables.GetTableKeys(table)) 
-        : Results.NotFound()
-}).WithName("GetWeatherForecast");
+    var data = JsonSerializer.SerializeToUtf8Bytes(tables.GetTableKeys(table));
+    return !tables.HasTable(table)
+        ? Results.Ok()
+        : Results.NotFound();
+});
 
 app.Run();
