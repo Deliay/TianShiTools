@@ -1,4 +1,4 @@
-namespace TianShiTools.Database.Api.GameVersion;
+namespace TianShiTools.Database.Api.Endfield.GameVersion;
 
 public readonly record struct EndfieldPackage(string url, string md5, string package_size);
 

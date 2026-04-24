@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
 
-namespace TianShiTools.Database.Api.GameVersion;
+namespace TianShiTools.Database.Api.Endfield.GameVersion;
 
 public class GameVersionService(IMemoryCache cache)
 {
@@ -41,15 +41,30 @@ public class GameVersionService(IMemoryCache cache)
         EndfieldU8ExtraConfig extraConfig,
         CancellationToken cancellationToken = default)
     {
+        var mainVer = endfieldLatestData.version[..3];
         var query = $"&appcode={extraConfig.appCode}" +
-                    $"&version={endfieldLatestData.version}" +
                     $"&rand_str={extraConfig.randStr}" +
-                    $"&game_version={endfieldLatestData.version[..3]}";
-        var url = $"{LatestResourceBaseUrl}{query}";
-        return await _client.GetFromJsonAsync<EndfieldLatestResources>(url, cancellationToken);
+                    $"&game_version={mainVer}";
+        var baseUrl = $"{LatestResourceBaseUrl}{query}";
+
+        var semi = long.Parse(endfieldLatestData.version[4..]);
+        for (var i = 0; i < 2; i++)
+        {
+            try
+            {
+                var url = $"{baseUrl}&version={mainVer}.{semi - i}";
+                return await _client.GetFromJsonAsync<EndfieldLatestResources>(url, cancellationToken);
+            }
+            catch
+            {
+                // ignored
+            }
+        }
+
+        throw new InvalidOperationException("Can't get version from game server");
     }
     
-    private async ValueTask<string> GetGameVersionAsync(CancellationToken cancellationToken = default)
+    public async ValueTask<string> GetGameVersionAsync(CancellationToken cancellationToken = default)
     {
         return (await cache.GetOrCreateAsync("game_version", async (e) =>
         {
@@ -58,6 +73,9 @@ public class GameVersionService(IMemoryCache cache)
             var latest = await GetLatestResourcesAsync(endfieldLatestData, extraConfig, cancellationToken);
 
             return latest.res_version;
+        }, new MemoryCacheEntryOptions()
+        {
+            Priority = CacheItemPriority.NeverRemove,
         }))!;
     }
 

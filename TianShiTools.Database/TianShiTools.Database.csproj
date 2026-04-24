@@ -3,4 +3,7 @@
     <PackageReference Include="AwaitableObject" />
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
   </ItemGroup>
+  <ItemGroup>
+    <Folder Include="VFS\" />
+  </ItemGroup>
 </Project>

@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace TianShiTools.Database.Api.GameVersion;
+namespace TianShiTools.Database.Api.Endfield.GameVersion;
 
 public class IndexJsonContentDecrypter
 {

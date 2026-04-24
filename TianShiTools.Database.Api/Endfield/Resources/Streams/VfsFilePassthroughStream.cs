@@ -1,0 +1,51 @@
+using BydTools.VFS;
+
+namespace TianShiTools.Database.Api.Endfield.Resources.Streams;
+
+public class VfsFilePassthroughStream(string path, in FVFBlockFileInfo file) : Stream
+{
+    private readonly FVFBlockFileInfo _file = file;
+    private readonly Stream _chkStream = file.OpenChkStream(path);
+
+    protected override void Dispose(bool disposing)
+    {
+        _chkStream.Dispose();
+        base.Dispose(disposing);
+    }
+
+    public override void Flush()
+    {
+        throw new NotImplementedException();
+    }
+
+    public override int Read(byte[] buffer, int offset, int count)
+    {
+        return _chkStream.Read(buffer, offset, count);
+    }
+
+    public override long Seek(long offset, SeekOrigin origin)
+    {
+        throw new NotImplementedException();
+    }
+
+    public override void SetLength(long value)
+    {
+        throw new NotImplementedException();
+    }
+
+    public override void Write(byte[] buffer, int offset, int count)
+    {
+        throw new NotImplementedException();
+    }
+
+
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => _file.len;
+    public override long Position 
+    { 
+        get => _chkStream.Position - _file.offset; 
+        set => throw new NotImplementedException(); 
+    }
+}

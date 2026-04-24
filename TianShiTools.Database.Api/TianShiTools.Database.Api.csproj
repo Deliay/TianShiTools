@@ -11,6 +11,7 @@
     </ItemGroup>
 
     <ItemGroup>
+      <ProjectReference Include="..\BydTools.VFS\BydTools.VFS.csproj" />
       <ProjectReference Include="..\TianShiTools.Database\TianShiTools.Database.csproj" />
     </ItemGroup>
 
