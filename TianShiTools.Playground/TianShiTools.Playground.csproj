@@ -3,10 +3,13 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\BydTools.VFS\BydTools.VFS.csproj" />
+    <ProjectReference Include="..\TianShiTools.AssetBundle\TianShiTools.AssetBundle.csproj" />
     <ProjectReference Include="..\TianShiTools.Database\TianShiTools.Database.csproj" />
     <ProjectReference Include="..\TianShiTools.Gameplay\TianShiTools.Gameplay.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="ZeroAsh.Private.AnimeStudio.Brief" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace BydTools.VFS;
 
@@ -142,33 +143,39 @@ public class VFBlockMainInfo
     /// <summary>
     /// VFS protocol version (typically 3).
     /// </summary>
+    [JsonInclude]
     public int version;
 
     /// <summary>
     /// The configuration name of this block group (e.g., "BundleManifest", "Audio").
     /// This matches the groupCfgName in the BLC file.
     /// </summary>
+    [JsonInclude]
     public string groupCfgName;
 
     /// <summary>
     /// The hash name of this block group as a hex string (e.g., "1CDDBF1F").
     /// This is used as the directory name in the VFS folder.
     /// </summary>
+    [JsonInclude]
     public string groupCfgHashName;
 
     /// <summary>
     /// The total number of virtual files in this block group.
     /// </summary>
+    [JsonInclude]
     public int groupFileInfoNum;
 
     /// <summary>
     /// The total length of all chunks in this block group in bytes.
     /// </summary>
+    [JsonInclude]
     public long groupChunksLength;
 
     /// <summary>
     /// The block type of this group.
     /// </summary>
+    [JsonInclude]
     public EVFSBlockType blockType;
 
     /// <summary>

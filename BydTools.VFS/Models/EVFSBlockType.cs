@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace BydTools.VFS
 {
     /// <summary>
@@ -6,6 +8,7 @@ namespace BydTools.VFS
     /// The enum member names match the groupCfgName found in BLC files.
     /// Values updated for release version (differs from CBT3).
     /// </summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum EVFSBlockType : byte
     {
         /// <summary>

@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using BydTools.VFS;
 
-namespace TianShiTools.Database.Api.Endfield.Resources;
+namespace TianShiTools.AssetBundle.Vfs;
 
 public class VfsDirectory
 {

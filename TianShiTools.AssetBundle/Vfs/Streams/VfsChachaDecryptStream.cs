@@ -2,7 +2,7 @@ using System.Buffers;
 using BydTools.Utils.Crypto;
 using BydTools.VFS;
 
-namespace TianShiTools.Database.Api.Endfield.Resources.Streams;
+namespace TianShiTools.AssetBundle.Vfs.Streams;
 
 public class VfsChachaDecryptStream : Stream
 {

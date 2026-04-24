@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using BydTools.VFS;
 
-namespace TianShiTools.Database.Api.Endfield.Resources;
+namespace TianShiTools.AssetBundle.Vfs;
 
 public class VfsBlock
 {
@@ -42,4 +42,17 @@ public class VfsBlock
     
     public bool TryGetFile(string fullPath, out FVFBlockFileInfo file)
         =>  _files.TryGetValue(fullPath, out file);
+
+    public bool TryGetFile(Predicate<string> fullPath, out FVFBlockFileInfo file)
+    {
+        var filePair = _files.FirstOrDefault((pair) => fullPath(pair.Key));
+        if (filePair.Key is null)
+        {
+            file = default;
+            return false;
+        }
+        
+        file = filePair.Value;
+        return true;
+    }
 }

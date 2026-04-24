@@ -1,11 +1,18 @@
 using BydTools.VFS;
 
-namespace TianShiTools.Database.Api.Endfield.Resources.Streams;
+namespace TianShiTools.AssetBundle.Vfs.Streams;
 
-public class VfsFilePassthroughStream(string path, in FVFBlockFileInfo file) : Stream
+public class VfsFilePassthroughStream : Stream
 {
-    private readonly FVFBlockFileInfo _file = file;
-    private readonly Stream _chkStream = file.OpenChkStream(path);
+    private readonly FVFBlockFileInfo _file;
+    private readonly Stream _chkStream;
+
+    public VfsFilePassthroughStream(string path, in FVFBlockFileInfo file)
+    {
+        _file = file;
+        _chkStream = file.OpenChkStream(path);
+        _chkStream.Seek(file.offset, SeekOrigin.Begin);
+    }
 
     protected override void Dispose(bool disposing)
     {
@@ -46,6 +53,6 @@ public class VfsFilePassthroughStream(string path, in FVFBlockFileInfo file) : S
     public override long Position 
     { 
         get => _chkStream.Position - _file.offset; 
-        set => throw new NotImplementedException(); 
+        set => _chkStream.Position = value + _file.offset; 
     }
 }

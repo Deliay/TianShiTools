@@ -1,66 +1,33 @@
-﻿
-using Microsoft.Extensions.DependencyInjection;
-using TianShiTools.Database.Endfield.Data;
-using TianShiTools.Database.Endfield.Extensions;
-using TianShiTools.Gameplay.Entities.Characters;
-using TianShiTools.Gameplay.Entities.Equipments.Armors;
-using TianShiTools.Gameplay.Entities.Equipments.Weapons;
-using TianShiTools.Gameplay.Entities.Equipments.Weapons.Gems;
-using TianShiTools.Gameplay.Extensions;
+﻿using AnimeStudio;
+using SixLabors.ImageSharp;
+using TianShiTools.AssetBundle.Vfs.Visitor;
 
-var cfgPath = "/mnt/tmp/EndfieldDump/Data/TableCfg";
-var serviceCollection = new ServiceCollection();
+var path = "/mnt/tmp/EndfieldDump4Tmp/icon_wpngem_01.png";
+using var stream = File.OpenRead(path);
+using var reader = new FileReader("initial/1.ab", stream);
 
-await serviceCollection.AddEndfieldGameplay(cfgPath);
-await serviceCollection.AddEndfieldI18N<Languages.Chinese>(cfgPath);
-await serviceCollection.AddDataTable<AttributeShowConfigTable>(cfgPath);
-await serviceCollection.AddDataTable<SkillPatchTable>(cfgPath);
+var test = new TestVisitor();
 
-var services = serviceCollection.BuildServiceProvider();
+test.Load(reader);
 
-var characterTemplate = new CharacterTemplate("chr_9000_endmin", 90, 2, [
-    "chr_9000_endmin_1", "chr_9000_endmin_3", "chr_9000_endmin_5", "chr_9000_endmin_7"
-]);
-var armorsTemplate = new ArmorsTemplate([
-    (GameplayArmorSlot.Body, new ArmorTemplate("item_equip_t4_suit_phy01_body_02", [3, 2, 3])),
-    (GameplayArmorSlot.Hand ,new ArmorTemplate("item_equip_t4_suit_poise01_hand_01", [2, 0, 2])),
-    (GameplayArmorSlot.Arm1, new ArmorTemplate("item_equip_t4_suit_phy01_edc_03", [3, 1, 2])),
-    (GameplayArmorSlot.Arm2, new ArmorTemplate("item_equip_t4_suit_phy01_edc_03", [2, 1, 2]))
-]);
-var weaponTemplate = new WeaponTemplate("wpn_sword_0021", 90, 1, 4);
-var gemTemplate = new GemTemplate([
-    ("gat_passive_attr_agi", 6),
-    ("gat_passive_attr_atk", 6),
-    ("gst_passive_magabn", 3)
-]);
+Console.WriteLine("Done");
 
-var charaFactory = services.GetRequiredService<CharacterFactory>();
-var weaponFactory = services.GetRequiredService<WeaponFactory>();
-var armorFactory = services.GetRequiredService<ArmorFactory>();
-var character = charaFactory.Create(characterTemplate);
-character.Armors = armorFactory.CreateArmors(armorsTemplate);
-character.Weapon = weaponFactory.CreateWeapon(weaponTemplate, gemTemplate);
-
-var container = character.GetAbilities();
-
-var attributes = container.AggregateAttributes();
-
-var i18N = services.GetRequiredService<I18N>();
-var showTable = services.GetRequiredService<AttributeShowConfigTable>();
-
-foreach (var (source, modifier) in container.Modifiers)
+class TestVisitor : VfsAssetBundleVisitor
 {
-    Console.WriteLine($"{i18N[source.Source]}: {modifier}");
-}
-
-foreach (var (source, skill) in container.Skills)
-{
-    Console.WriteLine($"{i18N[source.Source]}: {i18N[skill.description]}");
-}
-
-foreach (var (key, value) in attributes)
-{
-    Console.WriteLine(!showTable.ContainsKey($"{(int)key}")
-        ? $"{key}：{value}"
-        : $"{i18N[showTable[key].list.First().name]}: {value}");
+    private Dictionary<string, List<Texture2D>> textures = [];
+    
+    public override void OnSerializedFile(SerializedFile file)
+    {
+        foreach (var texture in from obj in file.m_Objects 
+                 select new ObjectReader(file.reader, file, obj, Manager.Game) 
+                 into objReader where objReader.type == ClassIDType.Texture2D 
+                 select new Texture2D(objReader))
+        {
+            var target = Path.GetFileName(texture.m_StreamData.path);
+            file.assetsManager.resourceFileReaders.Add(target, file.reader);
+            
+            Console.WriteLine(target);
+            file.assetsManager.resourceFileReaders.Remove(target);
+        }
+    }
 }

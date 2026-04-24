@@ -1,6 +1,6 @@
-using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 
-namespace TianShiTools.Database.Api.Endfield.Resources;
+namespace TianShiTools.AssetBundle.Vfs;
 
 public class VfsManifest
 {
@@ -39,6 +39,8 @@ public class VfsManifest
             manifest._treeFolder[string.Empty].Add(folder);
         }
 
+        manifest._assets = _tempAssets;
+
         return manifest;
     }
 
@@ -52,19 +54,29 @@ public class VfsManifest
         return _treeFiles.TryGetValue(path, out var files) ? files : [];
     }
 
-    public Bundle? GetFileAsStreamAsync(string path)
+    public bool TryGetAssetInfo(string path, [NotNullWhen(true)]out AssetInfo? info)
     {
-        if (!_assets.TryGetValue(path, out var info)) return null;
-
-        var bundle = _bundles[info.BundleIndex];
-
-        return bundle;
+        if (!_assets.TryGetValue(path, out var assetInfo))
+        {
+            info = null;
+            return false;
+        }
+        
+        info = _assets[path];
+        return true;
+    }
+    
+    public bool TryGetFileBundleInfo(AssetInfo assetInfo, [NotNullWhen(true)]out Bundle? bundle)
+    {
+        if (assetInfo.BundleIndex >= _bundles.Count)
+        {
+            bundle = null;
+            return false;
+        }
+        bundle = _bundles[assetInfo.BundleIndex];
+        return true;
     }
     
     public IEnumerable<string> Files => _assets.Keys;
     
-    public Bundle GetFileBundle(string path)
-    {
-        return _bundles[_assets[path].BundleIndex];
-    }
 }

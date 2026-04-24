@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace TianShiTools.Database.Api.Endfield.Resources;
+namespace TianShiTools.AssetBundle.Vfs;
 
 public class VfsManager
 {
