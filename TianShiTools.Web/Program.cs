@@ -1,5 +1,6 @@
 using TianShiTools.Web.Components;
 using Microsoft.FluentUI.AspNetCore.Components;
+using TianShiTools.Database.Endfield.Extensions;
 using TianShiTools.Web.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,7 +9,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddFluentUIComponents();
-await builder.Services.AddEndfieldComponents();
+builder.Services.AddNetworkDataTableHttpClient();
+builder.Services.AddNetworkDataTable();
 
 var app = builder.Build();
 
