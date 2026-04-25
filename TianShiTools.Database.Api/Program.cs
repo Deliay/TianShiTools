@@ -11,9 +11,6 @@ using TianShiTools.Database.Api.Http;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var path = Environment.GetEnvironmentVariable("ENDFIELD_TABLE_CFG_PATH")
-           ?? throw new ArgumentException("Environment variable ENDFIELD_TABLE_CFG_PATH is not defined");
-
 builder.Services.AddOpenApi();
 builder.Services.AddOutputCache();
 builder.Services.AddAssetBundle();
