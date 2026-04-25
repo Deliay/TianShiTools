@@ -18,10 +18,21 @@ public class DataTable<TSelf, TData>
 
         await using var readStream = File.OpenRead(path);
 
+        return await LoadFromStream(readStream, cancellationToken);
+    }
+
+    public static async ValueTask<TSelf> LoadFromStream(Stream stream, CancellationToken cancellationToken = default)
+    {
         return await JsonSerializer.DeserializeAsync<TSelf>(
-                   readStream,
+                   stream,
                    cancellationToken: cancellationToken)
-               ?? throw new InvalidOperationException($"{path} includes invalid content!");
+               ?? throw new InvalidOperationException($"stream includes invalid content!");
+    }
+
+    public static TSelf LoadFromString(string json)
+    {
+        return JsonSerializer.Deserialize<TSelf>(json)
+               ?? throw new InvalidOperationException($"stream includes invalid content!");
     }
 
     public TData this[int index] => this[$"{index}"];

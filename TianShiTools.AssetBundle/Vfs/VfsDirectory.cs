@@ -1,9 +1,11 @@
 using System.Diagnostics.CodeAnalysis;
 using BydTools.VFS;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace TianShiTools.AssetBundle.Vfs;
 
-public class VfsDirectory
+public partial class VfsDirectory(ILogger<VfsDirectory> logger, IServiceProvider serviceProvider)
 {
     private Dictionary<EVFSBlockType, VfsBlock> _vfsBlocks = [];
     
@@ -19,28 +21,31 @@ public class VfsDirectory
     public VfsManifest? Manifest { get; private set; }
     public string Dir { get; private set; }
     
-    public static async ValueTask<VfsDirectory> LoadAsync(string path, CancellationToken cancellationToken = default)
+    public void InitializeAsync(string path)
     {
-        var vfsDir = new VfsDirectory
-        {
-            Dir = path
-        };
+        Dir = path;
         var vfsDirPath = Path.Combine(path, "VFS");
         var blockDirList = Directory.EnumerateDirectories(vfsDirPath);
 
         foreach (var blockDir in blockDirList)
         {
-            if (!VfsBlock.TryLoad(blockDir, out var vfsBlock)) continue;
-            
-            vfsDir._vfsBlocks.Add(vfsBlock.Info.blockType, vfsBlock);
+            LogLoadingVfsBlockBlockdir(blockDir);
+            var block = serviceProvider.GetRequiredService<VfsBlock>();
+            block.Initialize(blockDir);
+            _vfsBlocks.Add(block.Info.blockType, block);
         }
 
-        if (!vfsDir.TryGetValue(EVFSBlockType.BundleManifest, out var manifestBlock) 
-            || !manifestBlock.TryGetFile("Data/Bundles/Windows/manifest.hgmmap", out var manifestFile)) return vfsDir;
-
-        await using var stream = manifestBlock.OpenReadStream(manifestFile);
-        vfsDir.Manifest = VfsManifest.Of(ManifestDataBinary.ReadFromVfsStream(stream));
-
-        return vfsDir;
+        if (!TryGetValue(EVFSBlockType.BundleManifest, out var manifestBlock) 
+            || !manifestBlock.TryGetFile("Data/Bundles/Windows/manifest.hgmmap", out var manifestFile)) return;
+        
+        LogLoadingManifest(path);
+        using var stream = manifestBlock.OpenReadStream(manifestFile);
+        Manifest = VfsManifest.Of(ManifestDataBinary.ReadFromVfsStream(stream));
     }
+
+    [LoggerMessage(LogLevel.Information, "Loading VFS block: {blockDir}")]
+    partial void LogLoadingVfsBlockBlockdir(string blockDir);
+
+    [LoggerMessage(LogLevel.Information, "Loading bundle manifest for vfs {path}")]
+    partial void LogLoadingManifest(string path);
 }

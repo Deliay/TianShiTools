@@ -1,3 +1,5 @@
+using TianShiTools.Database.Endfield.Data;
+
 namespace TianShiTools.Database;
 
 public interface IDataTableInFile
@@ -12,4 +14,11 @@ public interface IDataTableInFile<TSelf> : IDataTableInFile where TSelf : IDataT
 {
     public static abstract ValueTask<TSelf> LoadFromTableCfgFolder(string dir,
         CancellationToken cancellationToken = default);
+
+
+    public static abstract ValueTask<TSelf>
+        LoadFromStream(Stream stream, CancellationToken cancellationToken = default);
+
+
+    public static abstract TSelf LoadFromString(string json);
 }

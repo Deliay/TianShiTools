@@ -71,8 +71,20 @@ public class I18N<T> : I18N, IDataTableInFile<I18N<T>> where T : ILocale
         if (!File.Exists(path)) throw new FileNotFoundException(path);
 
         await using var readStream = File.OpenRead(path);
-        return await JsonSerializer.DeserializeAsync<I18N<T>>(readStream, cancellationToken: cancellationToken)
-               ?? throw new InvalidOperationException($"{path} includes invalid content!");
+
+        return await LoadFromStream(readStream, cancellationToken);
+    }
+
+    public static async ValueTask<I18N<T>> LoadFromStream(Stream stream, CancellationToken cancellationToken = default)
+    {
+        return await JsonSerializer.DeserializeAsync<I18N<T>>(stream, cancellationToken: cancellationToken)
+               ?? throw new InvalidOperationException($"stream includes invalid content!");
+    }
+
+    public static I18N<T> LoadFromString(string json)
+    {
+        return JsonSerializer.Deserialize<I18N<T>>(json)
+               ?? throw new InvalidOperationException($"stream includes invalid content!");
     }
 
     IEnumerable<string> IDataTableInFile.Keys => base.Keys.Select(k => k.ToString());

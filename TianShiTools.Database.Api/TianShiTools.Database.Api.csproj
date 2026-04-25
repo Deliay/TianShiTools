@@ -15,8 +15,4 @@
       <ProjectReference Include="..\TianShiTools.Database\TianShiTools.Database.csproj" />
     </ItemGroup>
 
-    <ItemGroup>
-      <Folder Include="Unity\" />
-    </ItemGroup>
-
 </Project>

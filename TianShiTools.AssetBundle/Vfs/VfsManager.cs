@@ -1,34 +1,38 @@
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace TianShiTools.AssetBundle.Vfs;
 
-public class VfsManager
+public partial class VfsManager(ILogger<VfsManager> logger, IServiceProvider serviceProvider)
 {
     private Dictionary<string, VfsDirectory> vfsDirectories = [];
     
     public IEnumerable<string> Directories => vfsDirectories.Keys;
+    
+    public IEnumerable<VfsDirectory> VfsDirectories => vfsDirectories.Values;
 
     public bool TryGetValue(string directory, [NotNullWhen(true)] out VfsDirectory? vfsDirectory)
     {
         return vfsDirectories.TryGetValue(directory, out vfsDirectory);
     }
     
-    public async ValueTask LoadDirectory(string path, CancellationToken cancellationToken = default)
+    public void LoadDirectory(string path)
     {
-        var dir = await VfsDirectory.LoadAsync(path, cancellationToken);
+        var dir = serviceProvider.GetRequiredService<VfsDirectory>();
         vfsDirectories.Add(Path.GetFileName(path), dir);
+        dir.InitializeAsync(path);
     }
     
-    public static async ValueTask<VfsManager> CreateAsync(CancellationToken cancellationToken = default, string? path = null)
+    public void Initialize(string? path = null)
     {
         path ??= Environment.GetEnvironmentVariable("ENDFIELD_DATA_PATH") ??
                  throw new ArgumentException("ENDFIELD_DATA_PATH is not set");
         
-        var manager = new VfsManager();
-        
-        await manager.LoadDirectory(Path.Combine(path, "Persistent"), cancellationToken);
-        await manager.LoadDirectory(Path.Combine(path, "StreamingAssets"), cancellationToken);
-
-        return manager;
+        LogInitializingAssetsFromFolderPath(path);
+        LoadDirectory(Path.Combine(path, "Persistent"));
     }
+
+    [LoggerMessage(LogLevel.Information, "Initializing assets from folder {path}")]
+    partial void LogInitializingAssetsFromFolderPath(string path);
 }

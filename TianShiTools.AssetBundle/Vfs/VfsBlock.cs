@@ -1,12 +1,11 @@
 using System.Diagnostics.CodeAnalysis;
 using BydTools.VFS;
+using Microsoft.Extensions.Logging;
 
 namespace TianShiTools.AssetBundle.Vfs;
 
-public class VfsBlock
+public partial class VfsBlock(ILogger<VfsBlock> logger)
 {
-    private VfsBlock() {}
-
     private VFBlockMainInfo _blockMainInfo = null!;
 
     public VFBlockMainInfo Info => _blockMainInfo;
@@ -15,27 +14,22 @@ public class VfsBlock
     
     public string Dir { get; private set; }
 
-    public static bool TryLoad(string path, [NotNullWhen(true)]out VfsBlock? vfsBlock)
+    public void Initialize(string path)
     {
         var evfsCrc = Path.GetFileName(path);
         var blcFilePath = Path.Combine(path, $"{evfsCrc}.blc");
-        if (!File.Exists(blcFilePath))
-        {
-            vfsBlock = null;
-            return false;
-        }
+        if (!File.Exists(blcFilePath)) throw new FileNotFoundException(blcFilePath);
 
         var innerBlock = VfsReader.DecryptBlc(blcFilePath, VFSDefine.DefaultChaChaKey);
-        var block = new VfsBlock
-        {
-            Dir = path,
-            _blockMainInfo = innerBlock,
-            _files = innerBlock.allChunks.SelectMany((c) => c.files)
-                .ToDictionary(k => k.fileName, v => v),
-        };
 
-        vfsBlock = block;
-        return true;
+        LogStartingReadFileListFromVfsBlockBlocktype(innerBlock.blockType);
+        
+        Dir = path;
+        _blockMainInfo = innerBlock;
+        _files = innerBlock.allChunks.SelectMany((c) => c.files)
+            .ToDictionary(k => k.fileName, v => v);
+        
+        LogCountFilesInBlockBlocktypeWasIndexed(_files.Count, innerBlock.blockType);
     }
 
     public IEnumerable<string> Files => _files.Keys;
@@ -55,4 +49,10 @@ public class VfsBlock
         file = filePair.Value;
         return true;
     }
+
+    [LoggerMessage(LogLevel.Information, "Starting read file list from VFS block {blockType}")]
+    partial void LogStartingReadFileListFromVfsBlockBlocktype(EVFSBlockType blockType);
+
+    [LoggerMessage(LogLevel.Information, "{count} files in block:{blockType} was indexed.")]
+    partial void LogCountFilesInBlockBlocktypeWasIndexed(int count, EVFSBlockType blockType);
 }

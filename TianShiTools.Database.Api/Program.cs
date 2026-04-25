@@ -1,43 +1,38 @@
 using System.Text.Json;
 using BydTools.Utils.Extensions;
 using BydTools.VFS;
-using Microsoft.AspNetCore.Http.Features;
+using BydTools.VFS.SparkBuffer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
+using TianShiTools.AssetBundle;
 using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.Database.Api;
+using TianShiTools.Database.Api.Endfield;
 using TianShiTools.Database.Api.Endfield.GameVersion;
 using TianShiTools.Database.Api.Http;
-using TianShiTools.Database.Endfield.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
-
 var path = Environment.GetEnvironmentVariable("ENDFIELD_TABLE_CFG_PATH")
            ?? throw new ArgumentException("Environment variable ENDFIELD_TABLE_CFG_PATH is not defined");
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 builder.Services.AddOutputCache();
-await builder.Services.AddAllDataTable(path);
-builder.Services.AddSingleton(await VfsManager.CreateAsync());
+builder.Services.AddAssetBundle();
+builder.Services.AddAllDataTableFromVfs();
 builder.Services.AddSingleton<DataTableList>();
 builder.Services.AddSingleton<GameVersionService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression();
 
 var app = builder.Build();
+app.Services.InitializeVfsManager();
+app.Services.InitializeAllDataTables();
 app.UseResponseCompression();
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
+app.MapOpenApi();
 
+var vfs = app.Services.GetRequiredService<VfsManager>();
 var tables = app.Services.GetRequiredService<DataTableList>();
 var versions = app.Services.GetRequiredService<GameVersionService>();
-var vfs = app.Services.GetRequiredService<VfsManager>();
-
 var gameVersion = await versions.GetGameVersionAsync();
 
 app.MapGet("/version", () => gameVersion);

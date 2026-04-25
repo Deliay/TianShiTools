@@ -15,6 +15,14 @@ public static class VfsExtensions
         {
             return file.OpenReadStream(block.Dir, block.Info.version);
         }
+        public Stream OpenFulfilledStream(in FVFBlockFileInfo file)
+        {
+            using var raw = file.OpenReadStream(block.Dir, block.Info.version);
+            var ms = new MemoryStream();
+            raw.CopyTo(ms);
+            ms.Seek(0, SeekOrigin.Begin);
+            return ms;
+        }
     }
 
     extension(AssetInfo assetInfo)

@@ -53,11 +53,11 @@ public static class EndfieldDataExtensions
                 await services.AddTableLoadAsync(dataTableType, tableCfgDir, cancellationToken);
             }
         }
-
+        
         private async ValueTask AddTableLoadAsync(Type type, string tableCfgDir,
             CancellationToken cancellationToken = default)
         {
-            var instance = await LoadDataTable(type, tableCfgDir, cancellationToken);
+            var instance = await type.LoadDataTable(tableCfgDir, cancellationToken);
             services.AddSingleton(type, instance);
             services.AddSingleton(typeof(IDataTableInFile), instance);
         }
@@ -79,22 +79,42 @@ public static class EndfieldDataExtensions
     }
 
     
-    private static HashSet<Type> GetAllDataTableTypes()
+    public static HashSet<Type> GetAllDataTableTypes()
     {
         return typeof(IDataTableInFile).Assembly.GetTypes()
             .Where(t => t.IsAssignableTo(typeof(IDataTableInFile)))
             .Where(t => t is { IsInterface: false, ContainsGenericParameters: false })
             .ToHashSet();
     }
-
-
-    private static async ValueTask<object> LoadDataTable(Type type, string tableCfgDir,
-        CancellationToken cancellationToken = default)
+    
+    extension(Type type)
     {
-        var targetType = type.BaseType ?? throw new ArgumentException("Invalid DataTable type", nameof(type));
+        public async ValueTask<object> LoadDataTable(string tableCfgDir,
+            CancellationToken cancellationToken = default)
+        {
+            var targetType = type.BaseType ?? throw new ArgumentException("Invalid DataTable type", nameof(type));
 
-        var methodInfo = targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromTableCfgFolder))!;
-        var ret = methodInfo.Invoke(null, [tableCfgDir, cancellationToken])!;
-        return await AwaitableWrapper.Wrap(ret);
+            var methodInfo = targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromTableCfgFolder))!;
+            var ret = methodInfo.Invoke(null, [tableCfgDir, cancellationToken])!;
+            return await AwaitableWrapper.Wrap(ret);
+        }
+        
+        public async ValueTask<object> LoadDataTable(Stream stream, CancellationToken cancellationToken = default)
+        {
+            var targetType = type.BaseType ?? throw new ArgumentException("Invalid DataTable type", nameof(type));
+
+            var methodInfo = targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromStream))!;
+            var ret = methodInfo.Invoke(null, [stream, cancellationToken])!;
+            return await AwaitableWrapper.Wrap(ret);
+        }
+        
+        public object LoadDataTableFromString(string json)
+        {
+            var targetType = type.BaseType ?? throw new ArgumentException("Invalid DataTable type", nameof(type));
+
+            var methodInfo = targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromString))!;
+            return methodInfo.Invoke(null, [json])!;
+        }
     }
+
 }
