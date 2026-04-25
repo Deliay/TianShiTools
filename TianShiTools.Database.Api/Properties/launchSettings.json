@@ -7,9 +7,7 @@
       "launchBrowser": false,
       "applicationUrl": "http://localhost:5298",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development",
-        "ENDFIELD_TABLE_CFG_PATH": "/home/ash/Repositories/endfield-text-assets/Data/TableCfg",
-        "ENDFIELD_DATA_PATH": "/mnt/games/Endfield/Endfield Game/Endfield_Data/"
+        "ASPNETCORE_ENVIRONMENT": "Development"
       }
     }
   }

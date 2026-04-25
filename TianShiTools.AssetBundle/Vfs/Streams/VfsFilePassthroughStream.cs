@@ -7,10 +7,10 @@ public class VfsFilePassthroughStream : Stream
     private readonly FVFBlockFileInfo _file;
     private readonly Stream _chkStream;
 
-    public VfsFilePassthroughStream(string path, in FVFBlockFileInfo file)
+    public VfsFilePassthroughStream(VfsBlock block, in FVFBlockFileInfo file)
     {
         _file = file;
-        _chkStream = file.OpenChkStream(path);
+        _chkStream = block.OpenFileSystemReadStream(in file);
         _chkStream.Seek(file.offset, SeekOrigin.Begin);
     }
 

@@ -11,13 +11,28 @@ public static class VfsExtensions
 {
     extension(VfsBlock block)
     {
-        public Stream OpenReadStream(in FVFBlockFileInfo file)
+        private string GetTargetFilePath(in FVFBlockFileInfo file)
         {
-            return file.OpenReadStream(block.Dir, block.Info.version);
+            return block.GetTargetFilePath(file.FileSystemFileName);
         }
-        public Stream OpenFulfilledStream(in FVFBlockFileInfo file)
+        public Stream OpenFileSystemReadStream(in FVFBlockFileInfo file)
         {
-            using var raw = file.OpenReadStream(block.Dir, block.Info.version);
+            return block.OpenFileSystemReadStream(file.FileSystemFileName);
+        }
+        
+        public Stream OpenFileSystemReadStream(string fileName)
+        {
+            return File.OpenRead(block.GetTargetFilePath(fileName));
+        }
+        
+        public Stream OpenVfsExtractStream(in FVFBlockFileInfo file)
+        {
+            return file.OpenReadStream(block);
+        }
+
+        public Stream OpenVfsFulfilledStream(in FVFBlockFileInfo file)
+        {
+            using var raw = file.OpenReadStream(block);
             var ms = new MemoryStream();
             raw.CopyTo(ms);
             ms.Seek(0, SeekOrigin.Begin);
@@ -70,26 +85,21 @@ public static class VfsExtensions
             return nonce;
         }
 
-        public Stream OpenChkStream(string path)
-        {
-            var chkFileName = $"{file.fileChunkMD5Name.ToHexStringLittleEndian()}{FVFBlockChunkInfo.FILE_EXTENSION}";
-            var chkFilePath = Path.Combine(path, chkFileName);
-            var baseStream = File.OpenRead(chkFilePath);
-            return baseStream;
-        }
+        public string FileSystemFileName =>
+            $"{file.fileChunkMD5Name.ToHexStringLittleEndian()}{FVFBlockChunkInfo.FILE_EXTENSION}";
         
-        public Stream OpenReadStream(string path, int version)
+        public Stream OpenReadStream(VfsBlock block)
         {
             if (file.bUseEncrypt)
             {
-                return new VfsChachaDecryptStream(path, file, version);
+                return new VfsChachaDecryptStream(block, file);
             }
-            return new VfsFilePassthroughStream(path, file);
+            return new VfsFilePassthroughStream(block, file);
         }
 
         public FileReader OpenAbFileReader(VfsBlock block)
         {
-            var stream = block.OpenReadStream(file);
+            var stream = block.OpenVfsExtractStream(file);
             
             return new FileReader(file.fileName, stream);
         }

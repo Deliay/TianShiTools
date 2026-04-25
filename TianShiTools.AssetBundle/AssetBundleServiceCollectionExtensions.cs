@@ -9,8 +9,7 @@ public static class AssetBundleServiceCollectionExtensions
     {
         public IServiceCollection AddAssetBundle()
         {
-            services.AddSingleton<VfsManager>();
-            services.AddTransient<VfsDirectory>();
+            services.AddSingleton<VfsDirectory>();
             services.AddTransient<VfsBlock>();
             return services;
         }
@@ -20,7 +19,7 @@ public static class AssetBundleServiceCollectionExtensions
     {
         public void InitializeVfsManager(string? path = null)
         {
-            var manager = services.GetRequiredService<VfsManager>();
+            var manager = services.GetRequiredService<VfsDirectory>();
             
             manager.Initialize(path);
         }

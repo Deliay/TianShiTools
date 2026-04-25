@@ -19,19 +19,22 @@ public partial class VfsDirectory(ILogger<VfsDirectory> logger, IServiceProvider
         => _vfsBlocks.TryGetValue(index, out value);
     
     public VfsManifest? Manifest { get; private set; }
-    public string Dir { get; private set; }
     
-    public void InitializeAsync(string path)
+    public void Initialize(string? path = null)
     {
-        Dir = path;
-        var vfsDirPath = Path.Combine(path, "VFS");
-        var blockDirList = Directory.EnumerateDirectories(vfsDirPath);
+        path ??= Environment.GetEnvironmentVariable("ENDFIELD_DATA_PATH") ??
+                 throw new ArgumentException("ENDFIELD_DATA_PATH is not set");
+        
+        LogInitializingAssetsFromFolderPath(path);
+
+        var vfsDirPersistentPath = Path.Combine(path, "Persistent", "VFS");
+        var blockDirList = Directory.EnumerateDirectories(vfsDirPersistentPath);
 
         foreach (var blockDir in blockDirList)
         {
             LogLoadingVfsBlockBlockdir(blockDir);
             var block = serviceProvider.GetRequiredService<VfsBlock>();
-            block.Initialize(blockDir);
+            block.Initialize(path, Path.GetFileName(blockDir));
             _vfsBlocks.Add(block.Info.blockType, block);
         }
 
@@ -39,10 +42,13 @@ public partial class VfsDirectory(ILogger<VfsDirectory> logger, IServiceProvider
             || !manifestBlock.TryGetFile("Data/Bundles/Windows/manifest.hgmmap", out var manifestFile)) return;
         
         LogLoadingManifest(path);
-        using var stream = manifestBlock.OpenReadStream(manifestFile);
+        using var stream = manifestBlock.OpenVfsExtractStream(manifestFile);
         Manifest = VfsManifest.Of(ManifestDataBinary.ReadFromVfsStream(stream));
     }
 
+    [LoggerMessage(LogLevel.Information, "Initializing assets from folder {path}")]
+    partial void LogInitializingAssetsFromFolderPath(string path);
+    
     [LoggerMessage(LogLevel.Information, "Loading VFS block: {blockDir}")]
     partial void LogLoadingVfsBlockBlockdir(string blockDir);
 

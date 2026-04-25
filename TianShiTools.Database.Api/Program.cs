@@ -1,7 +1,5 @@
-using System.Text.Json;
 using BydTools.Utils.Extensions;
 using BydTools.VFS;
-using BydTools.VFS.SparkBuffer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 using TianShiTools.AssetBundle;
@@ -12,6 +10,7 @@ using TianShiTools.Database.Api.Endfield.GameVersion;
 using TianShiTools.Database.Api.Http;
 
 var builder = WebApplication.CreateBuilder(args);
+
 var path = Environment.GetEnvironmentVariable("ENDFIELD_TABLE_CFG_PATH")
            ?? throw new ArgumentException("Environment variable ENDFIELD_TABLE_CFG_PATH is not defined");
 
@@ -25,12 +24,14 @@ builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression();
 
 var app = builder.Build();
+
+app.MapDefaultEndpoints();
 app.Services.InitializeVfsManager();
 app.Services.InitializeAllDataTables();
 app.UseResponseCompression();
 app.MapOpenApi();
 
-var vfs = app.Services.GetRequiredService<VfsManager>();
+var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
 var tables = app.Services.GetRequiredService<DataTableList>();
 var versions = app.Services.GetRequiredService<GameVersionService>();
 var gameVersion = await versions.GetGameVersionAsync();
@@ -55,37 +56,32 @@ app.MapGet("/table/{table}/{key}", ([FromRoute] string table, [FromRoute] string
         etag: $"{gameVersion}-{table}-{key}");
 });
 
-app.MapGet("/vfs", () => vfs.Directories);
-
-app.MapGet("/vfs/{dir}", ([FromRoute] string dir) =>
+app.MapGet("/vfs", () =>
 {
-    return !vfs.TryGetValue(dir, out var vfsDir) 
-        ? Results.NotFound() 
-        : Results.JsonAsFile(vfsDir.BlockTypes, $"vfs_{dir}.json", $"{gameVersion}-vfs-{dir}");
+    return Results.JsonAsFile(vfsDir.BlockTypes, $"vfs.json", $"{gameVersion}-vfs");
 });
 
-app.MapGet("/vfs/{dir}/Bundle/tree/{*folder}", ([FromRoute] string dir, [FromRoute] string? folder) =>
+app.MapGet("/vfs/Bundle/tree/{*folder}", ([FromRoute] string? folder) =>
 {
-    return !vfs.TryGetValue(dir, out var vfsDir) || vfsDir.Manifest is not {} manifest 
+    return vfsDir.Manifest is not {} manifest 
         ? Results.NotFound()
         : Results.JsonAsFile(manifest.GetFolders(folder ?? ""), 
-            fileName: $"vfs_{dir}_tree_{(folder ?? "").Replace('/', '_')}.json",
-            etag: $"{gameVersion}-{dir}-tree-{folder}");
+            fileName: $"vfs_tree_{(folder ?? "").Replace('/', '_')}.json",
+            etag: $"{gameVersion}-tree-{folder}");
 });
 
-app.MapGet("/vfs/{dir}/Bundle/files/{*folder}", ([FromRoute] string dir, [FromRoute] string? folder) =>
+app.MapGet("/vfs/Bundle/files/{*folder}", ([FromRoute] string? folder) =>
 {
-    return !vfs.TryGetValue(dir, out var vfsDir) || vfsDir.Manifest is not {} manifest || folder is not { Length: > 0 } 
+    return vfsDir.Manifest is not {} manifest || folder is not { Length: > 0 } 
         ? Results.NotFound()
         : Results.JsonAsFile(manifest.GetFiles(folder), 
-            fileName: $"vfs_{dir}_files_{(folder ?? "").Replace('/', '_')}.json",
-            etag: $"{gameVersion}-{dir}-files-{folder}");
+            fileName: $"vfs_files_{(folder ?? "").Replace('/', '_')}.json",
+            etag: $"{gameVersion}-files-{folder}");
 });
 
-app.MapGet("/vfs/{dir}/Bundle/file/{*file}", ([FromRoute] string dir, [FromRoute] string? file) =>
+app.MapGet("/vfs/Bundle/file/{*file}", ([FromRoute] string? file) =>
 {
-    if (!vfs.TryGetValue(dir, out var vfsDir) 
-        || vfsDir.Manifest is not {} manifest 
+    if (vfsDir.Manifest is not {} manifest 
         || file is not { Length: > 0 } 
         || !manifest.TryGetAssetInfo(file, out var assetInfo)
         || !assetInfo.IsExtractSupported()
@@ -103,15 +99,14 @@ app.MapGet("/vfs/{dir}/Bundle/file/{*file}", ([FromRoute] string dir, [FromRoute
         entityTag: new EntityTagHeaderValue($"\"{gameVersion}-{assetInfo.Path}-{md5}\""));
 });
 
-app.MapGet("/vfs/{dir}/{blockType}", ([FromRoute] string dir, [FromRoute] string blockType) =>
+app.MapGet("/vfs/{blockType}", ([FromRoute] string blockType) =>
 {
-    return !vfs.TryGetValue(dir, out var vfsDir) 
-    || !Enum.TryParse<EVFSBlockType>(blockType, out var enumBlockType)
+    return !Enum.TryParse<EVFSBlockType>(blockType, out var enumBlockType)
     || !vfsDir.TryGetValue(enumBlockType, out var vfsBlockType)
         ? Results.NotFound() 
         : Results.JsonAsFile(vfsBlockType.Files,
-            fileName: $"vfs_{dir}_bundle_{(blockType)}.json",
-            etag: $"{gameVersion}-{dir}-{blockType}");
+            fileName: $"vfs_bundle_{(blockType)}.json",
+            etag: $"{gameVersion}-{blockType}");
 });
 
 app.Run();

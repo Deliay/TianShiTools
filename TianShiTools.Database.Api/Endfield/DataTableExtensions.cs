@@ -17,16 +17,14 @@ public static partial class DataTableExtensions
                 services.AddSingleton(type, sp =>
                 {
                     var logger = sp.GetRequiredService<ILogger<IDataTableInFile>>();
-                    var manager = sp.GetRequiredService<VfsManager>();
-                    var vfsDir = manager.VfsDirectories
-                        .First(dir => dir.Contains(EVFSBlockType.Table) && dir.Manifest is not null);
+                    var vfsDir = sp.GetRequiredService<VfsDirectory>();
                     var vfsBlock = vfsDir[EVFSBlockType.Table];
                     var fileName = $"Data/TableCfg/{type.Name}.bytes";
                     if (!vfsBlock.TryGetFile(fileName, out var vfsFile))
                         throw new FileNotFoundException($"{fileName} not found in VFS");
 
                     LogStartingLoadingSparkBufferFilename(logger, fileName);
-                    using var rawStream = vfsBlock.OpenFulfilledStream(vfsFile);
+                    using var rawStream = vfsBlock.OpenVfsFulfilledStream(vfsFile);
                     using var br = new BinaryReader(rawStream);
                     var dataTableStr = SparkBufferDumper.Decrypt(br);
                     var dataTable = type.LoadDataTableFromString(dataTableStr);

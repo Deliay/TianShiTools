@@ -10,12 +10,12 @@ public class VfsChachaDecryptStream : Stream
     private readonly Stream _chkStream;
     private readonly CSChaCha20 _chaCha20;
     
-    public VfsChachaDecryptStream(string path, in FVFBlockFileInfo file, int version, byte[]? key = null)
+    public VfsChachaDecryptStream(VfsBlock block, in FVFBlockFileInfo file, byte[]? key = null)
     {
         _file = file;
-        _chkStream = file.OpenChkStream(path);
+        _chkStream = block.OpenFileSystemReadStream(in file);
         _chkStream.Seek(file.offset, SeekOrigin.Begin);
-        var nonce = file.GetNonce(version);
+        var nonce = file.GetNonce(block.Info.version);
         _chaCha20 = new CSChaCha20(key ?? VFSDefine.DefaultChaChaKey, nonce, 1);
     }
 
