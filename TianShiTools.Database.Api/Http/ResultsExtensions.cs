@@ -12,7 +12,7 @@ public static class ResultsExtensions
             return Results.Stream(
                 (stream) => JsonSerializer.SerializeAsync(stream, data), 
                 "application/json",
-                fileDownloadName: fileName,
+                lastModified: DateTimeOffset.MinValue,
                 entityTag: etag is { Length: > 0 } ? EntityTagHeaderValue.Parse($"\"{etag}\"") : null);
         }
     }
