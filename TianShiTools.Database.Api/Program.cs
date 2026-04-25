@@ -25,7 +25,6 @@ builder.Services.AddResponseCompression();
 
 var app = builder.Build();
 
-app.MapDefaultEndpoints();
 app.Services.InitializeVfsManager();
 app.Services.InitializeAllDataTables();
 app.UseResponseCompression();
@@ -56,28 +55,19 @@ app.MapGet("/table/{table}/{key}", ([FromRoute] string table, [FromRoute] string
         etag: $"{gameVersion}-{table}-{key}");
 });
 
-app.MapGet("/vfs", () =>
-{
-    return Results.JsonAsFile(vfsDir.BlockTypes, $"vfs.json", $"{gameVersion}-vfs");
-});
+app.MapGet("/vfs", () => Results.JsonAsFile(vfsDir.BlockTypes, $"vfs.json", $"{gameVersion}-vfs"));
 
-app.MapGet("/vfs/Bundle/tree/{*folder}", ([FromRoute] string? folder) =>
-{
-    return vfsDir.Manifest is not {} manifest 
-        ? Results.NotFound()
-        : Results.JsonAsFile(manifest.GetFolders(folder ?? ""), 
-            fileName: $"vfs_tree_{(folder ?? "").Replace('/', '_')}.json",
-            etag: $"{gameVersion}-tree-{folder}");
-});
+app.MapGet("/vfs/Bundle/tree/{*folder}", ([FromRoute] string? folder) => vfsDir.Manifest is not { } manifest
+    ? Results.NotFound()
+    : Results.JsonAsFile(manifest.GetFolders(folder ?? ""),
+        fileName: $"vfs_tree_{(folder ?? "").Replace('/', '_')}.json",
+        etag: $"{gameVersion}-tree-{folder}"));
 
-app.MapGet("/vfs/Bundle/files/{*folder}", ([FromRoute] string? folder) =>
-{
-    return vfsDir.Manifest is not {} manifest || folder is not { Length: > 0 } 
-        ? Results.NotFound()
-        : Results.JsonAsFile(manifest.GetFiles(folder), 
-            fileName: $"vfs_files_{(folder ?? "").Replace('/', '_')}.json",
-            etag: $"{gameVersion}-files-{folder}");
-});
+app.MapGet("/vfs/Bundle/files/{*folder}", ([FromRoute] string? folder) => vfsDir.Manifest is not {} manifest || folder is not { Length: > 0 } 
+    ? Results.NotFound()
+    : Results.JsonAsFile(manifest.GetFiles(folder), 
+        fileName: $"vfs_files_{(folder ?? "").Replace('/', '_')}.json",
+        etag: $"{gameVersion}-files-{folder}"));
 
 app.MapGet("/vfs/Bundle/file/{*file}", ([FromRoute] string? file) =>
 {
@@ -99,14 +89,12 @@ app.MapGet("/vfs/Bundle/file/{*file}", ([FromRoute] string? file) =>
         entityTag: new EntityTagHeaderValue($"\"{gameVersion}-{assetInfo.Path}-{md5}\""));
 });
 
-app.MapGet("/vfs/{blockType}", ([FromRoute] string blockType) =>
-{
-    return !Enum.TryParse<EVFSBlockType>(blockType, out var enumBlockType)
+app.MapGet("/vfs/{blockType}", ([FromRoute] string blockType) => 
+    !Enum.TryParse<EVFSBlockType>(blockType, out var enumBlockType)
     || !vfsDir.TryGetValue(enumBlockType, out var vfsBlockType)
         ? Results.NotFound() 
         : Results.JsonAsFile(vfsBlockType.Files,
             fileName: $"vfs_bundle_{(blockType)}.json",
-            etag: $"{gameVersion}-{blockType}");
-});
+            etag: $"{gameVersion}-{blockType}"));
 
 app.Run();
