@@ -19,12 +19,16 @@ builder.Services.AddSingleton<DataTableList>();
 builder.Services.AddSingleton<GameVersionService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression();
+builder.Services.AddOutputCache(cfg => cfg.DefaultExpirationTimeSpan = TimeSpan.FromDays(30));
+builder.Services.AddResponseCaching();
 
 var app = builder.Build();
 
 app.Services.InitializeVfsManager();
 app.Services.InitializeAllDataTables();
 app.UseResponseCompression();
+app.UseOutputCache();
+app.UseResponseCaching();
 app.MapOpenApi();
 
 var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
@@ -32,7 +36,8 @@ var tables = app.Services.GetRequiredService<DataTableList>();
 var versions = app.Services.GetRequiredService<GameVersionService>();
 var gameVersion = await versions.GetGameVersionAsync();
 
-app.MapGet("/version", () => gameVersion);
+app.MapGet("/version", () => gameVersion)
+    .CacheOutput(cfg => cfg.Cache().Expire(TimeSpan.FromDays(30)));
 
 app.MapGet("/table/{table}", ([FromRoute] string table) =>
 {
@@ -41,7 +46,7 @@ app.MapGet("/table/{table}", ([FromRoute] string table) =>
     return Results.JsonAsFile(data, 
         fileName: $"{table}_keys.json", 
         etag: $"{gameVersion}-{table}");
-});
+}).CacheOutput(cfg => cfg.Cache().Expire(TimeSpan.FromDays(30)));
 
 app.MapGet("/table/{table}/{key}", ([FromRoute] string table, [FromRoute] string key) =>
 {
@@ -50,21 +55,23 @@ app.MapGet("/table/{table}/{key}", ([FromRoute] string table, [FromRoute] string
     return Results.JsonAsFile(data, 
         fileName: $"{table}_{key}.json", 
         etag: $"{gameVersion}-{table}-{key}");
-});
+}).CacheOutput(cfg => cfg.Cache().Expire(TimeSpan.FromDays(30)));
 
-app.MapGet("/vfs", () => Results.JsonAsFile(vfsDir.BlockTypes, $"vfs.json", $"{gameVersion}-vfs"));
+app.MapGet("/vfs", () 
+        => Results.JsonAsFile(vfsDir.BlockTypes, $"vfs.json", $"{gameVersion}-vfs"))
+    .CacheOutput(cfg => cfg.Cache().Expire(TimeSpan.FromDays(30)));
 
 app.MapGet("/vfs/Bundle/tree/{*folder}", ([FromRoute] string? folder) => vfsDir.Manifest is not { } manifest
     ? Results.NotFound()
     : Results.JsonAsFile(manifest.GetFolders(folder ?? ""),
         fileName: $"vfs_tree_{(folder ?? "").Replace('/', '_')}.json",
-        etag: $"{gameVersion}-tree-{folder}"));
+        etag: $"{gameVersion}-tree-{folder}")).CacheOutput(cfg => cfg.Cache().Expire(TimeSpan.FromDays(30)));
 
 app.MapGet("/vfs/Bundle/files/{*folder}", ([FromRoute] string? folder) => vfsDir.Manifest is not {} manifest || folder is not { Length: > 0 } 
     ? Results.NotFound()
     : Results.JsonAsFile(manifest.GetFiles(folder), 
         fileName: $"vfs_files_{(folder ?? "").Replace('/', '_')}.json",
-        etag: $"{gameVersion}-files-{folder}"));
+        etag: $"{gameVersion}-files-{folder}")).CacheOutput(cfg => cfg.Cache().Expire(TimeSpan.FromDays(30)));
 
 app.MapGet("/vfs/Bundle/file/{*file}", ([FromRoute] string? file) =>
 {
@@ -84,7 +91,7 @@ app.MapGet("/vfs/Bundle/file/{*file}", ([FromRoute] string? file) =>
         mineType, 
         fileDownloadName: $"{fileName}",
         entityTag: new EntityTagHeaderValue($"\"{gameVersion}-{assetInfo.Path}-{md5}\""));
-});
+}).CacheOutput(cfg => cfg.Cache().Expire(TimeSpan.FromDays(30)));
 
 app.MapGet("/vfs/{blockType}", ([FromRoute] string blockType) => 
     !Enum.TryParse<EVFSBlockType>(blockType, out var enumBlockType)
@@ -92,6 +99,6 @@ app.MapGet("/vfs/{blockType}", ([FromRoute] string blockType) =>
         ? Results.NotFound() 
         : Results.JsonAsFile(vfsBlockType.Files,
             fileName: $"vfs_bundle_{(blockType)}.json",
-            etag: $"{gameVersion}-{blockType}"));
+            etag: $"{gameVersion}-{blockType}")).CacheOutput(cfg => cfg.Cache().Expire(TimeSpan.FromDays(30)));
 
 app.Run();
