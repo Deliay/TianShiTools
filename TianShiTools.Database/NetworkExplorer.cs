@@ -8,14 +8,28 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
     private Dictionary<string, List<string>> _trees = [];
     private Dictionary<string, List<string>> _files = [];
 
-    public IAsyncEnumerable<string> GetTreeAsync(string folder, CancellationToken cancellationToken = default)
+    public async ValueTask<IEnumerable<string>> GetTreeAsync(string folder, CancellationToken cancellationToken = default)
     {
-        return client.GetFromJsonAsAsyncEnumerable<string>($"vfs/Bundle/tree/{folder}", cancellationToken)!;
+        return (await cache.GetOrCreateAsync($"tree_{folder}", async _ =>
+        {
+            var list = await client.GetFromJsonAsAsyncEnumerable<string>($"vfs/Bundle/tree/{folder}", cancellationToken)
+                .Cast<string>()
+                .ToListAsync(cancellationToken: cancellationToken);
+
+            return list;
+        }))!;
     }
 
-    public IAsyncEnumerable<string> GetFilesAsync(string folder, CancellationToken cancellationToken = default)
+    public async ValueTask<IEnumerable<string>> GetFilesAsync(string folder, CancellationToken cancellationToken = default)
     {
-        return client.GetFromJsonAsAsyncEnumerable<string>($"vfs/Bundle/files/{folder}", cancellationToken)!;
+        return (await cache.GetOrCreateAsync($"files_{folder}", async _ =>
+        {
+            var list = await client.GetFromJsonAsAsyncEnumerable<string>($"vfs/Bundle/files/{folder}", cancellationToken)
+                .Cast<string>()
+                .ToListAsync(cancellationToken: cancellationToken);
+
+            return list;
+        }))!;
     }
 
     public string GetFileUrl(string filePath)

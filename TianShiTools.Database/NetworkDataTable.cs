@@ -5,6 +5,11 @@ namespace TianShiTools.Database;
 
 public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
 {
+    protected virtual string GetTableBriefKey()
+    {
+        return $"{GetTableCacheKey()}_brief";
+    }
+    
     protected virtual string GetTableName()
     {
         return typeof(TData).Name;
@@ -36,6 +41,14 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
         return (await cache.GetOrCreateAsync(GetTableItemCacheKey(key), async (_) =>
         {
             return await client.GetFromJsonAsync<TData>($"table/{TableName}/{key}", cancellationToken);
+        }))!;
+    }
+
+    public async ValueTask<IEnumerable<TData>> GetBriefAllAsync(CancellationToken cancellationToken = default)
+    {
+        return (await cache.GetOrCreateAsync(GetTableBriefKey(), async (_) =>
+        {
+            return await client.GetFromJsonAsync<List<TData>>($"table/{TableName}/brief", cancellationToken);
         }))!;
     }
 
