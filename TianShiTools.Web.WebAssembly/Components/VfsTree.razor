@@ -1,0 +1,84 @@
+@inject NetworkExplorer NetworkExplorer
+
+<FluentTreeView>
+    @RenderRecursive(_list)
+</FluentTreeView>
+
+@code {
+    private IEnumerable<ITreeViewItem> _list = [];
+
+    private List<ITreeViewItem> Loading =>
+    [
+        new TreeViewItem("-", "Loading", [])
+        {
+            Disabled = true,
+        }
+    ];
+
+    private RenderFragment RenderRecursive(IEnumerable<ITreeViewItem> items)
+    {
+        return builder =>
+        {
+            foreach (var (idx, item) in items.Index())
+            {
+                builder.AddContent(idx, @<FluentTreeItem
+                                             Expanded="item.Expanded"
+                                             Disabled="item.Disabled"
+                                             Selected="@(SelectedFolder == item.Id)"
+                                             InitiallySelected="@(false)"
+                                             InitiallyExpanded="@(false)"
+                                             ExpandedChanged="@(() => OnExpandedChange(item))"
+                                             SelectedChanged="@((selected) => OnSelectedChange(selected, item))"
+                                             Text="@item.Text">
+                                            @RenderRecursive(item.Items ?? [])
+                                        </FluentTreeItem>);
+            }
+        };
+    }
+
+    private List<TreeViewItem> Convert(IEnumerable<string> folders)
+        => folders.Select(i => new TreeViewItem(i, Path.GetFileName(i))
+        {
+            Items = Loading,
+            OnExpandedAsync = async (item) =>
+            {
+                item.CurrentItem.Items = Convert(await NetworkExplorer.GetTreeAsync(i));
+                await InvokeAsync(StateHasChanged);
+            },
+        }).ToList();
+
+    private string? SelectedFolder { get; set; }
+    [Parameter] public required EventCallback<string> SelectedFolderChanged { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _list = Convert(await NetworkExplorer.GetTreeAsync(""));
+    }
+
+    private async Task OnExpandedChange(ITreeViewItem obj)
+    {
+        if (!Equals(obj.Items, Loading))
+        {
+            obj.Items = Convert(await NetworkExplorer.GetTreeAsync(obj.Id!));
+        }
+        obj.Expanded = !obj.Expanded;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OnSelectedChange(bool selected, ITreeViewItem obj)
+    {
+        if (SelectedFolder != obj.Id)
+        {
+            if (!obj.Expanded)
+            {
+                obj.Expanded = true;
+                obj.Items = Convert(await NetworkExplorer.GetTreeAsync(obj.Id!));
+            }
+
+            SelectedFolder = obj.Id;
+            await SelectedFolderChanged.InvokeAsync(obj.Id);
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+}

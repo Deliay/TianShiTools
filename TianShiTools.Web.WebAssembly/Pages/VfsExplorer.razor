@@ -1,4 +1,5 @@
 @page "/vfsexplorer"
+@using TianShiTools.Web.WebAssembly.Components
 @inject NetworkExplorer NetworkExplorer
 @inject NavigationManager NavigationManager
 
@@ -7,17 +8,7 @@
 <div style="display: flex; height: 100%; width: 100%; overflow: hidden;">
     <div
         style="width: 280px; min-width: 280px; border-right: 1px solid var(--color-neutral-border-rest); overflow: auto; padding: 8px;">
-        @if (_isLoadingTree)
-        {
-            <FluentProgressRing/>
-        }
-        else
-        {
-            <FluentTreeView Items="@_treeItems"
-                            OnExpandedChange="(item) => OnFolderExpanded(new TreeViewItem(item.Id, item.Text, item.Items))"
-                            OnSelectedChange="OnFolderSelected"
-                            @bind-SelectedItem="_selectedTreeItem" />
-        }
+        <VfsTree SelectedFolderChanged="OnFolderSelectChanged" />
     </div>
 
     <div style="flex: 1; overflow: auto; padding: 16px;">
@@ -73,127 +64,14 @@
 
 @code {
     private IEnumerable<ITreeViewItem> _treeItems = [];
-    private ITreeViewItem? _selectedTreeItem;
     private string? _selectedFolderPath;
     private List<FileItem> _files = [];
     private bool _isLoadingFiles = false;
-    private bool _isLoadingTree = false;
-
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadRootAsync();
-    }
-
-    private async Task LoadRootAsync()
-    {
-        _isLoadingTree = true;
-        StateHasChanged();
-
-        try
-        {
-            var folders = await NetworkExplorer.GetTreeAsync("", default);
-            var folderList = folders.ToList();
-            _treeItems = folderList.Select(f => CreateTreeItem(f)).ToList();
-        }
-        finally
-        {
-            _isLoadingTree = false;
-            StateHasChanged();
-        }
-    }
-
-    private TreeViewItem CreateTreeItem(string fullPath)
-    {
-        var name = GetFolderName(fullPath);
-        var item = new TreeViewItem
-        {
-            Id = fullPath,
-            Text = name,
-            OnExpandedAsync = (item) => OnFolderExpanded(item.CurrentItem),
-            Items = new List<TreeViewItem> { new TreeViewItem { Text = "Loading..." } }
-        };
-        return item;
-    }
-
-    private async Task OnFolderExpanded(ITreeViewItem item)
-    {
-        if (item is null) return;
-
-        var treeItem = FindTreeViewItem(_treeItems, item.Id ?? "");
-        if (treeItem != null && treeItem.Expanded)
-        {
-            var items = treeItem.Items;
-            if (items != null && items.Count() == 1)
-            {
-                var firstItem = items.First();
-                if (firstItem is TreeViewItem tvi && tvi.Text == "Loading...")
-                {
-                    var path = treeItem.Id ?? "";
-                    var children = await NetworkExplorer.GetTreeAsync(path, default);
-                    var childList = children.ToList();
-                    treeItem.Items = childList.Select(CreateTreeItem).ToList();
-                    await InvokeAsync(StateHasChanged);
-                }
-            }
-        }
-
-        _selectedFolderPath = treeItem?.Id ?? "";
-        await LoadFilesAsync(_selectedFolderPath);
-    }
-
-    private async Task OnFolderSelected(FluentTreeItem item)
-    {
-        if (item is null) return;
-
-        System.Diagnostics.Debug.WriteLine($"OnFolderSelected: {item.Id}");
-        _selectedFolderPath = item.Id ?? "";
-
-        var treeItem = FindTreeViewItem(_treeItems, item.Id ?? "");
-        System.Diagnostics.Debug.WriteLine($"treeItem: {(treeItem == null ? "null" : treeItem.Id)}");
-        System.Diagnostics.Debug.WriteLine($"treeItem.Expanded before: {treeItem?.Expanded}");
-
-        if (treeItem != null)
-        {
-            if (treeItem.Expanded)
-            {
-                treeItem.Expanded = false;
-                await InvokeAsync(() => StateHasChanged());
-            }
-            else
-            {
-                treeItem.Expanded = true;
-                var path = treeItem.Id ?? "";
-                var children = await NetworkExplorer.GetTreeAsync(path, default);
-                var newItems = children.Select(f => CreateTreeItem(f)).ToList();
-                var newItemsList = new List<ITreeViewItem>(newItems);
-                treeItem.Items = newItemsList;
-                await InvokeAsync(() => StateHasChanged());
-            }
-        }
-
-        await LoadFilesAsync(_selectedFolderPath);
-    }
-
-    private TreeViewItem? FindTreeViewItem(IEnumerable<ITreeViewItem> items, string id)
-    {
-        foreach (var item in items)
-        {
-            if (item is TreeViewItem tvi && tvi.Id == id)
-                return tvi;
-            if (item.Items != null)
-            {
-                var found = FindTreeViewItem(item.Items, id);
-                if (found != null) return found;
-            }
-        }
-
-        return null;
-    }
-
+    
     private async Task LoadFilesAsync(string path)
     {
         _isLoadingFiles = true;
-        StateHasChanged();
+        await InvokeAsync(StateHasChanged);
 
         try
         {
@@ -211,7 +89,7 @@
         finally
         {
             _isLoadingFiles = false;
-            StateHasChanged();
+            await InvokeAsync(StateHasChanged);
         }
     }
 
@@ -219,15 +97,6 @@
     {
         var url = NetworkExplorer.GetFileUrl(path);
         NavigationManager.NavigateTo(url, forceLoad: true);
-    }
-
-    private static string GetFolderName(string path)
-    {
-        if (string.IsNullOrEmpty(path))
-            return "Root";
-
-        var lastSlash = path.LastIndexOf('/');
-        return lastSlash >= 0 ? path[(lastSlash + 1)..] : path;
     }
 
     private static string GetFileName(string path)
@@ -252,6 +121,15 @@
     {
         public string Name { get; init; } = "";
         public string FullPath { get; init; } = "";
+    }
+
+    private async Task OnFolderSelectChanged(string folder)
+    {
+        if (folder != _selectedFolderPath)
+        {
+            _selectedFolderPath = folder;
+            await LoadFilesAsync(folder);
+        }
     }
 
 }
