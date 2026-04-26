@@ -22,6 +22,8 @@ builder.Services.AddSingleton<I18NTableList>();
 builder.Services.AddSingleton<GameVersionService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression();
+builder.Services.AddCors((cfg) =>
+    cfg.AddDefaultPolicy((policy) => policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
 builder.Services.AddExceptionHandler(cfg => cfg.ExceptionHandler = async req =>
 {
     req.Response.StatusCode = StatusCodes.Status400BadRequest;            
@@ -54,6 +56,7 @@ app.UseOutputCache();
 app.UseResponseCaching();
 app.MapOpenApi();
 app.UseExceptionHandler();
+app.UseCors();
 
 var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
 var tables = app.Services.GetRequiredService<DataTableList>();

@@ -1,0 +1,102 @@
+@page "/vfsexplorer"
+@inject NetworkExplorer NetworkExplorer
+
+<PageTitle>VFS Explorer</PageTitle>
+
+<h1>VFS Explorer</h1>
+
+<div style="display: flex; gap: 1rem; height: calc(100vh - 200px);">
+    <FluentCard Width="250px" Height="100%">
+        <FluentStack Orientation="Orientation.Vertical" Gap="10" Style="padding: 0.5rem;">
+            <FluentButton Icon="@(new Icons.Regular.Size20.ArrowSync())" OnClick="@(() => LoadTree())" Appearance="Appearance.Accent">
+                Refresh
+            </FluentButton>
+            @if (treeItems == null)
+            {
+                <FluentProgressRing />
+            }
+            else
+            {
+                <div style="overflow-y: auto; flex: 1;">
+                    <FluentTreeView ItemHeight="30">
+                        @foreach (var item in treeItems)
+                        {
+                            <FluentTreeItem Text="@item" Icon="@GetTreeItemIcon(item)" Selected="selectedPath == item" 
+                                @onclick="() => SelectTreeItem(item)">
+                                @item
+                            </FluentTreeItem>
+                        }
+                    </FluentTreeView>
+                </div>
+            }
+        </FluentStack>
+    </FluentCard>
+
+    <FluentCard Height="100%" Style="flex: 1;">
+        <FluentStack Orientation="Orientation.Vertical" Gap="10" Style="padding: 0.5rem; height: 100%;">
+            <h3 style="margin: 0;">@currentFolder</h3>
+            @if (fileItems == null)
+            {
+                <FluentProgressRing />
+            }
+            else if (!fileItems.Any())
+            {
+                <p>No files in this folder.</p>
+            }
+            else
+            {
+                <div style="overflow-y: auto; flex: 1;">
+                    <FluentDataGrid Items="@fileItems?.AsQueryable()" TGridItem="string" GridTemplateColumns="1fr" ShowHover="true">
+                        <PropertyColumn Title="File" Property="@(x => x)" />
+                        <TemplateColumn>
+                            <FluentButton Appearance="Appearance.Lightweight" 
+                                Href="@NetworkExplorer.GetFileUrl(context)" 
+                                Target="Target_blank">
+                                Open
+                            </FluentButton>
+                        </TemplateColumn>
+                    </FluentDataGrid>
+                </div>
+            }
+        </FluentStack>
+    </FluentCard>
+</div>
+
+@code {
+    private IEnumerable<string>? treeItems;
+    private IEnumerable<string>? fileItems;
+    private string? selectedPath;
+    private string currentFolder = "Bundle";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTree();
+        await LoadFiles();
+    }
+
+    private async Task LoadTree()
+    {
+        treeItems = await NetworkExplorer.GetTreeAsync("");
+        StateHasChanged();
+    }
+
+    private async Task LoadFiles()
+    {
+        fileItems = await NetworkExplorer.GetFilesAsync(currentFolder);
+        StateHasChanged();
+    }
+
+    private async Task SelectTreeItem(string path)
+    {
+        selectedPath = path;
+        currentFolder = path;
+        await LoadFiles();
+    }
+
+    private Icon GetTreeItemIcon(string item)
+    {
+        return item.EndsWith('/') 
+            ? new Icons.Regular.Size20.Folder() 
+            : new Icons.Regular.Size20.Document();
+    }
+}
