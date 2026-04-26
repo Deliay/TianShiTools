@@ -42,10 +42,9 @@
 
                 <FluentDataGrid TGridItem="FileItem"
                                 Items="@(_files.AsQueryable())"
-                                GridTemplateColumns="1fr 2fr 120px"
                                 RowSize="DataGridRowSize.Small">
-                    <PropertyColumn Property="@(x => x.Name)" Title="Name" Sortable="true" />
-                    <PropertyColumn Property="@(x => x.FullPath)" Title="Path" />
+                    <PropertyColumn Property="@(x => x.Name)" Title="Name" Sortable="true" Width="1fr" />
+                    <PropertyColumn Property="@(x => x.FullPath)" Title="Path" Width="2fr" />
                     <TemplateColumn Title="Actions" Width="120px">
                         <FluentButton Appearance="Appearance.Neutral"
                                      IconStart="@(new Icons.Regular.Size16.ArrowDownload())"
