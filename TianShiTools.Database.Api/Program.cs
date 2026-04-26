@@ -1,6 +1,7 @@
 using System.Text;
 using BydTools.Utils.Extensions;
 using BydTools.VFS;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 using TianShiTools.AssetBundle;
@@ -21,6 +22,19 @@ builder.Services.AddSingleton<I18NTableList>();
 builder.Services.AddSingleton<GameVersionService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression();
+builder.Services.AddExceptionHandler(cfg => cfg.ExceptionHandler = async req =>
+{
+    req.Response.StatusCode = StatusCodes.Status400BadRequest;            
+    var exceptionFeature = req.Features.Get<IExceptionHandlerPathFeature>();
+    if (exceptionFeature?.Error is {} ex)
+    {
+        await req.Response.WriteAsync(ex.Message);
+    }
+    else
+    {
+        await req.Response.WriteAsync("An unknown error was thrown when processing your request.");
+    }
+});
 builder.Services.AddOutputCache(cfg =>
 {
     cfg.DefaultExpirationTimeSpan = TimeSpan.FromDays(30);
@@ -39,10 +53,11 @@ app.UseResponseCompression();
 app.UseOutputCache();
 app.UseResponseCaching();
 app.MapOpenApi();
+app.UseExceptionHandler();
 
 var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
 var tables = app.Services.GetRequiredService<DataTableList>();
-var i18n = app.Services.GetRequiredService<I18NTableList>();
+var i18N = app.Services.GetRequiredService<I18NTableList>();
 var versions = app.Services.GetRequiredService<GameVersionService>();
 var gameVersion = await versions.GetGameVersionAsync();
 
@@ -65,6 +80,16 @@ app.MapGet("/table/{table}", ([FromRoute] string table) =>
         etag: $"{gameVersion}-{table}");
 }).CacheOutput().AddResponseCacheHeader((int)TimeSpan.SecondsPerDay * 30);
 
+
+app.MapGet("/table/{table}/brief", ([FromRoute] string table) =>
+{
+    if (!tables.HasTable(table)) return Results.NotFound();
+    
+    return Results.JsonAsFile(tables.TableBriefItems(table),
+        fileName: $"{table}_brief.json",
+        etag: $"{gameVersion}-{table}-brief");
+}).CacheOutput().AddResponseCacheHeader((int)TimeSpan.SecondsPerDay * 30);
+
 app.MapGet("/table/{table}/{key}", ([FromRoute] string table, [FromRoute] string key) =>
 {
     if (!tables.HasTable(table)) return Results.NotFound();
@@ -74,12 +99,12 @@ app.MapGet("/table/{table}/{key}", ([FromRoute] string table, [FromRoute] string
         etag: $"{gameVersion}-{table}-{key}");
 }).AddResponseCacheHeader((int)TimeSpan.SecondsPerDay * 30);
 
-app.MapGet("/i18n", () => Results.JsonAsFile(i18n.TableNames, "i18n.json", $"{gameVersion}-i18n"));
+app.MapGet("/i18n", () => Results.JsonAsFile(i18N.TableNames, "i18n.json", $"{gameVersion}-i18n"));
 
 app.MapGet("/i18n/{locale}/{key}", ([FromRoute] string locale, [FromRoute] string key) =>
 {
-    if (!i18n.HasTable(locale)) return Results.NotFound();
-    var data = i18n.GetTableValue(locale, key);
+    if (!i18N.HasTable(locale)) return Results.NotFound();
+    var data = i18N.GetTableValue(locale, key);
     return data is null
         ? Results.NotFound()
         : Results.File(Encoding.UTF8.GetBytes($"{data}"),

@@ -6,6 +6,11 @@ public class DataTableList(IEnumerable<IDataTableInFile> dataTables)
         .ToDictionary(t => t.GetType().Name, t => t);
     
     public IEnumerable<string> TableNames => _tableMap.Keys;
+
+    public IEnumerable<object> GetTableValues(string tableName)
+    {
+        return _tableMap[tableName].Values;
+    }
     
     public IEnumerable<string> GetTableKeys(string tableName)
     {

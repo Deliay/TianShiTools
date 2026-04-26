@@ -97,6 +97,7 @@ public class I18N<T> : I18N, IDataTableInFile<I18N<T>>, II18N where T : ILocale
     }
 
     IEnumerable<string> IDataTableInFile.Keys => base.Keys.Select(k => k.ToString());
+    public new IEnumerable<object> Values => base.Values;
     public object? GetTableValue(string key) => this[long.Parse(key)];
 
     public bool ContainsKey(string key) => this.ContainsKey(long.Parse(key));

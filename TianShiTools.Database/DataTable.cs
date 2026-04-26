@@ -81,6 +81,8 @@ public class DataTable<TSelf, TData>
         _dictionaryImplementation.Add(key, value);
     }
 
+    IEnumerable<object> IDataTableInFile.Values => Values.Cast<object>();
+
     public object? GetTableValue(string key)
     {
         return ContainsKey(key) ? this[key] : null;
