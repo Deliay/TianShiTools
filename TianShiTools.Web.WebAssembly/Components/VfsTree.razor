@@ -15,6 +15,9 @@
         }
     ];
 
+    private Icon IconCollapsed = new Icons.Regular.Size20.Folder();
+    private Icon IconExpanded = new Icons.Regular.Size20.FolderOpen();
+    
     private RenderFragment RenderRecursive(IEnumerable<ITreeViewItem> items)
     {
         return builder =>
@@ -29,6 +32,8 @@
                                              InitiallyExpanded="@(false)"
                                              ExpandedChanged="@(() => OnExpandedChange(item))"
                                              SelectedChanged="@((selected) => OnSelectedChange(selected, item))"
+                                             IconExpanded="@IconExpanded"
+                                             IconCollapsed="@IconCollapsed"
                                              Text="@item.Text">
                                             @RenderRecursive(item.Items ?? [])
                                         </FluentTreeItem>);
