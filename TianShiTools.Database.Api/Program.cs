@@ -1,3 +1,4 @@
+using System.Text;
 using BydTools.Utils.Extensions;
 using BydTools.VFS;
 using Microsoft.AspNetCore.Mvc;
@@ -16,6 +17,7 @@ builder.Services.AddOutputCache();
 builder.Services.AddAssetBundle();
 builder.Services.AddAllDataTableFromVfs();
 builder.Services.AddSingleton<DataTableList>();
+builder.Services.AddSingleton<I18NTableList>();
 builder.Services.AddSingleton<GameVersionService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression();
@@ -40,11 +42,19 @@ app.MapOpenApi();
 
 var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
 var tables = app.Services.GetRequiredService<DataTableList>();
+var i18n = app.Services.GetRequiredService<I18NTableList>();
 var versions = app.Services.GetRequiredService<GameVersionService>();
 var gameVersion = await versions.GetGameVersionAsync();
 
 app.MapGet("/version", () => gameVersion)
     .AddResponseCacheHeader((int)TimeSpan.SecondsPerDay * 30);
+
+app.MapGet("/table", () =>
+{
+    return Results.JsonAsFile(tables.TableNames, 
+        fileName: "tables.json", 
+        etag: $"{gameVersion}-tables");
+}).CacheOutput().AddResponseCacheHeader((int)TimeSpan.SecondsPerDay * 30);
 
 app.MapGet("/table/{table}", ([FromRoute] string table) =>
 {
@@ -62,6 +72,20 @@ app.MapGet("/table/{table}/{key}", ([FromRoute] string table, [FromRoute] string
     return Results.JsonAsFile(data, 
         fileName: $"{table}_{key}.json", 
         etag: $"{gameVersion}-{table}-{key}");
+}).AddResponseCacheHeader((int)TimeSpan.SecondsPerDay * 30);
+
+app.MapGet("/i18n", () => Results.JsonAsFile(i18n.TableNames, "i18n.json", $"{gameVersion}-i18n"));
+
+app.MapGet("/i18n/{locale}/{key}", ([FromRoute] string locale, [FromRoute] string key) =>
+{
+    if (!i18n.HasTable(locale)) return Results.NotFound();
+    var data = i18n.GetTableValue(locale, key);
+    return data is null
+        ? Results.NotFound()
+        : Results.File(Encoding.UTF8.GetBytes($"{data}"),
+            contentType: "text/plain",
+            lastModified: DateTimeOffset.MinValue,
+            entityTag: new EntityTagHeaderValue($"\"{gameVersion}-{locale}-{key}\""));
 }).AddResponseCacheHeader((int)TimeSpan.SecondsPerDay * 30);
 
 app.MapGet("/vfs", () 

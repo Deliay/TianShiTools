@@ -112,7 +112,9 @@ public static class EndfieldDataExtensions
         {
             var targetType = type.BaseType ?? throw new ArgumentException("Invalid DataTable type", nameof(type));
 
-            var methodInfo = targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromString))!;
+            var methodInfo =
+                type.GetMethod(nameof(IDataTableInFile<>.LoadFromString)) ??
+                targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromString))!;
             return methodInfo.Invoke(null, [json])!;
         }
     }

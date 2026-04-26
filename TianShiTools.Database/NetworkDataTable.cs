@@ -5,32 +5,42 @@ namespace TianShiTools.Database;
 
 public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
 {
-    private static string TableName { get; } = typeof(TData).Name;
-
-    private async ValueTask<HashSet<string>> GetKeysAsync(CancellationToken cancellationToken = default)
+    protected virtual string GetTableName()
     {
-        return await cache.GetOrCreateAsync(TableName, async (_) =>
+        return typeof(TData).Name;
+    }
+
+    protected virtual string GetTableCacheKey()
+    {
+        return TableName;
+    }
+
+    protected virtual string GetTableItemCacheKey(string key)
+    {
+        return $"{TableName}_{key}";
+    }
+
+    private string TableName => GetTableName();
+
+    public async ValueTask<HashSet<string>> GetKeysAsync(CancellationToken cancellationToken = default)
+    {
+        return await cache.GetOrCreateAsync(GetTableCacheKey(), async (_) =>
         {
             return await client.GetFromJsonAsync<HashSet<string>>($"table/{TableName}", cancellationToken)
                 ?? [];
         }) ?? [];
     }
-    
-    private async ValueTask<TData> GetKeyAsync(string key, CancellationToken cancellationToken = default)
+
+    public async ValueTask<TData> GetValueAsync(string key, CancellationToken cancellationToken = default)
     {
-        return (await cache.GetOrCreateAsync($"{TableName}_{key}", async (_) =>
+        return (await cache.GetOrCreateAsync(GetTableItemCacheKey(key), async (_) =>
         {
             return await client.GetFromJsonAsync<TData>($"table/{TableName}/{key}", cancellationToken);
         }))!;
     }
-    
+
     public async ValueTask<bool> ContainsKeyAsync(string key, CancellationToken cancellationToken = default)
     {
         return (await GetKeysAsync(cancellationToken)).Contains(key);
-    }
-
-    public async ValueTask<TData?> GetValueAsync(string key, CancellationToken cancellationToken = default)
-    {
-        return await GetKeyAsync(key, cancellationToken);
     }
 }

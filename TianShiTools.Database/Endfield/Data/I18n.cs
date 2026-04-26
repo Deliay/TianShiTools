@@ -32,12 +32,18 @@ public static class Languages
 
 public readonly record struct I18nRef(long id, string text)
 {
+    public static I18nRef Empty => new(0, string.Empty);
     public bool IsEmpty => id == 0;
-    
+
     public string ToString<T>(I18N<T> dict) where T : ILocale
     {
         return dict[id];
     }
+}
+
+public interface II18N : IDataTableInFile
+{
+    public string Locale { get; }
 }
 
 public class I18N : Dictionary<long, string>
@@ -62,8 +68,11 @@ public class I18N : Dictionary<long, string>
     public string this[I18nRef index] => this[index.id];
 }
 
-public class I18N<T> : I18N, IDataTableInFile<I18N<T>> where T : ILocale
+public class I18N<T> : I18N, IDataTableInFile<I18N<T>>, II18N where T : ILocale
 {
+    public string TypeLocale => T.Locale;
+    public string Locale => T.Locale;
+    
     public static async ValueTask<I18N<T>> LoadFromTableCfgFolder(string dir, CancellationToken cancellationToken = default)
     {
         var path = Path.Join(dir, $"I18nTextTable_{T.Locale}.json");
