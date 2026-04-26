@@ -5,17 +5,18 @@
 <PageTitle>VFS Explorer</PageTitle>
 
 <div style="display: flex; height: 100%; width: 100%; overflow: hidden;">
-    <div style="width: 280px; min-width: 280px; border-right: 1px solid var(--color-neutral-border-rest); overflow: auto; padding: 8px;">
+    <div
+        style="width: 280px; min-width: 280px; border-right: 1px solid var(--color-neutral-border-rest); overflow: auto; padding: 8px;">
         @if (_isLoadingTree)
         {
-            <FluentProgressRing />
+            <FluentProgressRing/>
         }
         else
         {
             <FluentTreeView Items="@_treeItems"
-                            OnExpandedAsync="OnFolderExpandedAsync"
-                            @bind-SelectedItem="_selectedTreeItem"
-                            Size="TreeSize.Small" />
+                            OnExpandedChange="(item) => OnFolderExpanded(new TreeViewItem(item.Id, item.Text, item.Items))"
+                            OnSelectedChange="OnFolderSelected"
+                            @bind-SelectedItem="_selectedTreeItem" />
         }
     </div>
 
@@ -24,7 +25,7 @@
         {
             @if (_isLoadingFiles)
             {
-                <FluentProgressRing />
+                <FluentProgressRing/>
             }
             else if (_files is not null && _files.Any())
             {
@@ -43,12 +44,12 @@
                 <FluentDataGrid TGridItem="FileItem"
                                 Items="@(_files.AsQueryable())"
                                 RowSize="DataGridRowSize.Small">
-                    <PropertyColumn Property="@(x => x.Name)" Title="Name" Sortable="true" Width="1fr" />
-                    <PropertyColumn Property="@(x => x.FullPath)" Title="Path" Width="2fr" />
+                    <PropertyColumn Property="@(x => x.Name)" Title="Name" Sortable="true" Width="1fr"/>
+                    <PropertyColumn Property="@(x => x.FullPath)" Title="Path" Width="2fr"/>
                     <TemplateColumn Title="Actions" Width="120px">
                         <FluentButton Appearance="Appearance.Neutral"
-                                     IconStart="@(new Icons.Regular.Size16.ArrowDownload())"
-                                     OnClick="() => DownloadFile(context.FullPath)">
+                                      IconStart="@(new Icons.Regular.Size16.ArrowDownload())"
+                                      OnClick="() => DownloadFile(context.FullPath)">
                             Download
                         </FluentButton>
                     </TemplateColumn>
@@ -61,8 +62,9 @@
         }
         else
         {
-            <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--color-neutral-content-soft);">
-                <FluentIcon Value="@(new Icons.Regular.Size48.OpenFolder())" Style="margin-bottom: 16px;" />
+            <div
+                style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--color-neutral-content-soft);">
+                <FluentIcon Value="@(new Icons.Regular.Size48.OpenFolder())" Style="margin-bottom: 16px;"/>
                 <FluentLabel>Select a folder from the tree to view its files</FluentLabel>
             </div>
         }
@@ -107,40 +109,77 @@
         {
             Id = fullPath,
             Text = name,
-            OnExpandedAsync = OnFolderExpandedAsync,
+            OnExpandedAsync = (item) => OnFolderExpanded(item.CurrentItem),
             Items = new List<TreeViewItem> { new TreeViewItem { Text = "Loading..." } }
         };
         return item;
     }
 
-    private async Task OnFolderExpandedAsync(TreeViewItemExpandedEventArgs e)
+    private async Task OnFolderExpanded(ITreeViewItem item)
     {
-        if (!e.Expanded) return;
+        if (item is null) return;
 
-        var currentItem = e.CurrentItem as TreeViewItem;
-        var items = currentItem?.Items;
-        if (items != null && items.Count() == 1)
+        var treeItem = FindTreeViewItem(_treeItems, item.Id ?? "");
+        if (treeItem != null && treeItem.Expanded)
         {
-            var firstItem = items.First();
-            if (firstItem is TreeViewItem tvi && tvi.Text == "Loading...")
+            var items = treeItem.Items;
+            if (items != null && items.Count() == 1)
             {
-                var path = currentItem.Id ?? "";
-                var children = await NetworkExplorer.GetTreeAsync(path, default);
-                var childList = children.ToList();
-                currentItem.Items = childList.Select(f => CreateTreeItem(f)).ToList();
-                StateHasChanged();
+                var firstItem = items.First();
+                if (firstItem is TreeViewItem tvi && tvi.Text == "Loading...")
+                {
+                    var path = treeItem.Id ?? "";
+                    var children = await NetworkExplorer.GetTreeAsync(path, default);
+                    var childList = children.ToList();
+                    treeItem.Items = childList.Select(CreateTreeItem).ToList();
+                    await InvokeAsync(StateHasChanged);
+                }
             }
         }
 
-        _selectedFolderPath = currentItem?.Id ?? "";
+        _selectedFolderPath = treeItem?.Id ?? "";
         await LoadFilesAsync(_selectedFolderPath);
     }
 
-    private async Task OnTreeItemSelected(ITreeViewItem? item)
+    private async Task OnFolderSelected(FluentTreeItem item)
     {
         if (item is null) return;
+
+        System.Diagnostics.Debug.WriteLine($"OnFolderSelected: {item.Id}");
         _selectedFolderPath = item.Id ?? "";
+
+        var treeItem = FindTreeViewItem(_treeItems, item.Id ?? "");
+        System.Diagnostics.Debug.WriteLine($"treeItem: {(treeItem == null ? "null" : treeItem.Id)}");
+        System.Diagnostics.Debug.WriteLine($"treeItem.Expanded before: {treeItem?.Expanded}");
+
+        if (treeItem != null && !treeItem.Expanded)
+        {
+            treeItem.Expanded = true;
+            var path = treeItem.Id ?? "";
+            var children = await NetworkExplorer.GetTreeAsync(path, default);
+            var newItems = children.Select(f => CreateTreeItem(f)).ToList();
+            var newItemsList = new List<ITreeViewItem>(newItems);
+            treeItem.Items = newItemsList;
+            await InvokeAsync(() => StateHasChanged());
+        }
+
         await LoadFilesAsync(_selectedFolderPath);
+    }
+
+    private TreeViewItem? FindTreeViewItem(IEnumerable<ITreeViewItem> items, string id)
+    {
+        foreach (var item in items)
+        {
+            if (item is TreeViewItem tvi && tvi.Id == id)
+                return tvi;
+            if (item.Items != null)
+            {
+                var found = FindTreeViewItem(item.Items, id);
+                if (found != null) return found;
+            }
+        }
+
+        return null;
     }
 
     private async Task LoadFilesAsync(string path)
@@ -206,4 +245,5 @@
         public string Name { get; init; } = "";
         public string FullPath { get; init; } = "";
     }
+
 }
