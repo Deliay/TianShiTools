@@ -1,102 +1,210 @@
 @page "/vfsexplorer"
 @inject NetworkExplorer NetworkExplorer
+@inject NavigationManager NavigationManager
 
 <PageTitle>VFS Explorer</PageTitle>
 
-<h1>VFS Explorer</h1>
+<div style="display: flex; height: 100%; width: 100%; overflow: hidden;">
+    <div style="width: 280px; min-width: 280px; border-right: 1px solid var(--color-neutral-border-rest); overflow: auto; padding: 8px;">
+        @if (_isLoadingTree)
+        {
+            <FluentProgressRing />
+        }
+        else
+        {
+            <FluentTreeView Items="@_treeItems"
+                            OnExpandedAsync="OnFolderExpandedAsync"
+                            @bind-SelectedItem="_selectedTreeItem"
+                            Size="TreeSize.Small" />
+        }
+    </div>
 
-<div style="display: flex; gap: 1rem; height: calc(100vh - 200px);">
-    <FluentCard Width="250px" Height="100%">
-        <FluentStack Orientation="Orientation.Vertical" Gap="10" Style="padding: 0.5rem;">
-            <FluentButton Icon="@(new Icons.Regular.Size20.ArrowSync())" OnClick="@(() => LoadTree())" Appearance="Appearance.Accent">
-                Refresh
-            </FluentButton>
-            @if (treeItems == null)
+    <div style="flex: 1; overflow: auto; padding: 16px;">
+        @if (_selectedFolderPath is not null)
+        {
+            @if (_isLoadingFiles)
             {
                 <FluentProgressRing />
             }
-            else
+            else if (_files is not null && _files.Any())
             {
-                <div style="overflow-y: auto; flex: 1;">
-                    <FluentTreeView ItemHeight="30">
-                        @foreach (var item in treeItems)
+                <div style="margin-bottom: 16px;">
+                    <FluentBreadcrumb>
+                        <FluentBreadcrumbItem Href="/">Root</FluentBreadcrumbItem>
+                        @foreach (var part in GetBreadcrumbParts(_selectedFolderPath))
                         {
-                            <FluentTreeItem Text="@item" Icon="@GetTreeItemIcon(item)" Selected="selectedPath == item" 
-                                @onclick="() => SelectTreeItem(item)">
-                                @item
-                            </FluentTreeItem>
+                            <FluentBreadcrumbItem>
+                                @part
+                            </FluentBreadcrumbItem>
                         }
-                    </FluentTreeView>
+                    </FluentBreadcrumb>
                 </div>
-            }
-        </FluentStack>
-    </FluentCard>
 
-    <FluentCard Height="100%" Style="flex: 1;">
-        <FluentStack Orientation="Orientation.Vertical" Gap="10" Style="padding: 0.5rem; height: 100%;">
-            <h3 style="margin: 0;">@currentFolder</h3>
-            @if (fileItems == null)
-            {
-                <FluentProgressRing />
-            }
-            else if (!fileItems.Any())
-            {
-                <p>No files in this folder.</p>
+                <FluentDataGrid TGridItem="FileItem"
+                                Items="@(_files.AsQueryable())"
+                                GridTemplateColumns="1fr 2fr 120px"
+                                RowSize="DataGridRowSize.Small">
+                    <PropertyColumn Property="@(x => x.Name)" Title="Name" Sortable="true" />
+                    <PropertyColumn Property="@(x => x.FullPath)" Title="Path" />
+                    <TemplateColumn Title="Actions" Width="120px">
+                        <FluentButton Appearance="Appearance.Neutral"
+                                     IconStart="@(new Icons.Regular.Size16.ArrowDownload())"
+                                     OnClick="() => DownloadFile(context.FullPath)">
+                            Download
+                        </FluentButton>
+                    </TemplateColumn>
+                </FluentDataGrid>
             }
             else
             {
-                <div style="overflow-y: auto; flex: 1;">
-                    <FluentDataGrid Items="@fileItems?.AsQueryable()" TGridItem="string" GridTemplateColumns="1fr" ShowHover="true">
-                        <PropertyColumn Title="File" Property="@(x => x)" />
-                        <TemplateColumn>
-                            <FluentButton Appearance="Appearance.Lightweight" 
-                                Href="@NetworkExplorer.GetFileUrl(context)" 
-                                Target="Target_blank">
-                                Open
-                            </FluentButton>
-                        </TemplateColumn>
-                    </FluentDataGrid>
-                </div>
+                <FluentLabel>No files in this folder</FluentLabel>
             }
-        </FluentStack>
-    </FluentCard>
+        }
+        else
+        {
+            <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--color-neutral-content-soft);">
+                <FluentIcon Value="@(new Icons.Regular.Size48.OpenFolder())" Style="margin-bottom: 16px;" />
+                <FluentLabel>Select a folder from the tree to view its files</FluentLabel>
+            </div>
+        }
+    </div>
 </div>
 
 @code {
-    private IEnumerable<string>? treeItems;
-    private IEnumerable<string>? fileItems;
-    private string? selectedPath;
-    private string currentFolder = "Bundle";
+    private IEnumerable<ITreeViewItem> _treeItems = [];
+    private ITreeViewItem? _selectedTreeItem;
+    private string? _selectedFolderPath;
+    private List<FileItem> _files = [];
+    private bool _isLoadingFiles = false;
+    private bool _isLoadingTree = false;
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadTree();
-        await LoadFiles();
+        await LoadRootAsync();
     }
 
-    private async Task LoadTree()
+    private async Task LoadRootAsync()
     {
-        treeItems = await NetworkExplorer.GetTreeAsync("");
+        _isLoadingTree = true;
         StateHasChanged();
+
+        try
+        {
+            var folders = await NetworkExplorer.GetTreeAsync("", default);
+            var folderList = folders.ToList();
+            _treeItems = folderList.Select(f => CreateTreeItem(f)).ToList();
+        }
+        finally
+        {
+            _isLoadingTree = false;
+            StateHasChanged();
+        }
     }
 
-    private async Task LoadFiles()
+    private TreeViewItem CreateTreeItem(string fullPath)
     {
-        fileItems = await NetworkExplorer.GetFilesAsync(currentFolder);
+        var name = GetFolderName(fullPath);
+        var item = new TreeViewItem
+        {
+            Id = fullPath,
+            Text = name,
+            OnExpandedAsync = OnFolderExpandedAsync,
+            Items = new List<TreeViewItem> { new TreeViewItem { Text = "Loading..." } }
+        };
+        return item;
+    }
+
+    private async Task OnFolderExpandedAsync(TreeViewItemExpandedEventArgs e)
+    {
+        if (!e.Expanded) return;
+
+        var currentItem = e.CurrentItem as TreeViewItem;
+        var items = currentItem?.Items;
+        if (items != null && items.Count() == 1)
+        {
+            var firstItem = items.First();
+            if (firstItem is TreeViewItem tvi && tvi.Text == "Loading...")
+            {
+                var path = currentItem.Id ?? "";
+                var children = await NetworkExplorer.GetTreeAsync(path, default);
+                var childList = children.ToList();
+                currentItem.Items = childList.Select(f => CreateTreeItem(f)).ToList();
+                StateHasChanged();
+            }
+        }
+
+        _selectedFolderPath = currentItem?.Id ?? "";
+        await LoadFilesAsync(_selectedFolderPath);
+    }
+
+    private async Task OnTreeItemSelected(ITreeViewItem? item)
+    {
+        if (item is null) return;
+        _selectedFolderPath = item.Id ?? "";
+        await LoadFilesAsync(_selectedFolderPath);
+    }
+
+    private async Task LoadFilesAsync(string path)
+    {
+        _isLoadingFiles = true;
         StateHasChanged();
+
+        try
+        {
+            var filePaths = await NetworkExplorer.GetFilesAsync(path, default);
+            _files = filePaths.Select(f => new FileItem
+            {
+                Name = GetFileName(f),
+                FullPath = f
+            }).ToList();
+        }
+        catch
+        {
+            _files = [];
+        }
+        finally
+        {
+            _isLoadingFiles = false;
+            StateHasChanged();
+        }
     }
 
-    private async Task SelectTreeItem(string path)
+    private void DownloadFile(string path)
     {
-        selectedPath = path;
-        currentFolder = path;
-        await LoadFiles();
+        var url = NetworkExplorer.GetFileUrl(path);
+        NavigationManager.NavigateTo(url, forceLoad: true);
     }
 
-    private Icon GetTreeItemIcon(string item)
+    private static string GetFolderName(string path)
     {
-        return item.EndsWith('/') 
-            ? new Icons.Regular.Size20.Folder() 
-            : new Icons.Regular.Size20.Document();
+        if (string.IsNullOrEmpty(path))
+            return "Root";
+
+        var lastSlash = path.LastIndexOf('/');
+        return lastSlash >= 0 ? path[(lastSlash + 1)..] : path;
+    }
+
+    private static string GetFileName(string path)
+    {
+        var lastSlash = path.LastIndexOf('/');
+        return lastSlash >= 0 ? path[(lastSlash + 1)..] : path;
+    }
+
+    private static IEnumerable<string> GetBreadcrumbParts(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+            yield break;
+
+        var parts = path.Split('/');
+        foreach (var part in parts)
+        {
+            yield return part;
+        }
+    }
+
+    private class FileItem
+    {
+        public string Name { get; init; } = "";
+        public string FullPath { get; init; } = "";
     }
 }
