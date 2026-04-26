@@ -34,6 +34,7 @@ public static class EndfieldNetworkDataExtensions
             }
 
             services.AddSingleton<NetworkI18NTable>();
+            services.AddSingleton<NetworkExplorer>();
             return services;
         }
     }

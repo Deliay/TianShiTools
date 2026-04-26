@@ -13,20 +13,23 @@
     <PackageVersion Include="BlazorExpress.ChartJS" Version="1.2.2" />
     <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Minio" Version="13.2.1-beta.532" />
     <PackageVersion Include="CommunityToolkit.Aspire.Minio.Client" Version="13.1.1" />
-    <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.5" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.5" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.5" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.5" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.7" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.7" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.7" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.7" />
     <PackageVersion Include="Microsoft.FluentUI.AspNetCore.Components" Version="4.14.1" />
     <PackageVersion Include="Microsoft.FluentUI.AspNetCore.Components.Icons" Version="4.14.1" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.4" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.4" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.7" />
     <PackageVersion Include="ZeroAsh.Private.AnimeStudio.Brief" Version="1.1.4" />
-    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.2.0"/>
+    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.0.7"/>
     <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="10.2.0"/>
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.15.0"/>
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.15.0"/>
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.15.0"/>
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.15.0"/>
+    <PackageVersion Include="Microsoft.AspNetCore.Components" Version="10.0.7" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.15.0"/>
   </ItemGroup>
 </Project>

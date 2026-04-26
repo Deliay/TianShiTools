@@ -16,6 +16,6 @@ public class NetworkI18NTable(HttpClient client, IMemoryCache cache) : NetworkDa
     {
         if (i18n.IsEmpty) return "<EMPTY_I18N>";
 
-        return await base.GetValueAsync(i18n.text, cancellationToken);
+        return await base.GetValueAsync($"/i18n/{Locale}/{i18n.id}", cancellationToken);
     }
 }
