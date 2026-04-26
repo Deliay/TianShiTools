@@ -170,6 +170,15 @@ var expandedAttr = await firstItem.GetAttributeAsync("aria-expanded");
         Assert.That(selectedCount, Is.EqualTo(1), "Should have exactly one selected item");
         Assert.That(afterClickCount, Is.GreaterThan(initialCount), "Clicking folder should expand and show children");
         Assert.That(selectedId, Is.EqualTo("assets"), "Selected folder should be assets");
+
+        await firstItem.ClickAsync();
+        await Task.Delay(2000);
+
+        var afterSecondClickCount = await folderItems.CountAsync();
+        TestContext.WriteLine($"After second click: {afterSecondClickCount} tree items");
+
+        var collapsedAttr = await firstItem.GetAttributeAsync("aria-expanded");
+        TestContext.WriteLine($"First folder aria-expanded after second click: {collapsedAttr}");
     }
 
     [Test]

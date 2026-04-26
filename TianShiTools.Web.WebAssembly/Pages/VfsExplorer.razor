@@ -152,15 +152,23 @@
         System.Diagnostics.Debug.WriteLine($"treeItem: {(treeItem == null ? "null" : treeItem.Id)}");
         System.Diagnostics.Debug.WriteLine($"treeItem.Expanded before: {treeItem?.Expanded}");
 
-        if (treeItem != null && !treeItem.Expanded)
+        if (treeItem != null)
         {
-            treeItem.Expanded = true;
-            var path = treeItem.Id ?? "";
-            var children = await NetworkExplorer.GetTreeAsync(path, default);
-            var newItems = children.Select(f => CreateTreeItem(f)).ToList();
-            var newItemsList = new List<ITreeViewItem>(newItems);
-            treeItem.Items = newItemsList;
-            await InvokeAsync(() => StateHasChanged());
+            if (treeItem.Expanded)
+            {
+                treeItem.Expanded = false;
+                await InvokeAsync(() => StateHasChanged());
+            }
+            else
+            {
+                treeItem.Expanded = true;
+                var path = treeItem.Id ?? "";
+                var children = await NetworkExplorer.GetTreeAsync(path, default);
+                var newItems = children.Select(f => CreateTreeItem(f)).ToList();
+                var newItemsList = new List<ITreeViewItem>(newItems);
+                treeItem.Items = newItemsList;
+                await InvokeAsync(() => StateHasChanged());
+            }
         }
 
         await LoadFilesAsync(_selectedFolderPath);
