@@ -1,0 +1,118 @@
+@inject NetworkExplorer NetworkExplorer
+@inject NavigationManager NavigationManager
+
+@if (string.IsNullOrEmpty(SelectedFolderPath))
+{
+    <div
+        style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--color-neutral-content-soft);">
+        <FluentIcon Value="@(new Icons.Regular.Size48.OpenFolder())" Style="margin-bottom: 16px;"/>
+        <FluentLabel>Select a folder from the tree to view its files</FluentLabel>
+    </div>
+}
+else if (_isLoadingFiles)
+{
+    <FluentProgressRing/>
+}
+else if (_files is not null && _files.Any())
+{
+    <div style="margin-bottom: 16px;">
+        <FluentBreadcrumb>
+            <FluentBreadcrumbItem Href="/">Root</FluentBreadcrumbItem>
+            @foreach (var part in GetBreadcrumbParts(SelectedFolderPath))
+            {
+                <FluentBreadcrumbItem>
+                    @part
+                </FluentBreadcrumbItem>
+            }
+        </FluentBreadcrumb>
+    </div>
+
+    <FluentDataGrid TGridItem="FileItem"
+                    Items="@(_files.AsQueryable())"
+                    RowSize="DataGridRowSize.Small">
+        <PropertyColumn Property="@(x => x.Name)" Title="Name" Sortable="true" Width="1fr"/>
+        <PropertyColumn Property="@(x => x.FullPath)" Title="Path" Width="2fr"/>
+        <TemplateColumn Title="Actions" Width="120px">
+            <FluentButton Appearance="Appearance.Neutral"
+                          IconStart="@(new Icons.Regular.Size16.ArrowDownload())"
+                          OnClick="() => DownloadFile(context.FullPath)">
+                Download
+            </FluentButton>
+        </TemplateColumn>
+    </FluentDataGrid>
+}
+else
+{
+    <div
+        style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--color-neutral-content-soft);">
+        <FluentIcon Value="@(new Icons.Regular.Size48.OpenFolder())" Style="margin-bottom: 16px;"/>
+        <FluentLabel>No files in this folder</FluentLabel>
+    </div>
+}
+
+@code {
+    private List<FileItem> _files = [];
+    private bool _isLoadingFiles = false;
+
+    [Parameter] public required string SelectedFolderPath { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadFilesAsync();
+    }
+
+    private async Task LoadFilesAsync()
+    {
+        _isLoadingFiles = true;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var filePaths = await NetworkExplorer.GetFilesAsync(SelectedFolderPath, default);
+            _files = filePaths.Select(f => new FileItem
+            {
+                Name = GetFileName(f),
+                FullPath = f
+            }).ToList();
+        }
+        catch
+        {
+            _files = [];
+        }
+        finally
+        {
+            _isLoadingFiles = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void DownloadFile(string path)
+    {
+        var url = NetworkExplorer.GetFileUrl(path);
+        NavigationManager.NavigateTo(url, forceLoad: true);
+    }
+
+    private static string GetFileName(string path)
+    {
+        var lastSlash = path.LastIndexOf('/');
+        return lastSlash >= 0 ? path[(lastSlash + 1)..] : path;
+    }
+
+    private static IEnumerable<string> GetBreadcrumbParts(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+            yield break;
+
+        var parts = path.Split('/');
+        foreach (var part in parts)
+        {
+            yield return part;
+        }
+    }
+
+    private class FileItem
+    {
+        public string Name { get; init; } = "";
+        public string FullPath { get; init; } = "";
+    }
+}

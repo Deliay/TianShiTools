@@ -5,18 +5,18 @@
 </FluentTreeView>
 
 @code {
-    private IEnumerable<ITreeViewItem> _list = [];
 
-    private List<ITreeViewItem> Loading =>
-    [
-        new TreeViewItem("-", "Loading", [])
-        {
-            Disabled = true,
-        }
-    ];
+    private static ITreeViewItem LoadingItem = new TreeViewItem("-", "Loading", [])
+    {
+        Disabled = true,
+    };
+    private List<ITreeViewItem> Loading { get; } = [LoadingItem];
 
-    private Icon IconCollapsed = new Icons.Regular.Size20.Folder();
-    private Icon IconExpanded = new Icons.Regular.Size20.FolderOpen();
+    private IEnumerable<ITreeViewItem> _list = [LoadingItem];
+
+
+    private static readonly Icon IconCollapsed = new Icons.Regular.Size20.Folder();
+    private static readonly Icon IconExpanded = new Icons.Regular.Size20.FolderOpen();
     
     private RenderFragment RenderRecursive(IEnumerable<ITreeViewItem> items)
     {

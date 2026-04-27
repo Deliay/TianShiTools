@@ -1,135 +1,24 @@
 @page "/vfsexplorer"
 @using TianShiTools.Web.WebAssembly.Components
-@inject NetworkExplorer NetworkExplorer
-@inject NavigationManager NavigationManager
 
 <PageTitle>VFS Explorer</PageTitle>
 
 <div style="display: flex; height: 100%; width: 100%; overflow: hidden;">
     <div
-        style="width: 280px; min-width: 280px; border-right: 1px solid var(--color-neutral-border-rest); overflow: auto; padding: 8px;">
+        style="width: 280px; min-width: 280px; border-right: 1px solid var(--color-neutral-border-rest); overflow: auto; padding: 4px;">
         <VfsTree SelectedFolderChanged="OnFolderSelectChanged" />
     </div>
 
-    <div style="flex: 1; overflow: auto; padding: 16px;">
-        @if (_selectedFolderPath is not null)
-        {
-            @if (_isLoadingFiles)
-            {
-                <FluentProgressRing/>
-            }
-            else if (_files is not null && _files.Any())
-            {
-                <div style="margin-bottom: 16px;">
-                    <FluentBreadcrumb>
-                        <FluentBreadcrumbItem Href="/">Root</FluentBreadcrumbItem>
-                        @foreach (var part in GetBreadcrumbParts(_selectedFolderPath))
-                        {
-                            <FluentBreadcrumbItem>
-                                @part
-                            </FluentBreadcrumbItem>
-                        }
-                    </FluentBreadcrumb>
-                </div>
-
-                <FluentDataGrid TGridItem="FileItem"
-                                Items="@(_files.AsQueryable())"
-                                RowSize="DataGridRowSize.Small">
-                    <PropertyColumn Property="@(x => x.Name)" Title="Name" Sortable="true" Width="1fr"/>
-                    <PropertyColumn Property="@(x => x.FullPath)" Title="Path" Width="2fr"/>
-                    <TemplateColumn Title="Actions" Width="120px">
-                        <FluentButton Appearance="Appearance.Neutral"
-                                      IconStart="@(new Icons.Regular.Size16.ArrowDownload())"
-                                      OnClick="() => DownloadFile(context.FullPath)">
-                            Download
-                        </FluentButton>
-                    </TemplateColumn>
-                </FluentDataGrid>
-            }
-            else
-            {
-                <FluentLabel>No files in this folder</FluentLabel>
-            }
-        }
-        else
-        {
-            <div
-                style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--color-neutral-content-soft);">
-                <FluentIcon Value="@(new Icons.Regular.Size48.OpenFolder())" Style="margin-bottom: 16px;"/>
-                <FluentLabel>Select a folder from the tree to view its files</FluentLabel>
-            </div>
-        }
+    <div style="flex: 1; overflow: auto; padding: 8px;">
+        <VfsFileList SelectedFolderPath="@_selectedFolderPath" />
     </div>
 </div>
 
 @code {
-    private IEnumerable<ITreeViewItem> _treeItems = [];
     private string? _selectedFolderPath;
-    private List<FileItem> _files = [];
-    private bool _isLoadingFiles = false;
-    
-    private async Task LoadFilesAsync(string path)
+
+    private void OnFolderSelectChanged(string folder)
     {
-        _isLoadingFiles = true;
-        await InvokeAsync(StateHasChanged);
-
-        try
-        {
-            var filePaths = await NetworkExplorer.GetFilesAsync(path, default);
-            _files = filePaths.Select(f => new FileItem
-            {
-                Name = GetFileName(f),
-                FullPath = f
-            }).ToList();
-        }
-        catch
-        {
-            _files = [];
-        }
-        finally
-        {
-            _isLoadingFiles = false;
-            await InvokeAsync(StateHasChanged);
-        }
+        _selectedFolderPath = folder;
     }
-
-    private void DownloadFile(string path)
-    {
-        var url = NetworkExplorer.GetFileUrl(path);
-        NavigationManager.NavigateTo(url, forceLoad: true);
-    }
-
-    private static string GetFileName(string path)
-    {
-        var lastSlash = path.LastIndexOf('/');
-        return lastSlash >= 0 ? path[(lastSlash + 1)..] : path;
-    }
-
-    private static IEnumerable<string> GetBreadcrumbParts(string path)
-    {
-        if (string.IsNullOrEmpty(path))
-            yield break;
-
-        var parts = path.Split('/');
-        foreach (var part in parts)
-        {
-            yield return part;
-        }
-    }
-
-    private class FileItem
-    {
-        public string Name { get; init; } = "";
-        public string FullPath { get; init; } = "";
-    }
-
-    private async Task OnFolderSelectChanged(string folder)
-    {
-        if (folder != _selectedFolderPath)
-        {
-            _selectedFolderPath = folder;
-            await LoadFilesAsync(folder);
-        }
-    }
-
 }

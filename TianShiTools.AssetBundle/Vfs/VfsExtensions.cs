@@ -7,6 +7,8 @@ using TianShiTools.AssetBundle.Vfs.Visitor;
 
 namespace TianShiTools.AssetBundle.Vfs;
 
+public delegate Stream Extractor(in FVFBlockFileInfo file, VfsBlock block, AssetInfo asset);
+
 public static class VfsExtensions
 {
     extension(VfsBlock block)
@@ -68,6 +70,12 @@ public static class VfsExtensions
         }
     }
     
+    public static readonly IReadOnlyDictionary<string, Extractor> Extractors = new Dictionary<string, Extractor>()
+    {
+        { ".png", ExtractTextureAsWebP },
+        { ".tga", ExtractTextureAsWebP },
+    };
+
     extension(in FVFBlockFileInfo file)
     {
         public byte[] GetNonce(int version)
@@ -108,7 +116,7 @@ public static class VfsExtensions
         {
             return Path.GetExtension(assetInfo.Path) switch
             {
-                ".png" => file.ExtractTextureAsWebP(block, assetInfo),
+                ".png" or ".tga" => file.ExtractTextureAsWebP(block, assetInfo),
                 _ => throw new NotSupportedException()
             };
         }
