@@ -182,7 +182,7 @@
     private bool HasBloc => _hasBloc;
     private BlocData Bloc => _bloc;
     private string Avatar => $"assets/{Character.GetIconAvatar()}";
-    private string ProfAvatar => $"assets/{Character.profession.Avatar}.webp";
+    private string ProfAvatar => RemoteAssets.GetProfessionIconUrl(Character.profession);
     private string MainAttrAvatar => $"assets/{Character.mainAttrType.Avatar}.webp";
     private string SubAttrAvatar => $"assets/{Character.subAttrType.Avatar}.webp";
     private string WeaponAvatar => $"assets/{Character.weaponType.Avatar}.webp";

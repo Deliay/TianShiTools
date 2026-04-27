@@ -10,4 +10,8 @@ public static class RemoteAssets
     {
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/attributeicon/icon_attribute_{attributeType.ToString().ToLower()}.png";
     }
+    public static string GetProfessionIconUrl(ProfessionType type)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/charprofessionicon/icon_profession_{(int)type}.png";
+    }
 }

@@ -17,6 +17,8 @@ public static class DataTableBrief
             character.profession,
             character.weaponType,
             character.sortOrder,
+            character.mainAttrType,
+            character.subAttrType,
         };
     }
     private static object ExtractWeaponBrief(object obj)

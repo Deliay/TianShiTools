@@ -45,6 +45,6 @@
 
     private string GetAvatar(ProfessionType type)
     {
-        return $"assets/{type.Avatar}.webp";
+        return RemoteAssets.GetProfessionIconUrl(type);
     }
 }

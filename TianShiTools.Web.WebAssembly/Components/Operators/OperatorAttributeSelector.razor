@@ -57,10 +57,23 @@
     [Parameter] public IEnumerable<AttributeType>? AttributeTypes { get; set; }
     [Parameter] public EventCallback<IEnumerable<AttributeType>> AttributeTypesChanged { get; set; }
 
+
+    protected override async Task OnParametersSetAsync()
+    {
+        foreach (var attrType in AttributeTypes ?? [])
+        {
+            if (AttrShowI18N.ContainsKey(attrType)) continue;
+            
+            var showConfig = await AttrShowTable.GetValueAsync($"{(int)attrType}");
+            AttrShowI18N[attrType] = showConfig.list.First(i => !i.name.IsEmpty).name;
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         foreach (var attrType in AllowedAttributeTypes)
         {
+            if (AttrShowI18N.ContainsKey(attrType)) continue;
             var showConfig = await AttrShowTable.GetValueAsync($"{(int)attrType}");
             AttrShowI18N[attrType] = showConfig.list.First(i => !i.name.IsEmpty).name;
         }
@@ -78,6 +91,6 @@
 
     private I18nRef GetDisplayI18NRef(AttributeType type)
     {
-        return AttrShowI18N[type];
+        return AttrShowI18N.ContainsKey(type) ? AttrShowI18N[type] : default;
     }
 }

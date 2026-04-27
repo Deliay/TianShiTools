@@ -18,4 +18,8 @@
   <ItemGroup>
     <ProjectReference Include="..\TianShiTools.Database\TianShiTools.Database.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="Components\Pages\OperatorPreview.razor" />
+  </ItemGroup>
 </Project>

@@ -47,8 +47,8 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var allChars = await CharacterTable.GetAllAsync();
-        _characters = allChars.Values
+        var allChars = await CharacterTable.GetBriefAllAsync();
+        _characters = allChars
             .Where(d => ProfessionTypes is null || ProfessionTypes.Contains(d.profession))
             .Where(d => Rarities.Contains(d.rarity))
             .Where(d => MainAttrTypes is null || MainAttrTypes.Contains(d.mainAttrType))
