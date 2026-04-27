@@ -32,4 +32,14 @@ public static class RemoteAssets
     {
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/weaponexhibit/icon_weapontype_{(int)weaponType:00}.png";
     }
+
+    public static string GetCharacterTypeIcon(in CharacterType charType)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/elementicon/{charType.icon}.png";
+    }
+
+    public static string GetCharacterTypeIcon(string talent)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/talenttreeicon/icon_talenttree_{talent}.png";
+    }
 }

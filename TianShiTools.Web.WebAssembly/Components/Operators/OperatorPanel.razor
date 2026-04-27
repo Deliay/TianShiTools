@@ -186,7 +186,7 @@
     private string MainAttrAvatar => RemoteAssets.GetAttributeIconUrl(Character.mainAttrType);
     private string SubAttrAvatar => RemoteAssets.GetAttributeIconUrl(Character.subAttrType);
     private string WeaponAvatar => RemoteAssets.GetWeaponTypeIcon(Character.weaponType);
-    private string CharTypeAvatar => $"assets/{CharType.icon}.webp";
+    private string CharTypeAvatar => RemoteAssets.GetCharacterTypeIcon(in _charType);
     private IEnumerable<CharacterTalentNode> Talents => Growth.talentNodeMap.Values;
 
     private CharProfession _prof;
