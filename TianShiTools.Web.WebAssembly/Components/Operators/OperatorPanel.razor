@@ -100,7 +100,7 @@
                 @if (!Character.IsEndmin)
                 {
                     <FluentGridItem Style="padding-top: 2rem;">
-                        <ItemPanel ItemId="@CharacterId" ShowAmount="false"/>
+                        <ItemPanel ItemId="@($"item_{CharacterId}")" ShowAmount="false"/>
                     </FluentGridItem>
                 }
                 @if (WpnRecommend.weaponIds1 is { Length: > 0 })
@@ -185,7 +185,7 @@
     private string ProfAvatar => RemoteAssets.GetProfessionIconUrl(Character.profession);
     private string MainAttrAvatar => RemoteAssets.GetAttributeIconUrl(Character.mainAttrType);
     private string SubAttrAvatar => RemoteAssets.GetAttributeIconUrl(Character.subAttrType);
-    private string WeaponAvatar => $"assets/{Character.weaponType.Avatar}.webp";
+    private string WeaponAvatar => RemoteAssets.GetWeaponTypeIcon(Character.weaponType);
     private string CharTypeAvatar => $"assets/{CharType.icon}.webp";
     private IEnumerable<CharacterTalentNode> Talents => Growth.talentNodeMap.Values;
 

@@ -1,5 +1,6 @@
 @inject NetworkExplorer NetworkExplorer
 @inject NavigationManager NavigationManager
+@inject IJSRuntime JS
 @using System.Text.RegularExpressions
 
 @if (string.IsNullOrEmpty(SelectedFolderPath))
@@ -35,31 +36,87 @@ else if (_filteredFiles.Count > 0)
                       Style="width: 300px;"/>
     </div>
 
-    <FluentDataGrid TGridItem="FileItem"
-                    Items="@(_pagedFiles.AsQueryable())"
-                    RowSize="DataGridRowSize.Small">
-        <PropertyColumn Property="@(x => x.Name)" Title="Name" Sortable="true" Width="1fr"/>
-        <PropertyColumn Property="@(x => x.FullPath)" Title="Path" Width="2fr"/>
-        <TemplateColumn Title="Actions" Width="120px">
-            @{
-                var isExtractable = IsExtractable(context.FullPath);
-                var buttonId = $"download-btn-{context.FullPath.GetHashCode()}";
-            }
-            @if (!isExtractable)
+    <div style="margin-bottom: 16px; display: flex; gap: 8px; align-items: center;">
+        <FluentButton Appearance="@(_viewMode == "details" ? Appearance.Accent : Appearance.Neutral)"
+                      IconStart="@(new Icons.Regular.Size16.List())"
+                      OnClick="@(() => ToggleViewMode("details"))">
+            Details
+        </FluentButton>
+        <FluentButton Appearance="@(_viewMode == "icon" ? Appearance.Accent : Appearance.Neutral)"
+                      IconStart="@(new Icons.Regular.Size16.Grid())"
+                      OnClick="@(() => ToggleViewMode("icon"))">
+            Icon
+        </FluentButton>
+    </div>
+
+    @if (_viewMode == "icon")
+    {
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; margin-bottom: 16px;">
+            @foreach (var file in _pagedFiles)
             {
-                <FluentTooltip Anchor="@buttonId">
-                    Download not supported. Supported types: @string.Join(", ", _extractableTypes)
-                </FluentTooltip>
+                var isPreviewable = IsPreviewable(file.FullPath);
+                var isExtractable = IsExtractable(file.FullPath);
+                <div style="display: flex; flex-direction: column; align-items: center; padding: 12px; border: 1px solid var(--color-neutral-border-rest); border-radius: 4px; background: var(--color-neutral-fill-rest);">
+                    @if (isPreviewable)
+                    {
+                        <img src="@NetworkExplorer.GetFileUrl(file.FullPath)"
+                             style="max-width: 120px; max-height: 120px; object-fit: contain; margin-bottom: 8px;"
+                             alt="@file.Name" />
+                    }
+                    else
+                    {
+                        <FluentIcon Value="@(new Icons.Regular.Size48.Document())" Style="margin-bottom: 8px;"/>
+                    }
+                    <span style="font-size: 12px; text-align: center; word-break: break-all; margin-bottom: 8px; max-height: 36px; overflow: hidden;" title="@file.Name">@file.Name</span>
+                    @{
+                        var buttonId = $"download-btn-{file.FullPath.GetHashCode()}";
+                    }
+                    @if (!isExtractable)
+                    {
+                        <FluentTooltip Anchor="@buttonId">
+                            Download not supported. Supported types: @string.Join(", ", _extractableTypes)
+                        </FluentTooltip>
+                    }
+                    <FluentButton Id="@buttonId"
+                                  Appearance="Appearance.Neutral"
+                                  IconStart="@(new Icons.Regular.Size16.ArrowDownload())"
+                                  Disabled="@(!isExtractable)"
+                                  OnClick="() => DownloadFile(file.FullPath)"
+                                  Style="width: 100%;">
+                        Download
+                    </FluentButton>
+                </div>
             }
-            <FluentButton Id="@buttonId"
-                          Appearance="Appearance.Neutral"
-                          IconStart="@(new Icons.Regular.Size16.ArrowDownload())"
-                          Disabled="@(!isExtractable)"
-                          OnClick="() => DownloadFile(context.FullPath)">
-                Download
-            </FluentButton>
-        </TemplateColumn>
-    </FluentDataGrid>
+        </div>
+    }
+    else
+    {
+        <FluentDataGrid TGridItem="FileItem"
+                        Items="@(_pagedFiles.AsQueryable())"
+                        RowSize="DataGridRowSize.Small">
+            <PropertyColumn Property="@(x => x.Name)" Title="Name" Sortable="true" Width="1fr"/>
+            <PropertyColumn Property="@(x => x.FullPath)" Title="Path" Width="2fr"/>
+            <TemplateColumn Title="Actions" Width="120px">
+                @{
+                    var isExtractable = IsExtractable(context.FullPath);
+                    var buttonId = $"download-btn-{context.FullPath.GetHashCode()}";
+                }
+                @if (!isExtractable)
+                {
+                    <FluentTooltip Anchor="@buttonId">
+                        Download not supported. Supported types: @string.Join(", ", _extractableTypes)
+                    </FluentTooltip>
+                }
+                <FluentButton Id="@buttonId"
+                              Appearance="Appearance.Neutral"
+                              IconStart="@(new Icons.Regular.Size16.ArrowDownload())"
+                              Disabled="@(!isExtractable)"
+                              OnClick="() => DownloadFile(context.FullPath)">
+                    Download
+                </FluentButton>
+            </TemplateColumn>
+        </FluentDataGrid>
+    }
 
     @if (_filteredFiles.Count > PageSize)
     {
@@ -103,7 +160,7 @@ else
 }
 
 @code {
-    private const int PageSize = 100;
+    private const int PageSize = 30;
     private List<FileItem> _files = [];
     private List<FileItem> _filteredFiles = [];
     private List<FileItem> _pagedFiles = [];
@@ -111,6 +168,8 @@ else
     private HashSet<string> _extractableTypes = [];
     private PaginationState _paginationState = new() { ItemsPerPage = PageSize };
     private string _searchText = "";
+    private string _viewMode = "details";
+    private const string StorageKey = "vfsexplorer_viewmode";
 
     [Parameter] public required string SelectedFolderPath { get; set; }
 
@@ -118,6 +177,36 @@ else
     {
         _extractableTypes = await NetworkExplorer.GetExtractableTypes(default);
         _paginationState.TotalItemCountChanged += OnTotalItemCountChanged;
+        await LoadViewModeAsync();
+    }
+
+    private async Task LoadViewModeAsync()
+    {
+        try
+        {
+            var result = await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey);
+            if (!string.IsNullOrEmpty(result) && (result == "details" || result == "icon"))
+            {
+                _viewMode = result;
+            }
+        }
+        catch { }
+    }
+
+    private async Task SaveViewModeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", StorageKey, _viewMode);
+        }
+        catch { }
+    }
+
+    private async Task ToggleViewMode(string mode)
+    {
+        _viewMode = mode;
+        await SaveViewModeAsync();
+        await InvokeAsync(StateHasChanged);
     }
 
     public void Dispose()
@@ -202,6 +291,13 @@ else
     {
         var extension = Path.GetExtension(path);
         return _extractableTypes.Contains(extension, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static bool IsPreviewable(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".tga", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string GetFileName(string path)
