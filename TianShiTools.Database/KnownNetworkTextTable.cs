@@ -117,20 +117,10 @@ public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table)
         "virtual_mouse_hint_add",
     ];
 
-    private readonly Dictionary<string, I18nRef> _values = [];
+    private IReadOnlyDictionary<string, I18nRef> _values = new Dictionary<string, I18nRef>();
 
     public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
     {
-        foreach (var key in _keys)
-        {
-            try
-            {
-                _values[key] = await table.GetValueAsync(key, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Failed to load key '{key}': {ex.Message}");
-            }
-        }
+        _values = await table.GetAllAsync(cancellationToken);
     }
 }
