@@ -14,4 +14,17 @@ public static class RemoteAssets
     {
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/charprofessionicon/icon_profession_{(int)type}.png";
     }
+    public static string GetCharacterRoundIconUrl(in Character character)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/charroundicon/icon_round_{character.RealCharacterId}.png";
+    }
+    public static string GetCharacterIconUrl(in Character character)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/charicon/icon_{character.RealCharacterId}.png";
+    }
+
+    public static string GetItemIcon(string itemId)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/itemicon/{itemId}.png";
+    }
 }

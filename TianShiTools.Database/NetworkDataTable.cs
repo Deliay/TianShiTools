@@ -50,7 +50,14 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
 
     protected virtual async ValueTask<TData?> GetValueCoreAsync(string key, CancellationToken cancellationToken = default)
     {
-        return await client.GetFromJsonAsync<TData>(GetTableKeyPath(key), cancellationToken);
+        try
+        {
+            return await client.GetFromJsonAsync<TData>(GetTableKeyPath(key), cancellationToken);
+        }
+        catch
+        {
+            return default;
+        }
     }
     
     public virtual async ValueTask<HashSet<string>> GetKeysAsync(CancellationToken cancellationToken = default)

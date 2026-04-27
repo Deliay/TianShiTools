@@ -53,7 +53,7 @@ public readonly record struct Character(
             .First((attr) => attr.Attribute.attrs.Any(p => p.attrType == type && p.attrValue == value));
     }
 
-    private string RealCharacterId => charId == "chr_9000_endmin" ? "chr_0003_endminf" : charId;
+    public string RealCharacterId => charId == "chr_9000_endmin" ? "chr_0003_endminf" : charId;
 
     public string GetIconRoundAvatar()
     {
