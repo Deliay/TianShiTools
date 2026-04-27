@@ -76,6 +76,15 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
         }))!;
     }
 
+    public async ValueTask<IReadOnlyDictionary<string, TData>> GetAllAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return (await cache.GetOrCreateAsync(GetTableBriefKey(), async (_) =>
+        {
+            return await client.GetFromJsonAsync<Dictionary<string, TData>>($"table/{TableName}/all", cancellationToken);
+        }))!;
+    }
+
     public async ValueTask<bool> ContainsKeyAsync(string key, CancellationToken cancellationToken = default)
     {
         return (await GetKeysAsync(cancellationToken)).Contains(key);
