@@ -13,7 +13,7 @@ else if (_isLoadingFiles)
 {
     <FluentProgressRing/>
 }
-else if (_files.Count > 0)
+else if (_filteredFiles.Count > 0)
 {
     <div style="margin-bottom: 16px;">
         <FluentBreadcrumb>
@@ -25,6 +25,13 @@ else if (_files.Count > 0)
                 </FluentBreadcrumbItem>
             }
         </FluentBreadcrumb>
+    </div>
+
+    <div style="margin-bottom: 16px;">
+        <FluentSearch Value="@_searchText"
+                      ValueChanged="OnSearchTextChanged"
+                      Placeholder="Search by path..."
+                      Style="width: 300px;"/>
     </div>
 
     <FluentDataGrid TGridItem="FileItem"
@@ -53,7 +60,7 @@ else if (_files.Count > 0)
         </TemplateColumn>
     </FluentDataGrid>
 
-    @if (_files.Count > PageSize)
+    @if (_filteredFiles.Count > PageSize)
     {
         <FluentPaginator State="@_paginationState" CurrentPageIndexChanged="async (index) => { await _paginationState.SetCurrentPageIndexAsync(index); UpdatePagedFiles(); }"/>
     }
@@ -70,10 +77,12 @@ else
 @code {
     private const int PageSize = 100;
     private List<FileItem> _files = [];
+    private List<FileItem> _filteredFiles = [];
     private List<FileItem> _pagedFiles = [];
     private bool _isLoadingFiles = false;
     private HashSet<string> _extractableTypes = [];
     private PaginationState _paginationState = new() { ItemsPerPage = PageSize };
+    private string _searchText = "";
 
     [Parameter] public required string SelectedFolderPath { get; set; }
 
@@ -96,7 +105,7 @@ else
     private void UpdatePagedFiles()
     {
         var startIndex = _paginationState.CurrentPageIndex * PageSize;
-        _pagedFiles = _files.Skip(startIndex).Take(PageSize).ToList();
+        _pagedFiles = _filteredFiles.Skip(startIndex).Take(PageSize).ToList();
     }
 
     protected override async Task OnParametersSetAsync()
@@ -117,12 +126,13 @@ else
                 Name = GetFileName(f),
                 FullPath = f
             }).ToList();
-            await _paginationState.SetTotalItemCountAsync(_files.Count);
-            UpdatePagedFiles();
+            await _paginationState.SetTotalItemCountAsync(_filteredFiles.Count);
+            UpdateFilteredFiles();
         }
         catch
         {
             _files = [];
+            _filteredFiles = [];
             _pagedFiles = [];
             await _paginationState.SetTotalItemCountAsync(0);
         }
@@ -131,6 +141,21 @@ else
             _isLoadingFiles = false;
             await InvokeAsync(StateHasChanged);
         }
+    }
+
+    private async Task OnSearchTextChanged(string value)
+    {
+        _searchText = value;
+        await _paginationState.SetCurrentPageIndexAsync(0);
+        UpdateFilteredFiles();
+    }
+
+    private void UpdateFilteredFiles()
+    {
+        _filteredFiles = string.IsNullOrWhiteSpace(_searchText)
+            ? _files
+            : _files.Where(f => f.FullPath.Contains(_searchText, StringComparison.OrdinalIgnoreCase)).ToList();
+        UpdatePagedFiles();
     }
 
     private void DownloadFile(string path)
