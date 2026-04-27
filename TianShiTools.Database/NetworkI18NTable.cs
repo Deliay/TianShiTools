@@ -12,7 +12,7 @@ public class NetworkI18NTable(HttpClient client, IMemoryCache cache) : NetworkDa
         return $"I18nTextTable_{Locale}";
     }
 
-    public async ValueTask<string?> GetStringAsync(I18nRef i18n, CancellationToken cancellationToken = default)
+    public async ValueTask<string> GetStringAsync(I18nRef i18n, CancellationToken cancellationToken = default)
     {
         if (i18n.IsEmpty) return "<EMPTY_I18N>";
 

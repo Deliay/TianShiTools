@@ -1,0 +1,18 @@
+<div class="rich-overlay">
+    @ChildContent
+    <div class="anchor" style="@OverlayInnerStyle"></div>
+    <div class="background" @onclick="OnOverlayClicked"></div>
+</div>
+
+@code {
+    [Parameter] public required RenderFragment ChildContent { get; set; }
+    [Parameter] public EventCallback OnDismissed { get; set; }
+    [Parameter] public string? InteractiveId { get; set; }
+
+    private string OverlayInnerStyle => $"position-anchor: --{InteractiveId};";
+
+    private Task OnOverlayClicked(MouseEventArgs obj)
+    {
+        return OnDismissed.InvokeAsync();
+    }
+}
