@@ -66,12 +66,39 @@ else if (_filteredFiles.Count > 0)
         <FluentPaginator State="@_paginationState" CurrentPageIndexChanged="async (index) => { await _paginationState.SetCurrentPageIndexAsync(index); UpdatePagedFiles(); }"/>
     }
 }
-else
+else if (_files.Count == 0)
 {
     <div
         style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--color-neutral-content-soft);">
         <FluentIcon Value="@(new Icons.Regular.Size48.OpenFolder())" Style="margin-bottom: 16px;"/>
         <FluentLabel>No files in this folder</FluentLabel>
+    </div>
+}
+else
+{
+    <div style="margin-bottom: 16px;">
+        <FluentBreadcrumb>
+            <FluentBreadcrumbItem Href="/">Root</FluentBreadcrumbItem>
+            @foreach (var part in GetBreadcrumbParts(SelectedFolderPath))
+            {
+                <FluentBreadcrumbItem>
+                    @part
+                </FluentBreadcrumbItem>
+            }
+        </FluentBreadcrumb>
+    </div>
+
+    <div style="margin-bottom: 16px;">
+        <FluentSearch Value="@_searchText"
+                      ValueChanged="OnSearchTextChanged"
+                      Placeholder="Search by path..."
+                      Style="width: 300px;"/>
+    </div>
+
+    <div
+        style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 200px; color: var(--color-neutral-content-soft);">
+        <FluentIcon Value="@(new Icons.Regular.Size48.Search())" Style="margin-bottom: 16px;"/>
+        <FluentLabel>No files matching "@_searchText"</FluentLabel>
     </div>
 }
 
