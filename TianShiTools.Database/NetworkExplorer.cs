@@ -49,6 +49,18 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
         }))!;
     }
 
+    public async ValueTask<HashSet<string>> GetExtractableTypes(CancellationToken cancellationToken = default)
+    {
+        return (await cache.GetOrCreateAsync($"extractable_types", async _ =>
+        {
+            var list = await client.GetFromJsonAsAsyncEnumerable<string>($"/vfs/extractable_types", cancellationToken)
+                .Cast<string>()
+                .ToHashSetAsync(cancellationToken: cancellationToken);
+
+            return list;
+        }))!;
+    }
+    
     /// <summary>
     /// 获取指定文件的完整下载URL
     /// </summary>
