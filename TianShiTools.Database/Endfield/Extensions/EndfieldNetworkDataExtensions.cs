@@ -21,12 +21,9 @@ public static class EndfieldNetworkDataExtensions
         public IServiceCollection AddNetworkDataTable()
         {
             services.AddMemoryCache();
-            var baseType = typeof(NetworkDataTable<>);
+            var baseType = typeof(NetworkDataTable<,>);
             var allTypes = EndfieldDataExtensions.GetAllDataTableTypes()
-                .Select(t =>
-                    t.BaseType!.GenericTypeArguments[1] ??
-                    throw new InvalidOperationException("A non DataTable loaded"))
-                .Select(t => baseType.MakeGenericType(t));
+                .Select(t => baseType.MakeGenericType(t.BaseType!.GenericTypeArguments[0], t.BaseType!.GenericTypeArguments[1]));
             
             foreach (var type in allTypes)
             {
@@ -35,7 +32,16 @@ public static class EndfieldNetworkDataExtensions
 
             services.AddSingleton<NetworkI18NTable>();
             services.AddSingleton<NetworkExplorer>();
+            services.AddSingleton<KnownNetworkTextTable>();
             return services;
+        }
+    }
+
+    extension(IServiceProvider services)
+    {
+        public async ValueTask ConfigureEndfieldNetworkData()
+        {
+            await services.GetRequiredService<KnownNetworkTextTable>().InitializeAsync();
         }
     }
 }

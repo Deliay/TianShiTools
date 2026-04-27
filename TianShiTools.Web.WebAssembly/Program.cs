@@ -12,4 +12,7 @@ builder.Services.AddNetworkDataTable();
 builder.Services.AddMemoryCache();
 builder.Services.AddFluentUIComponents();
 
-await builder.Build().RunAsync();
+var app = builder.Build();
+await app.Services.ConfigureEndfieldNetworkData();
+
+await app.RunAsync();

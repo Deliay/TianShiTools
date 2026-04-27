@@ -1,0 +1,83 @@
+@inject KnownNetworkTextTable Texts
+@inject NetworkDataTable<AttributeShowConfigTable, AttributeShowConfigList> AttrShowTable
+
+<FluentAutocomplete TOption="AttributeType"
+                    OnOptionsSearch="OnSearch"
+                    @bind-SelectedOptions:get="AttributeTypes"
+                    @bind-SelectedOptions:set="AttributeTypesChanged"
+                    Multiple="true"
+                    AutoComplete="off"
+                    KeepOpen="true"
+                    MaximumSelectedOptions="int.MaxValue"
+                    MaxAutoHeight="5rem"
+                    Embedded="true">
+    <LabelTemplate>
+        @if (IsMainAttribute)
+        {
+            <I18NText TextRef="@Texts.MainAttribute"/>
+        }
+        else
+        {
+            <I18NText TextRef="@Texts.SubAttribute"/>
+        }
+    </LabelTemplate>
+    <SelectedOptionTemplate>
+        <FluentBadge>
+            <FluentStack>
+                <img style="width: 1rem" alt="chara_type_icon"
+                     src="@(RemoteAssets.GetAttributeIconUrl(context))"/>
+                <I18NText TextRef="@GetDisplayI18NRef(context)"/>
+            </FluentStack>
+        </FluentBadge>
+    </SelectedOptionTemplate>
+    <OptionTemplate>
+        <FluentBadge>
+            <FluentStack>
+                <img style="width: 1rem" alt="chara_type_icon"
+                     src="@(RemoteAssets.GetAttributeIconUrl(context))"/>
+                <I18NText TextRef="@GetDisplayI18NRef(context)"/>
+            </FluentStack>
+        </FluentBadge>
+    </OptionTemplate>
+</FluentAutocomplete>
+
+@code {
+
+    public static IEnumerable<AttributeType> AllowedAttributeTypes => 
+    [
+        AttributeType.Agi,
+        AttributeType.Str,
+        AttributeType.Will,
+        AttributeType.Wisd
+    ];
+
+    private static readonly Dictionary<AttributeType, I18nRef> AttrShowI18N = [];
+
+    [Parameter] public bool IsMainAttribute { get; set; } = true;
+    [Parameter] public IEnumerable<AttributeType>? AttributeTypes { get; set; }
+    [Parameter] public EventCallback<IEnumerable<AttributeType>> AttributeTypesChanged { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        foreach (var attrType in AllowedAttributeTypes)
+        {
+            var showConfig = await AttrShowTable.GetValueAsync($"{(int)attrType}");
+            AttrShowI18N[attrType] = showConfig.list.First(i => !i.name.IsEmpty).name;
+        }
+
+        if (AttributeTypes is null || !AttributeTypes.Any())
+        {
+            AttributeTypes = AttrShowI18N.Keys;
+        }
+    }
+
+    private void OnSearch(OptionsSearchEventArgs<AttributeType> obj)
+    {
+        obj.Items = AllowedAttributeTypes;
+    }
+
+    private I18nRef GetDisplayI18NRef(AttributeType type)
+    {
+        return AttrShowI18N[type];
+    }
+}

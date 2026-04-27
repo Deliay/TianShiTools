@@ -1,9 +1,20 @@
+using System.ComponentModel.Design;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace TianShiTools.Database;
 
-public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
+public class NetworkDataTable<TTable, TData>(HttpClient client, IMemoryCache cache)
+    : NetworkDataTable<TData>(client, cache)
+    where TTable : DataTable<TTable, TData>
+{
+    protected override string GetTableName()
+    {
+        return typeof(TTable).Name;
+    }
+}
+
+public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache) 
 {
     protected virtual string GetTableBriefKey()
     {
@@ -25,23 +36,36 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
         return $"{TableName}_{key}";
     }
 
+    protected virtual string GetTablePath()
+    {
+        return $"table/{TableName}";
+    }
+
+    protected virtual string GetTableKeyPath(string key)
+    {
+        return $"table/{TableName}/{key}";
+    }
+
     private string TableName => GetTableName();
 
-    public async ValueTask<HashSet<string>> GetKeysAsync(CancellationToken cancellationToken = default)
+    protected virtual async ValueTask<TData?> GetValueCoreAsync(string key, CancellationToken cancellationToken = default)
+    {
+        return await client.GetFromJsonAsync<TData>(GetTableKeyPath(key), cancellationToken);
+    }
+    
+    public virtual async ValueTask<HashSet<string>> GetKeysAsync(CancellationToken cancellationToken = default)
     {
         return await cache.GetOrCreateAsync(GetTableCacheKey(), async (_) =>
         {
-            return await client.GetFromJsonAsync<HashSet<string>>($"table/{TableName}", cancellationToken)
+            return await client.GetFromJsonAsync<HashSet<string>>(GetTablePath(), cancellationToken)
                 ?? [];
         }) ?? [];
     }
 
     public async ValueTask<TData> GetValueAsync(string key, CancellationToken cancellationToken = default)
     {
-        return (await cache.GetOrCreateAsync(GetTableItemCacheKey(key), async (_) =>
-        {
-            return await client.GetFromJsonAsync<TData>($"table/{TableName}/{key}", cancellationToken);
-        }))!;
+        return (await cache.GetOrCreateAsync(GetTableItemCacheKey(key),
+            async (_) => await GetValueCoreAsync(key, cancellationToken)))!;
     }
 
     public async ValueTask<IEnumerable<TData>> GetBriefAllAsync(CancellationToken cancellationToken = default)

@@ -1,5 +1,4 @@
-@using TianShiTools.Database.Endfield.Data
-@inject NetworkDataTable<HyperlinkText> Hyperlinks
+@inject NetworkDataTable<HyperlinkTextTable, HyperlinkText> Hyperlinks
 @inject NetworkI18NTable I18N
 
 <span id="@TagId" @onmousedown="CallbackOnTextClicked" style="cursor: pointer">

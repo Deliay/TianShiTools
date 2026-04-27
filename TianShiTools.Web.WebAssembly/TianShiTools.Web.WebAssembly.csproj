@@ -18,10 +18,4 @@
   <ItemGroup>
     <ProjectReference Include="..\TianShiTools.Database\TianShiTools.Database.csproj" />
   </ItemGroup>
-
-  <ItemGroup>
-    <AdditionalFiles Include="Components\Texts\I18NText.razor" />
-    <AdditionalFiles Include="Components\Texts\RichTextTooltip.razor" />
-  </ItemGroup>
-
 </Project>

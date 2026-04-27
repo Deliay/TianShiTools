@@ -180,9 +180,15 @@ else
 
     private void UpdateFilteredFiles()
     {
-        _filteredFiles = string.IsNullOrWhiteSpace(_searchText)
-            ? _files
-            : _files.Where(f => Regex.IsMatch(f.FullPath, _searchText, RegexOptions.IgnoreCase | RegexOptions.ECMAScript)).ToList();
+        if (string.IsNullOrWhiteSpace(_searchText))
+        {
+            _filteredFiles = _files;
+        }
+        else
+        {
+            _filteredFiles = _files.Where(f =>
+                Regex.IsMatch(f.Name, _searchText, RegexOptions.IgnoreCase | RegexOptions.ECMAScript)).ToList();
+        }
         UpdatePagedFiles();
     }
 
