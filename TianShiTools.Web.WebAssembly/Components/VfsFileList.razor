@@ -182,7 +182,7 @@ else
     {
         _filteredFiles = string.IsNullOrWhiteSpace(_searchText)
             ? _files
-            : _files.Where(f => Regex.IsMatch(f.FullPath, _searchText, RegexOptions.IgnoreCase)).ToList();
+            : _files.Where(f => Regex.IsMatch(f.FullPath, _searchText, RegexOptions.IgnoreCase | RegexOptions.ECMAScript)).ToList();
         UpdatePagedFiles();
     }
 
