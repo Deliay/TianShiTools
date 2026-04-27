@@ -13,7 +13,7 @@ else if (_isLoadingFiles)
 {
     <FluentProgressRing/>
 }
-else if (_files is not null && _files.Any())
+else if (_files.Count > 0)
 {
     <div style="margin-bottom: 16px;">
         <FluentBreadcrumb>
@@ -33,8 +33,20 @@ else if (_files is not null && _files.Any())
         <PropertyColumn Property="@(x => x.Name)" Title="Name" Sortable="true" Width="1fr"/>
         <PropertyColumn Property="@(x => x.FullPath)" Title="Path" Width="2fr"/>
         <TemplateColumn Title="Actions" Width="120px">
-            <FluentButton Appearance="Appearance.Neutral"
+            @{
+                var isExtractable = IsExtractable(context.FullPath);
+                var buttonId = $"download-btn-{context.FullPath.GetHashCode()}";
+            }
+            @if (!isExtractable)
+            {
+                <FluentTooltip Anchor="@buttonId">
+                    Download not supported. Supported types: @string.Join(", ", _extractableTypes)
+                </FluentTooltip>
+            }
+            <FluentButton Id="@buttonId"
+                          Appearance="Appearance.Neutral"
                           IconStart="@(new Icons.Regular.Size16.ArrowDownload())"
+                          Disabled="@(!isExtractable)"
                           OnClick="() => DownloadFile(context.FullPath)">
                 Download
             </FluentButton>
@@ -53,8 +65,14 @@ else
 @code {
     private List<FileItem> _files = [];
     private bool _isLoadingFiles = false;
+    private HashSet<string> _extractableTypes = [];
 
     [Parameter] public required string SelectedFolderPath { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _extractableTypes = await NetworkExplorer.GetExtractableTypes(default);
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -90,6 +108,12 @@ else
     {
         var url = NetworkExplorer.GetFileUrl(path);
         NavigationManager.NavigateTo(url, forceLoad: true);
+    }
+
+    private bool IsExtractable(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return _extractableTypes.Contains(extension, StringComparer.OrdinalIgnoreCase);
     }
 
     private static string GetFileName(string path)

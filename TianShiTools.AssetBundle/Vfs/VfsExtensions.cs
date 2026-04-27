@@ -9,6 +9,24 @@ namespace TianShiTools.AssetBundle.Vfs;
 
 public delegate Stream Extractor(in FVFBlockFileInfo file, VfsBlock block, AssetInfo asset);
 
+public readonly record struct ExtractContext(string MimeType, string Ext, Extractor Extractor)
+{
+    private static readonly ExtractContext Texture2DAsWebP = new("image/webp", ".webp", VfsExtensions.ExtractTextureAsWebP);
+
+    private static readonly IReadOnlyDictionary<string, ExtractContext> Extractors = new Dictionary<string, ExtractContext>()
+    {
+        { ".png", Texture2DAsWebP },
+        { ".tga", Texture2DAsWebP },
+    };
+    
+    public static IEnumerable<string> Extensions => Extractors.Keys;
+    
+    public static bool IsSupported(string fullPath) => Extractors.ContainsKey(Path.GetExtension(fullPath));
+
+    public static bool TryGetValue(string fullPath, out ExtractContext context) =>
+        Extractors.TryGetValue(Path.GetExtension(fullPath), out context);
+}
+
 public static class VfsExtensions
 {
     extension(VfsBlock block)
@@ -41,40 +59,6 @@ public static class VfsExtensions
             return ms;
         }
     }
-
-    extension(AssetInfo assetInfo)
-    {
-        public bool IsExtractSupported()
-        {
-            return Path.GetExtension(assetInfo.Path) switch
-            {
-                ".png" => true,
-                _ => false
-            };
-        }
-        public string GetMineType()
-        {
-            return Path.GetExtension(assetInfo.Path) switch
-            {
-                ".png" => "image/webp",
-                _ => throw new NotSupportedException(),
-            };
-        }
-        public string GetExtension()
-        {
-            return Path.GetExtension(assetInfo.Path) switch
-            {
-                ".png" => ".webp",
-                _ => throw new NotSupportedException(),
-            };
-        }
-    }
-    
-    public static readonly IReadOnlyDictionary<string, Extractor> Extractors = new Dictionary<string, Extractor>()
-    {
-        { ".png", ExtractTextureAsWebP },
-        { ".tga", ExtractTextureAsWebP },
-    };
 
     extension(in FVFBlockFileInfo file)
     {
@@ -114,11 +98,9 @@ public static class VfsExtensions
 
         public Stream Extract(VfsBlock block, AssetInfo assetInfo)
         {
-            return Path.GetExtension(assetInfo.Path) switch
-            {
-                ".png" or ".tga" => file.ExtractTextureAsWebP(block, assetInfo),
-                _ => throw new NotSupportedException()
-            };
+            return ExtractContext.TryGetValue(assetInfo.Path, out var context) 
+                ? context.Extractor(file, block, assetInfo) 
+                : throw new NotSupportedException();
         }
         
         public Stream ExtractTextureAsWebP(VfsBlock block, AssetInfo assetInfo)
