@@ -28,7 +28,7 @@ else if (_files.Count > 0)
     </div>
 
     <FluentDataGrid TGridItem="FileItem"
-                    Items="@(_files.AsQueryable())"
+                    Items="@(_pagedFiles.AsQueryable())"
                     RowSize="DataGridRowSize.Small">
         <PropertyColumn Property="@(x => x.Name)" Title="Name" Sortable="true" Width="1fr"/>
         <PropertyColumn Property="@(x => x.FullPath)" Title="Path" Width="2fr"/>
@@ -52,6 +52,11 @@ else if (_files.Count > 0)
             </FluentButton>
         </TemplateColumn>
     </FluentDataGrid>
+
+    @if (_files.Count > PageSize)
+    {
+        <FluentPaginator State="@_paginationState" CurrentPageIndexChanged="async (index) => { await _paginationState.SetCurrentPageIndexAsync(index); UpdatePagedFiles(); }"/>
+    }
 }
 else
 {
@@ -63,15 +68,35 @@ else
 }
 
 @code {
+    private const int PageSize = 100;
     private List<FileItem> _files = [];
+    private List<FileItem> _pagedFiles = [];
     private bool _isLoadingFiles = false;
     private HashSet<string> _extractableTypes = [];
+    private PaginationState _paginationState = new() { ItemsPerPage = PageSize };
 
     [Parameter] public required string SelectedFolderPath { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
         _extractableTypes = await NetworkExplorer.GetExtractableTypes(default);
+        _paginationState.TotalItemCountChanged += OnTotalItemCountChanged;
+    }
+
+    public void Dispose()
+    {
+        _paginationState.TotalItemCountChanged -= OnTotalItemCountChanged;
+    }
+
+    private void OnTotalItemCountChanged(object? sender, int? totalCount)
+    {
+        UpdatePagedFiles();
+    }
+
+    private void UpdatePagedFiles()
+    {
+        var startIndex = _paginationState.CurrentPageIndex * PageSize;
+        _pagedFiles = _files.Skip(startIndex).Take(PageSize).ToList();
     }
 
     protected override async Task OnParametersSetAsync()
@@ -92,10 +117,14 @@ else
                 Name = GetFileName(f),
                 FullPath = f
             }).ToList();
+            await _paginationState.SetTotalItemCountAsync(_files.Count);
+            UpdatePagedFiles();
         }
         catch
         {
             _files = [];
+            _pagedFiles = [];
+            await _paginationState.SetTotalItemCountAsync(0);
         }
         finally
         {
