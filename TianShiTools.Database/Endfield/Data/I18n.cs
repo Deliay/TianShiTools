@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace TianShiTools.Database.Endfield.Data;
 
@@ -33,6 +34,8 @@ public static class Languages
 public readonly record struct I18nRef(long id, string text)
 {
     public static I18nRef Empty => new(0, string.Empty);
+    
+    [JsonIgnore]
     public bool IsEmpty => id == 0;
 
     public string ToString<T>(I18N<T> dict) where T : ILocale

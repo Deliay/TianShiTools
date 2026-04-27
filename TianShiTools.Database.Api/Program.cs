@@ -86,7 +86,6 @@ app.MapGet("/table/{table}", ([FromRoute] string table) =>
         etag: $"{gameVersion}-{table}");
 }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes);
 
-
 app.MapGet("/table/{table}/brief", ([FromRoute] string table) =>
 {
     if (!tables.HasTable(table)) return Results.NotFound();
@@ -94,6 +93,15 @@ app.MapGet("/table/{table}/brief", ([FromRoute] string table) =>
     return Results.JsonAsFile(tables.TableBriefItems(table),
         fileName: $"{table}_brief.json",
         etag: $"{gameVersion}-{table}-brief");
+}).CacheOutput().AddResponseCacheHeader(cacheExpireTimes);
+
+app.MapGet("/table/{table}/all", ([FromRoute] string table) =>
+{
+    if (!tables.HasTable(table)) return Results.NotFound();
+    
+    return Results.JsonAsFile(tables.GetTableAllData(table),
+        fileName: $"{table}.json",
+        etag: $"{gameVersion}-{table}-all");
 }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes);
 
 app.MapGet("/table/{table}/{key}", ([FromRoute] string table, [FromRoute] string key) =>

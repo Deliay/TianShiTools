@@ -25,5 +25,11 @@ public class DataTableList(IEnumerable<IDataTableInFile> dataTables)
     public object? GetTableValue(string tableName, string key)
     {
         return _tableMap.TryGetValue(tableName, out var table) ? table.GetTableValue(key) : null;
-    } 
+    }
+    
+    public Dictionary<string, object> GetTableAllData(string tableName)
+    {
+        return _tableMap[tableName].Keys.Zip(_tableMap[tableName].Values)
+            .ToDictionary(k => k.First,  v => v.Second);
+    }
 }
