@@ -1,0 +1,19 @@
+@inject NetworkDataTable<CharacterTable, Character> Characters
+
+<SelectorItem Image="@Avatar">
+    <TitleTemplate>
+        <I18NText TextRef="@Character.name"/>
+    </TitleTemplate>
+</SelectorItem>
+
+@code {
+    [Parameter] public required string CharacterId { get; set; }
+    private Character? _character;
+    private Character Character => _character ?? throw new InvalidOperationException("Character not loaded");
+    private string Avatar => $"assets/{Character.GetIconRoundAvatar()}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _character = await Characters.GetValueAsync(CharacterId);
+    }
+}

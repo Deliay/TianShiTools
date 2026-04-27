@@ -1,0 +1,19 @@
+<div class="item-list">
+    @foreach (var rewardItemBundle in Items)
+    {
+        <ItemPanel ItemId="@rewardItemBundle.id" 
+                   Amount="rewardItemBundle.count" 
+                   ShowAmount="@(!HiddenAmount)"
+                   ShowExtraInfo="@ShowExtraInfo"
+                   IconStyle="@ItemIconStyle"
+                   Style="@ItemStyle"/>
+    }
+</div>
+
+@code {
+    [Parameter] public IEnumerable<ItemStack> Items { get; set; } = [];
+    [Parameter] public bool HiddenAmount { get; set; } = false;
+    [Parameter] public bool ShowExtraInfo { get; set; } = true;
+    [Parameter] public required string ItemIconStyle { get; set; }
+    [Parameter] public required string ItemStyle { get; set; }
+}

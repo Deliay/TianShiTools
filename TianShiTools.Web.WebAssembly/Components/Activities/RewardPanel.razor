@@ -1,0 +1,36 @@
+@inject NetworkDataTable<RewardTable, RewardTableData> RewardTable
+
+@if (_fixedReward.Count > 0)
+{
+    <FluentLabel Typo="Typography.Subject"><b>固定奖励</b></FluentLabel>
+    <ItemList Items="_fixedReward" HiddenAmount="@HiddenAmount"/>
+}
+
+@if (_fixedReward.Count > 0 && _probReward.Count > 0)
+{
+    <FluentDivider Orientation="Orientation.Vertical" />
+}
+
+@if (_probReward.Count > 0)
+{
+    <FluentLabel Typo="Typography.Subject"><b>随机奖励</b></FluentLabel>
+    <ItemList Items="@_probReward" HiddenAmount="@HiddenAmount" />
+}
+
+@code {
+    [Parameter] public required IEnumerable<string?> RewardIds { get; set; }
+    [Parameter] public bool HiddenAmount { get; set; } = false;
+
+    private List<ItemStack> _fixedReward = [];
+    private List<ItemStack> _probReward = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var allRewards = RewardIds.Where(rewardId => rewardId is { Length: > 0 });
+        var rewardTasks = allRewards.Select(async rewardId => await RewardTable.GetValueAsync(rewardId!));
+        var rewardList = await Task.WhenAll(rewardTasks);
+
+        _fixedReward = rewardList.SelectMany(r => r.itemBundles).ToList();
+        _probReward = rewardList.SelectMany(r => r.probItemBundles).ToList();
+    }
+}

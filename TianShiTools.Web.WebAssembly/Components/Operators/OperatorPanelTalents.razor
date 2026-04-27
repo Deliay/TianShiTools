@@ -1,0 +1,28 @@
+@inject KnownNetworkTextTable Texts
+
+<FluentDataGrid Items="@Talents.AsQueryable()" MultiLine="true">
+    <TemplateColumn>
+        <HeaderCellTitleTemplate>
+            <I18NText TextRef="Texts.OperatorTalentSkill"/>
+        </HeaderCellTitleTemplate>
+        <ChildContent>
+            <TalentLabel NodeId="@context.nodeId" CharacterId="@CharacterId"></TalentLabel>
+        </ChildContent>
+    </TemplateColumn>
+    <TemplateColumn>
+        <HeaderCellItemTemplate>
+            <I18NText TextRef="Texts.WeaponRequirements"/>
+        </HeaderCellItemTemplate>
+        <ChildContent>
+            <ItemList
+                Items="@context.requiredItem"
+                ItemIconStyle="width: 3rem;"
+                ShowExtraInfo="false"/>
+        </ChildContent>
+    </TemplateColumn>
+</FluentDataGrid>
+
+@code {
+    [Parameter] public required string CharacterId { get; set; }
+    [Parameter] public required IEnumerable<CharacterTalentNode> Talents { get; set; }
+}

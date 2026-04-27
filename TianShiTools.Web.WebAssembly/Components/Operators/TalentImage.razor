@@ -1,0 +1,64 @@
+@inject NetworkDataTable<CharGrowthTable, CharacterGrowth> Growths
+@inject NetworkDataTable<SpaceshipSkillTable, SpaceshipSkill> SpaceshipSkills
+@inject NetworkDataTable<SpaceshipCharSkillTable, SpaceshipCharSkillList> SpaceshipCharSkills
+
+@if (_isLoaded)
+{
+    @switch (Context.nodeType)
+    {
+        case TalentNodeType.PassiveSkill:
+            <img style="@ImgStyle" alt="talent icon"
+                 src="assets/@(Context.passiveSkillNodeInfo.iconId).webp"/>
+            break;
+        case TalentNodeType.Attr:
+            var name = $"{Context.attributeNodeInfo.attributeModifier.attrType}".ToLower();
+            <img style="@ImgStyle" alt="talent icon"
+                 src="assets/icon_talenttree_@(name).webp"/>
+            break;
+        case TalentNodeType.EquipBreak:
+        case TalentNodeType.CharBreak:
+            var cost = Growth.charBreakCostMap[Context.nodeId];
+            var icon = Context.nodeType == TalentNodeType.EquipBreak
+                ? "assets/icon_talent_equipment_01.webp"
+                : $"assets/icon_elitemarker_{cost.breakStage:00}.webp";
+            <img style="@ImgStyle" alt="talent icon"
+                 src="@icon"/>
+            break;
+        case TalentNodeType.FactorySkill:
+            <img style="@ImgStyle" alt="talent icon"
+                 src="assets/@(_factorySpaceshipSkill.icon).webp"/>
+            break;
+        case TalentNodeType.None:
+        default:
+            <div>Unknown Talent: @Context.nodeId</div>
+            break;
+    }
+}
+
+@code {
+    [Parameter] public required string CharacterId { get; set; }
+    [Parameter] public required string NodeId { get; set; }
+    private CharacterTalentNode _context;
+    private CharacterGrowth _growth;
+    private bool _isLoaded = false;
+    private CharacterTalentNode Context => _context;
+    private CharacterGrowth Growth => _growth;
+    [Parameter] public string ImgStyle { get; set; } = "width: 1.5rem";
+
+    private SpaceshipSkill _factorySpaceshipSkill;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _growth = await Growths.GetValueAsync(CharacterId);
+        _context = _growth.talentNodeMap[NodeId];
+
+        if (Context.nodeType == TalentNodeType.FactorySkill)
+        {
+            var factorySkillNode = Context.factorySkillNodeInfo;
+            var charSkillList = await SpaceshipCharSkills.GetValueAsync(CharacterId);
+            var charSkill = charSkillList.skillList[factorySkillNode.index];
+            _factorySpaceshipSkill = await SpaceshipSkills.GetValueAsync(charSkill.skillId);
+        }
+        _isLoaded = true;
+    }
+}

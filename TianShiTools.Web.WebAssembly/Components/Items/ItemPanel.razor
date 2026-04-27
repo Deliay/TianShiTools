@@ -1,0 +1,67 @@
+@inject NetworkDataTable<ItemTable, ItemData> Items
+@inject NetworkDataTable<ItemTypeTable, ItemTypeData> ItemTypes
+
+@if (_isLoaded)
+{
+    <div id="@TipId" class="item-panel @Classes" @onclick="CallbackOnItemClicked" style="@Style">
+        <ItemIcon ItemId="@ItemId" Style="@(IconStyle)"/>
+        @if (ShowAmount)
+        {
+            <div class="item-amount">@AmountTitle</div>
+        }
+        <div style="background-color: @_item.GetRarityColor(); height: 0.2rem; width: 100%; max-width: 4rem;"></div>
+        <div class="item-description">
+            @if (ShowExtraInfo)
+            {
+                <b>@Name</b>
+            }
+        </div>
+    </div>
+
+    @if (ShowTips && !DisabledTipItem.Contains(ItemId) && _realShowTips)
+    {
+        <ItemTooltip ShowTips="@_realShowTips" Anchor="@TipId" ItemId="@ItemId" OnClose="CallbackOnTipClose"/>
+    }
+}
+
+@code {
+    [Parameter] public required string ItemId { get; set; }
+    [Parameter] public required int Amount { get; set; }
+    [Parameter] public bool ShowAmount { get; set; } = true;
+    [Parameter] public bool ShowTips { get; set; } = true;
+    [Parameter] public bool ShowExtraInfo { get; set; } = true;
+    [Parameter] public string IconStyle { get; set; } = "";
+    private static readonly HashSet<string> DisabledTipItem = ["item_cbp_exp"];
+
+    private string TipId { get; } = Guid.NewGuid().ToString()[..6];
+    private ItemData _item;
+    private bool _isLoaded = false;
+    private ItemData Item => _item;
+    private RenderFragment Name => @<I18NText TextRef="@(Item.name)" />;
+    private RenderFragment AmountTitle => @<span>@Amount.ToCountString()</span>;
+
+    [Parameter] public string? Style { get; set; }
+
+    private string Classes => $"{(ShowExtraInfo ? "extra-info" : "")}";
+
+    private bool _realShowTips = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _item = await Items.GetValueAsync(ItemId);
+        _isLoaded = true;
+    }
+
+    private Task CallbackOnItemClicked()
+    {
+        _realShowTips = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private Task CallbackOnTipClose()
+    {
+        _realShowTips = false;
+        return InvokeAsync(StateHasChanged);
+    }
+
+}

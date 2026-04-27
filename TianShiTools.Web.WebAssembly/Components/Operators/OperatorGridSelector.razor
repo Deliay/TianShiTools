@@ -1,0 +1,66 @@
+@inject NetworkDataTable<CharacterTable, Character> CharacterTable
+@inject NetworkDataTable<CharProfessionTable, CharProfession> ProfTable
+
+<GroupedList
+    TItem="Character"
+    TGroup="ProfessionType"
+    Items="Characters"
+    GroupOrder="@(g => (int)g.Key)"
+    GroupItemOrder="@(i => i.rarity)"
+    GroupSelector="@(d => d.profession)"
+    ShowGroup="@ShowGroup">
+    
+    <GroupNameTemplate>
+        @* TODO: 异步获取职业名称 - ProfTable[context].name *@
+        <I18NText TextRef="@(GetProfName(context))"/>
+    </GroupNameTemplate>
+    <ItemTemplate>
+        <GroupedListRarityItem 
+            Rarity="context.rarity" 
+            Style="@CardStyle(context)"
+            OnItemClicked="@OnClicked(context)"
+            Selected="@(SelectedCharacterId == context.charId)">
+            <NameTemplate>
+                <I18NText TextRef="@(context.name)"/>
+            </NameTemplate>
+        </GroupedListRarityItem>
+    </ItemTemplate>
+</GroupedList>
+
+@code {
+    [Parameter] public IEnumerable<int> Rarities { get; set; } = [3, 4, 5, 6];
+    [Parameter] public IEnumerable<ProfessionType>? ProfessionTypes { get; set; }
+    [Parameter] public IEnumerable<AttributeType>? MainAttrTypes { get; set; }
+    [Parameter] public IEnumerable<AttributeType>? SubAttrTypes { get; set; }
+    [Parameter] public IEnumerable<string>? ExcludedCharacterIds { get; set; }
+    [Parameter] public string? SelectedCharacterId { get; set; }
+    [Parameter] public EventCallback<string> SelectedCharacterIdChanged { get; set; }
+    [Parameter] public bool ShowGroup { get; set; }
+
+    private Func<Task> OnClicked(Character data)
+    {
+        return () => SelectedCharacterIdChanged.InvokeAsync(data.charId);
+    }
+
+    private IEnumerable<Character> _characters = [];
+    private IEnumerable<Character> Characters => _characters;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var allChars = await CharacterTable.GetAllAsync();
+        _characters = allChars.Values
+            .Where(d => ProfessionTypes is null || ProfessionTypes.Contains(d.profession))
+            .Where(d => Rarities.Contains(d.rarity))
+            .Where(d => MainAttrTypes is null || MainAttrTypes.Contains(d.mainAttrType))
+            .Where(d => SubAttrTypes is null || SubAttrTypes.Contains(d.subAttrType))
+            .Where(d => ExcludedCharacterIds is null || !ExcludedCharacterIds.Contains(d.charId));
+    }
+
+    private static string CardStyle(Character data) 
+        => $"background: center url('assets/{data.GetIconRoundAvatar()}');";
+
+    private static I18nRef GetProfName(ProfessionType context)
+    {
+        return default;
+    }
+}

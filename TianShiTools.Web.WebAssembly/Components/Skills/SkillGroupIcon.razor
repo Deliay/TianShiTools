@@ -1,0 +1,22 @@
+@inject NetworkDataTable<CharGrowthTable, CharacterGrowth> Growths
+
+@if (_isLoaded)
+{
+    <img src="assets/@(Group.icon).webp" style="@IconStyle" alt="skill group icon"/>
+}
+
+@code {
+    [Parameter] public required string CharacterId { get; set; }
+    [Parameter] public required string SkillGroupId { get; set; }
+    [Parameter] public required string IconStyle { get; set; } = "width: 2rem;";
+    private CharacterGrowth _growth;
+    private bool _isLoaded = false;
+    private CharacterGrowth Growth => _growth;
+    private CharacterSkillGroup Group => Growth.skillGroupMap[SkillGroupId];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _growth = await Growths.GetValueAsync(CharacterId);
+        _isLoaded = true;
+    }
+}

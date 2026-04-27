@@ -1,0 +1,19 @@
+<div class="selected-item">
+    <img alt="@Title" src="@Image">
+    <div>
+        @if (TitleTemplate is not null)
+        {
+            @TitleTemplate
+        }
+        else
+        {
+            @Title
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public required string Image { get; set; }
+    [Parameter] public required string Title { get; set; }
+    [Parameter] public RenderFragment? TitleTemplate { get; set; }
+}

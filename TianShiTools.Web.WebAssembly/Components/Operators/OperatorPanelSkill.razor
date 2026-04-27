@@ -1,0 +1,120 @@
+@using TianShiTools.Web.WebAssembly.Components.Skills
+@inject NetworkDataTable<CharacterTable, Character> Characters
+@inject NetworkDataTable<CharGrowthTable, CharacterGrowth> Growths
+@inject NetworkDataTable<SkillPatchTable, SkillData> Skills
+@inject KnownNetworkTextTable Texts
+
+@if (_isLoaded)
+{
+    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center">
+        <SkillGroupIcon CharacterId="@CharacterId" SkillGroupId="@SkillGroupId" />
+        <FluentLabel Typo="Typography.Subject">
+            <b>
+                <I18NText TextRef="@Group.name"/>
+            </b>
+            <I18NText TextRef="@Texts.LevelDot"
+                      RenderFormatter="StringTemplateHelper.NumberFormatter(Level)"/>
+        </FluentLabel>
+    </FluentStack>
+    @if (ShowDescription && !Group.desc.IsEmpty)
+    {
+        <FluentLabel Style="margin-bottom: 1rem;">
+            <I18NText TextRef="@Group.desc"
+                      RenderFormatter="@StringTemplateHelper.BlackboardFormatter(GetSkillBlackboards(Group, Level))"/>
+        </FluentLabel>
+    }
+    @if (ShowBandage)
+    {
+        <FluentStack Orientation="Orientation.Horizontal" Wrap="true" Style="margin-top: 1rem; gap: 0.5rem;">
+            @foreach (var skillId in (Character.IsEndmin ? Group.skillIdList.Where(id => id.StartsWith("chr_0003_endminf")) : Group.skillIdList))
+            {
+                @if (_skillPatchDataMap.TryGetValue(skillId, out var skillData))
+                {
+                    var skill = skillData.GetPatchByLevel(Level);
+                    @if (skill.subDescNameList is { Length: > 0 })
+                    {
+                        @foreach (var item in skill.subDescNameList.Index().Where(x => !x.Item.IsEmpty))
+                        {
+                            var subIdx = item.Index;
+                            var subName = item.Item;
+                            var value = subIdx < skill.subDescList.Length ? skill.subDescList[subIdx] : "";
+                            <FluentBadge Appearance="Appearance.Neutral">
+                                <I18NText TextRef="@subName"/>
+                                : @value
+                            </FluentBadge>
+                        }
+                    }
+                }
+            }
+        </FluentStack>
+    }
+    @if (ShowSlider)
+    {
+        <FluentSlider Style="width: 100%; margin-top: 1rem;"
+                      Value="@Level"
+                      Min="@((int)1)"
+                      Max="@((int)12)"
+                      Step="@((int)1)"
+                      ValueChanged="@LevelChanged">
+            <FluentSliderLabel Position="@((int)9)">9</FluentSliderLabel>
+            <FluentSliderLabel Position="@((int)12)">M3</FluentSliderLabel>
+        </FluentSlider>
+    }
+    @if (ShowResourcePanel)
+    {
+        <FluentStack Orientation="Orientation.Vertical">
+            @{
+                var cumulativeCost = Growth.skillLevelUp
+                    .Where(lv => lv.skillGroupId == Group.skillGroupId && lv.level <= Level)
+                    .SelectMany(lv => lv.itemBundle.Append(new ItemStack("item_gold", lv.goldCost)))
+                    .Merge();
+            }
+            <FluentLabel Typo="Typography.Subject">
+                <I18NText TextRef="Texts.TotalPay"/>
+            </FluentLabel>
+            <FluentDivider/>
+            <ItemList Items="@cumulativeCost" ItemStyle="width: fit-content"/>
+        </FluentStack>
+    }
+}
+
+@code {
+    [Parameter] public required string CharacterId { get; set; }
+    [Parameter] public required string SkillGroupId { get; set; }
+    [Parameter] public required int Level { get; set; }
+    [Parameter] public EventCallback<int> LevelChanged { get; set; }
+    [Parameter] public bool ShowResourcePanel { get; set; } = true;
+    [Parameter] public bool ShowDescription { get; set; } = true;
+    [Parameter] public bool ShowSlider { get; set; } = true;
+    [Parameter] public bool ShowBandage { get; set; } = true;
+    private Character _character;
+    private CharacterGrowth _growth;
+    private bool _isLoaded = false;
+    private Character Character => _character;
+    private CharacterGrowth Growth => _growth;
+    private CharacterSkillGroup Group => Growth.skillGroupMap[SkillGroupId];
+
+    private Dictionary<string, SkillData> _skillPatchDataMap = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _character = await Characters.GetValueAsync(CharacterId);
+        _growth = await Growths.GetValueAsync(CharacterId);
+        var allSkills = await Skills.GetAllAsync();
+        _skillPatchDataMap = allSkills.ToDictionary(kv => kv.Key, kv => kv.Value);
+        _isLoaded = true;
+    }
+
+    private AttributeBlackboard[] GetSkillBlackboards(CharacterSkillGroup group, int level)
+    {
+        var allSkills = new HashSet<string>(group.skillIdList);
+        return group.skillIdList
+            .Where(allSkills.Contains)
+            .Where(id => _skillPatchDataMap.TryGetValue(id, out _))
+            .Select(id => _skillPatchDataMap[id].GetPatchByLevel(level))
+            .SelectMany(skill => skill.blackboard)
+            .DistinctBy(b => b.key)
+            .ToArray();
+    }
+
+}

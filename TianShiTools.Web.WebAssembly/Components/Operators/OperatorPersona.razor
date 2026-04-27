@@ -1,0 +1,34 @@
+@inject NetworkDataTable<CharacterTable, Character> Characters
+
+@if (_isLoaded)
+{
+    <FluentStack Orientation="Orientation.Horizontal" Style="height: 100%">
+        <img src="@Avatar" alt="character avatar" style="height: 100%" />
+        <FluentStack Orientation="Orientation.Vertical" VerticalAlignment="VerticalAlignment.Center" Style="height: 100%">
+            @if (ChildContent != null)
+            {
+                @ChildContent(_character);
+            }
+            else
+            {
+                <FluentLabel Typo="Typography.Subject">
+                    <I18NText TextRef="@_character.name"/>
+                </FluentLabel>
+            }
+        </FluentStack>
+    </FluentStack>
+}
+
+@code {
+    [Parameter] public required string CharacterId { get; set; }
+    [Parameter] public RenderFragment<Character>? ChildContent { get; set; }
+    private Character _character;
+    private bool _isLoaded = false;
+    private string Avatar => $"assets/{_character.GetIconRoundAvatar()}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _character = await Characters.GetValueAsync(CharacterId);
+        _isLoaded = true;
+    }
+}

@@ -1,0 +1,29 @@
+<FluentCard
+    @onclick="@OnItemClicked"
+    Style="@CardStyle()">
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="0">
+            <FluentLabel Style="@LabelStyle">
+                @NameTemplate
+            </FluentLabel>
+            <CommonRarity Rarity="@Rarity"></CommonRarity>
+        </FluentStack>
+</FluentCard>
+@code {
+    [Parameter] public required int Rarity { get; set; }
+    [Parameter] public required RenderFragment NameTemplate { get; set; }
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public EventCallback OnItemClicked { get; set; }
+    [Parameter] public string? Style { get; set; }
+    
+    private const string LabelStyle = "paint-order: stroke; -webkit-text-stroke: 1px black;";    
+    private string CardStyle() 
+        => $"{(Selected ? "border: 2px solid white;" : "border: 2px solid transparent;")} " +
+           $"{Style ?? ""}; background-size: cover; " +
+           "cursor: pointer; " +
+           "padding: 2px; " +
+           "display:flex; " +
+           "align-items: flex-end; " +
+           "justify-content: " +
+           "flex-start; " +
+           "aspect-ratio: 1/1;";
+}

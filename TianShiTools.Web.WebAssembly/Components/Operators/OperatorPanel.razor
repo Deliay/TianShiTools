@@ -1,0 +1,238 @@
+@inject NetworkDataTable<CharacterTable, Character> Characters
+@inject NetworkDataTable<CharacterTagTable, CharacterTag> CharTags
+@inject NetworkDataTable<CharProfessionTable, CharProfession> Professions
+@inject NetworkDataTable<AttributeShowConfigTable, AttributeShowConfigList> AttributeShowTable
+@inject KnownNetworkTextTable Texts
+@inject NetworkDataTable<CharTypeTable, CharacterType> CharTypeTable
+@inject NetworkDataTable<BlocDataTable, BlocData> Blocs
+@inject NetworkDataTable<CharBattleTagTable, I18nRef> BattleTags
+@inject NetworkDataTable<CharGrowthTable, CharacterGrowth> Growths
+@inject NetworkDataTable<CharWpnRecommendTable, CharWpnRecommend> WpnRecommendations
+@inject NetworkDataTable<SkillPatchTable, SkillData> Skills
+
+@if (_isLoaded)
+{
+    <FluentStack Orientation="Orientation.Vertical" Width="100%">
+        @* 干员基础信息 *@
+        <FluentStack>
+            @* 头像 *@
+            <FluentStack Orientation="Orientation.Vertical" Style="flex-shrink: 1; flex-grow: 0; width: fit-content">
+                <img alt="op_avatar" src="@Avatar" style="
+                background: linear-gradient(180deg, #0087ff, #fff);
+                max-width: 9rem;
+                max-height: 16rem;
+                object-fit: cover"/>
+            </FluentStack>
+            @* 基础信息 *@
+            <FluentStack Orientation="Orientation.Vertical">
+                @* 名字与稀有 *@
+                <FluentLabel Typo="Typography.H4">
+                    <I18NText TextRef="@Character.name"/>
+                    (@Character.engName)
+                    <FluentLabel>
+                        @if (HasBloc)
+                        {
+                            <span>
+                                <I18NText TextRef="@Bloc.blocName"/>
+                                (@Bloc.engName)
+                            </span>
+                        }
+                        else
+                        {
+                            @Character.department
+                        }
+                    </FluentLabel>
+                    <CommonRarity Rarity="@Character.rarity"/>
+                </FluentLabel>
+                @* 干员tags *@
+                <div style="display: inline-flex; gap: 0.25rem; flex-wrap: wrap;">
+                    <FluentBadge Wrap="true" VerticalAlignment="VerticalAlignment.Center">
+                        <img alt="op_profession" style="width: 1rem;" src="@ProfAvatar"/>
+                        <I18NText TextRef="@_prof.name"/>
+                    </FluentBadge>
+                    <FluentBadge VerticalAlignment="VerticalAlignment.Center">
+                        <img alt="op_type" style="
+                            margin-right: 0.125rem;
+                            width: 1rem;
+                            object-fit: contain;
+                            background-color: #@CharType.color"
+                             src="@CharTypeAvatar"/>
+                        <I18NText TextRef="@_charType.name"/>
+                    </FluentBadge>
+                    @foreach (var battleTagId in Character.charBattleTagIds)
+                    {
+                        @if (_battleTagMap.TryGetValue(battleTagId, out var battleTag))
+                        {
+                            <FluentBadge>
+                                <I18NText TextRef="@battleTag"/>
+                            </FluentBadge>
+                        }
+                    }
+                </div>
+                @* 干员属性 武器 *@
+                <FluentStack HorizontalAlignment="HorizontalAlignment.Start" VerticalAlignment="VerticalAlignment.Center">
+                    <FluentBadge>
+                        <img alt="op_profession" style="width: 0.8rem; margin-right: 0.125rem;" src="@WeaponAvatar"/>
+                        <I18NText TextRef="@Texts.GetWeaponTypeI18N(Character.weaponType)"/>
+                    </FluentBadge>
+                    <FluentTitleBadge Color="#666666">
+                        <KeyTitleTemplate>
+                            <I18NText TextRef="Texts.MainAttribute"/>
+                        </KeyTitleTemplate>
+                        <ValueContentTemplate>
+                            <img alt="op_main_attr" style="width: 1rem" src="@MainAttrAvatar"/>
+                        </ValueContentTemplate>
+                    </FluentTitleBadge>
+                    <FluentTitleBadge Color="#555555">
+                        <KeyTitleTemplate>
+                            <I18NText TextRef="Texts.SubAttribute"/>
+                        </KeyTitleTemplate>
+                        <ValueContentTemplate>
+                            <img alt="op_main_attr" style="width: 1rem" src="@SubAttrAvatar"/>
+                        </ValueContentTemplate>
+                    </FluentTitleBadge>
+                </FluentStack>
+            </FluentStack>
+        </FluentStack>
+        @* 推荐武器 *@
+        <FluentStack Wrap="true">
+            <FluentGrid Style="width: 100%;">
+                @if (!Character.IsEndmin)
+                {
+                    <FluentGridItem Style="padding-top: 2rem;">
+                        <ItemPanel ItemId="@CharacterId" ShowAmount="false"/>
+                    </FluentGridItem>
+                }
+                @if (WpnRecommend.weaponIds1 is { Length: > 0 })
+                {
+                    <FluentGridItem Style="width: fit-content;">
+                        @{ var wpn1Items = WpnRecommend.weaponIds1.Select((i) => new ItemStack(i, 1)); }
+                        <I18NText TextRef="Texts.WeaponStableGroup1"/>
+                        <ItemList HiddenAmount="true" Items="@wpn1Items" ItemStyle="width: fit-content"/>
+                    </FluentGridItem>
+                }
+                @if (WpnRecommend.weaponIds2 is { Length: > 0 })
+                {
+                    <FluentGridItem Style="width: fit-content;">
+                        @{ var wpn2Items = WpnRecommend.weaponIds2.Select((i) => new ItemStack(i, 1)); }
+                        <I18NText TextRef="Texts.WeaponStableGroup2"/>
+                        <ItemList HiddenAmount="true" Items="@wpn2Items" ItemStyle="width: fit-content"/>
+                    </FluentGridItem>
+                }
+                @if (WpnRecommend.weaponIds3 is { Length: > 0 })
+                {
+                    <FluentGridItem Style="width: fit-content;">
+                        @{ var wpn2Items = WpnRecommend.weaponIds2.Select((i) => new ItemStack(i, 1)); }
+                        <I18NText TextRef="Texts.WeaponStableGroup2"/>
+                        <ItemList HiddenAmount="true" Items="@wpn2Items" ItemStyle="width: fit-content"/>
+                    </FluentGridItem>
+                }
+            </FluentGrid>
+        </FluentStack>
+        @* 天赋 *@
+        <FluentLabel Typo="Typography.Subject">
+            <I18NText TextRef="@Texts.SkillPanel"/>
+        </FluentLabel>
+        <FluentTabs @bind-ActiveTabId="@_currentTalentPageId" Style="width: 100%">
+            @foreach (var group in Talents.GroupBy(t => t.nodeType).OrderBy(t => t.Key))
+            {
+                var key = $"{group.Key}";
+                <FluentTab Id="@key" DeferredLoading="true">
+                    <Header>
+                        <TalentCategoryLabel NodeType="@group.Key"/>
+                    </Header>
+                    <Content>
+                        <OperatorPanelTalents CharacterId="@CharacterId" Talents="@group"/>
+                    </Content>
+                </FluentTab>
+            }
+        </FluentTabs>
+        @* 干员技能 *@
+        <FluentLabel Typo="Typography.Subject">
+            <I18NText TextRef="@Texts.OperatorSkill"/>
+        </FluentLabel>
+        @foreach (var (idx, groupId) in Growth.SortedSkillGroupNames.Index())
+        {
+            <FluentCard MinimalStyle="true" AreaRestricted="false" Style="margin-bottom: 1rem;">
+                <OperatorPanelSkill
+                    CharacterId="@CharacterId"
+                    SkillGroupId="@groupId"
+                    Level="@SkillLevels[idx]"
+                    LevelChanged="@OnSkillSliderChanged(idx)"/>
+            </FluentCard>
+        }
+    </FluentStack>
+}
+
+@code {
+    [Parameter] public required string CharacterId { get; set; }
+    private bool _isLoaded = false;
+
+    private Character _character;
+    private CharacterTag _tags;
+    private CharacterGrowth _growth;
+    private CharWpnRecommend _wpnRecommend;
+    private BlocData _bloc;
+    private bool _hasBloc;
+
+    private Character Character => _character;
+    private CharacterTag Tags => _tags;
+    private CharacterGrowth Growth => _growth;
+    private CharWpnRecommend WpnRecommend => _wpnRecommend;
+    private bool HasBloc => _hasBloc;
+    private BlocData Bloc => _bloc;
+    private string Avatar => $"assets/{Character.GetIconAvatar()}";
+    private string ProfAvatar => $"assets/{Character.profession.Avatar}.webp";
+    private string MainAttrAvatar => $"assets/{Character.mainAttrType.Avatar}.webp";
+    private string SubAttrAvatar => $"assets/{Character.subAttrType.Avatar}.webp";
+    private string WeaponAvatar => $"assets/{Character.weaponType.Avatar}.webp";
+    private string CharTypeAvatar => $"assets/{CharType.icon}.webp";
+    private IEnumerable<CharacterTalentNode> Talents => Growth.talentNodeMap.Values;
+
+    private CharProfession _prof;
+    private CharacterType _charType;
+    private Dictionary<string, I18nRef> _battleTagMap = [];
+
+    private IEnumerable<CharacterTalentNode> CommonTalents => Growth.talentNodeMap.Values
+        .Where(t => t.nodeType is TalentNodeType.Attr or TalentNodeType.EquipBreak)
+        .OrderBy(n => n.nodeType);
+
+    private IEnumerable<CharacterTalentNode> OperatorTalents => Growth.talentNodeMap.Values
+        .Where(t => t.nodeType is TalentNodeType.CharBreak or TalentNodeType.PassiveSkill or TalentNodeType.FactorySkill)
+        .OrderBy(n => n.nodeType);
+
+    private string _currentTalentPageId = $"{TalentNodeType.CharBreak}";
+
+    private int[] SkillLevels = [12, 12, 12, 12];
+
+    private CharacterType CharType => _charType;
+
+    private Func<int, Task> OnSkillSliderChanged(int idx)
+    {
+        return (value) =>
+        {
+            SkillLevels[idx] = value;
+            return InvokeAsync(StateHasChanged);
+        };
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _character = await Characters.GetValueAsync(CharacterId);
+        _tags = await CharTags.GetValueAsync(CharacterId);
+        _growth = await Growths.GetValueAsync(CharacterId);
+        _wpnRecommend = await WpnRecommendations.GetValueAsync(CharacterId);
+        _prof = await Professions.GetValueAsync($"{(int)Character.profession}");
+        _charType = await CharTypeTable.GetValueAsync(Character.charTypeId);
+
+        var allBattleTags = await BattleTags.GetAllAsync();
+        _battleTagMap = allBattleTags.ToDictionary(kv => kv.Key, kv => kv.Value);
+
+        if (Tags.blocId is { Length: > 0 })
+        {
+            _bloc = await Blocs.GetValueAsync(Tags.blocId);
+            _hasBloc = true;
+        }
+        _isLoaded = true;
+    }
+}
