@@ -8,11 +8,11 @@
             <FluentNavLink Href="/" Match="NavLinkMatch.All" Icon="@(new Icons.Regular.Size20.Home())" IconColor="Color.Accent">主页</FluentNavLink>
             <FluentNavGroup Icon="@(new Icons.Regular.Size20.BookOpen())" Expanded="true">
                 <TitleTemplate>
-                    <I18NText TextRef="Texts.Wiki"/>
+                    <I18NText TextRef="@Texts.Wiki"/>
                 </TitleTemplate>
                 <ChildContent>
                     <FluentNavLink Href="/data/operators" Icon="@(new Icons.Regular.Size20.People())" IconColor="Color.Accent">
-                        <I18NText TextRef="Texts.Operator"/>
+                        <I18NText TextRef="@Texts.Operator"/>
                     </FluentNavLink>
                 </ChildContent>
             </FluentNavGroup>

@@ -1,8 +1,6 @@
 @inject NetworkDataTable<ItemTable, ItemData> Items
-@inject NetworkDataTable<SystemJumpTable, SystemJumpTableData> JumpTable
 @inject NetworkDataTable<UsableItemChestTable, UsableItemChestTableData> ItemChests
-@using TianShiTools.Web.WebAssembly.Components.Activities
-@using TianShiTools.Web.WebAssembly.Components.Weapons
+@inject CommonTableService CommonTables
 @if (_isLoaded)
 {
     <FluentOverlay Visible="ShowTips" OnClose="OnCloseCallback" Transparent="false">
@@ -87,8 +85,7 @@
     protected override async Task OnInitializedAsync()
     {
         _item = await Items.GetValueAsync(ItemId);
-        var allJumps = await JumpTable.GetAllAsync();
-        _jumpMap = allJumps.ToDictionary(kv => kv.Key, kv => kv.Value);
+        _jumpMap = new Dictionary<string, SystemJumpTableData>(await CommonTables.GetJumpTableAsync());
         if (await ItemChests.ContainsKeyAsync(ItemId))
         {
             _itemChests = await ItemChests.GetValueAsync(ItemId);

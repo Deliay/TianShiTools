@@ -5,10 +5,10 @@
 @inject KnownNetworkTextTable Texts
 @inject NetworkDataTable<CharTypeTable, CharacterType> CharTypeTable
 @inject NetworkDataTable<BlocDataTable, BlocData> Blocs
-@inject NetworkDataTable<CharBattleTagTable, I18nRef> BattleTags
 @inject NetworkDataTable<CharGrowthTable, CharacterGrowth> Growths
 @inject NetworkDataTable<CharWpnRecommendTable, CharWpnRecommend> WpnRecommendations
 @inject NetworkDataTable<SkillPatchTable, SkillData> Skills
+@inject CommonTableService CommonTables
 
 @if (_isLoaded)
 {
@@ -225,8 +225,7 @@
         _prof = await Professions.GetValueAsync($"{(int)Character.profession}");
         _charType = await CharTypeTable.GetValueAsync(Character.charTypeId);
 
-        var allBattleTags = await BattleTags.GetAllAsync();
-        _battleTagMap = allBattleTags.ToDictionary(kv => kv.Key, kv => kv.Value);
+        _battleTagMap = new Dictionary<string, I18nRef>(await CommonTables.GetBattleTagsAsync());
 
         if (Tags.blocId is { Length: > 0 })
         {
