@@ -6,6 +6,6 @@
     
     private static string GetIconUrl(string itemId)
     {
-        return $"assets/{itemId}.webp";
+        return (RemoteAssets.GetTipsIcon(itemId));
     }
 }

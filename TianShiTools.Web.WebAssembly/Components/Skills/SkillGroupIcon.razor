@@ -4,6 +4,10 @@
 {
     <img src="@(RemoteAssets.GetSkillIcon(Group.icon))" style="@IconStyle" alt="skill group icon"/>
 }
+else
+{
+    <Loading Height="2rem" />
+}
 
 @code {
     [Parameter] public required string CharacterId { get; set; }

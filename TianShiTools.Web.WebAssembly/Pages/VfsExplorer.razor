@@ -14,9 +14,7 @@
 
     @if (_isSearching)
     {
-        <div style="flex: 1; display: flex; align-items: center; justify-content: center;">
-            <FluentProgressRing />
-        </div>
+        <Loading Height="100%" />
     }
     else if (_searchResults.Count > 0)
     {

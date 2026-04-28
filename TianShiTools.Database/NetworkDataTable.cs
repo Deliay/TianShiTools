@@ -81,15 +81,7 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
             return await storage.GetAsync<TData>(path, cancellationToken);
         }
 
-        TData? result;
-        try
-        {
-            result = await client.GetFromJsonAsync<TData>(path, cancellationToken);
-        }
-        catch
-        {
-            result = default;
-        }
+        var result = await client.GetFromJsonAsync<TData>(path, cancellationToken);
         if (result is not null)
         {
             await storage.PutAsync(path, result, cancellationToken);

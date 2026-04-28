@@ -3,11 +3,13 @@
 @if (_isLoaded)
 {
     <FluentStack Orientation="Orientation.Horizontal" Style="height: 100%">
-        <img src="@Avatar" alt="character avatar" style="height: 100%" />
-        <FluentStack Orientation="Orientation.Vertical" VerticalAlignment="VerticalAlignment.Center" Style="height: 100%">
+        <img src="@Avatar" alt="character avatar" style="height: 100%"/>
+        <FluentStack Orientation="Orientation.Vertical" VerticalAlignment="VerticalAlignment.Center"
+                     Style="height: 100%">
             @if (ChildContent != null)
             {
-                @ChildContent(_character);
+                @ChildContent(_character)
+                ;
             }
             else
             {
@@ -17,6 +19,10 @@
             }
         </FluentStack>
     </FluentStack>
+}
+else
+{
+    <Loading/>
 }
 
 @code {
@@ -31,4 +37,5 @@
         _character = await Characters.GetValueAsync(CharacterId);
         _isLoaded = true;
     }
+
 }

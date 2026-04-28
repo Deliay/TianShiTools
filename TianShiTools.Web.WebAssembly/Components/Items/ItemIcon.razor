@@ -2,7 +2,11 @@
 
 @if (_isLoaded)
 {
-    <img alt="@_item.id" src="@(RemoteAssets.GetItemIcon(ItemId))" style="@Style;max-width: 4rem;background-color: #4e4e4e; ">
+    <img alt="@_item.id" src="@(RemoteAssets.GetItemIcon(_item.iconId ?? _item.iconCompositeId ?? _item.id))" style="@Style;max-width: 4rem;background-color: #4e4e4e; ">
+}
+else
+{
+    <Loading Height="4rem" />
 }
 
 @code {

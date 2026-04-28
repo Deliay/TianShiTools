@@ -23,6 +23,10 @@
         <ItemTooltip ShowTips="@_realShowTips" Anchor="@TipId" ItemId="@ItemId" OnClose="CallbackOnTipClose"/>
     }
 }
+else
+{
+    <Loading />
+}
 
 @code {
     [Parameter] public required string ItemId { get; set; }

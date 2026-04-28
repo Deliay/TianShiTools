@@ -46,7 +46,7 @@
                                 @if (_jumpMap.TryGetValue(itemObtainWayId, out var way))
                                 {
                                     <li>
-                                        <TipsIcon IconId="@way.iconId"/>
+                                        <TipsIcon IconId="@(way.iconId)"/>
                                         <I18NText TextRef="@way.desc"/>
                                     </li>
                                 }
@@ -68,6 +68,10 @@
             </div>
         </FluentTooltip>
     </FluentOverlay>
+}
+else
+{
+    <Loading />
 }
 
 @code {

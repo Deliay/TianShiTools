@@ -100,7 +100,7 @@
                 @if (!Character.IsEndmin)
                 {
                     <FluentGridItem Style="padding-top: 2rem;">
-                        <ItemPanel ItemId="@($"item_{CharacterId}")" ShowAmount="false" />
+                        <ItemPanel ItemId="@(CharacterId)" ShowAmount="false" />
                     </FluentGridItem>
                 }
                 @if (WpnRecommend.weaponIds1 is { Length: > 0 })
@@ -162,6 +162,10 @@
             </FluentCard>
         }
     </FluentStack>
+}
+else
+{
+    <Loading />
 }
 
 @code {

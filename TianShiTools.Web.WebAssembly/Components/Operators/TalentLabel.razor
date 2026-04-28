@@ -5,7 +5,7 @@
 
 @if (_isLoaded)
 {
-    @switch (Context.nodeType)
+    switch (Context.nodeType)
     {
         case TalentNodeType.PassiveSkill:
             <div>
@@ -59,6 +59,10 @@
             <div>Unknown Talent: @Context.nodeId</div>
             break;
     }
+}
+else
+{
+    <Loading />
 }
 
 @code {

@@ -4,7 +4,7 @@
 
 @if (_isLoaded)
 {
-    @switch (Context.nodeType)
+    switch (Context.nodeType)
     {
         case TalentNodeType.PassiveSkill:
             <img style="@ImgStyle" alt="talent icon"
@@ -34,6 +34,10 @@
             break;
     }
 }
+else
+{
+    <Loading Height="1.5rem"/>
+}
 
 @code {
     [Parameter] public required string CharacterId { get; set; }
@@ -60,6 +64,8 @@
             var charSkill = charSkillList.skillList[factorySkillNode.index];
             _factorySpaceshipSkill = await SpaceshipSkills.GetValueAsync(charSkill.skillId);
         }
+
         _isLoaded = true;
     }
+
 }

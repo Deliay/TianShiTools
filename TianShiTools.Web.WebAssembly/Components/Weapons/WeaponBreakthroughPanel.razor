@@ -39,6 +39,10 @@
         </TemplateColumn>
     </FluentDataGrid>
 }
+else
+{
+    <Loading/>
+}
 
 @code {
     [Parameter] public required string WeaponId { get; set; }
@@ -48,6 +52,7 @@
 
     private WeaponBasicData Weapon => _weapon;
     private WeaponBreakthroughTemplateData Breakthrough => _breakthrough;
+
     private IQueryable<int> BreakthroughLevels => Breakthrough
         .list.Select((_, i) => i).AsQueryable();
 
@@ -58,4 +63,5 @@
         _breakthrough = await BreakthroughTable.GetValueAsync(_weapon.breakthroughTemplateId);
         _isLoaded = true;
     }
+
 }

@@ -19,7 +19,7 @@
             <FluentStack>
                 <img style="width: 1rem" alt="weapon_type_icon"
                      src="@GetAvatar(context)"/>
-                @* TODO: 异步获取职业名称 - ProfTable[context].name *@
+                <I18NText TextRef="@GetName(context)" />
             </FluentStack>
         </FluentBadge>
     </SelectedOptionTemplate>
@@ -28,7 +28,7 @@
             <FluentStack>
                 <img style="width: 1rem" alt="weapon_type_icon"
                      src="@GetAvatar(context)"/>
-                @* TODO: 异步获取职业名称 - ProfTable[context].name *@
+                <I18NText TextRef="@GetName(context)" />
             </FluentStack>
         </FluentBadge>
     </OptionTemplate>
@@ -52,5 +52,10 @@
     private string GetAvatar(ProfessionType type)
     {
         return RemoteAssets.GetProfessionIconUrl(type);
+    }
+
+    private I18nRef GetName(ProfessionType type)
+    {
+        return _profTable.GetValueOrDefault($"{(int)type}").name;
     }
 }

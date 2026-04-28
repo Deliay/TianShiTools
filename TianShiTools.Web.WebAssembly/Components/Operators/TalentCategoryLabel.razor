@@ -4,17 +4,18 @@
 
 @code {
     [Parameter] public TalentNodeType NodeType { get; set; }
-    
-        private RenderFragment RenderTalentHeader(TalentNodeType nodeType)
+
+    private RenderFragment RenderTalentHeader(TalentNodeType nodeType)
+    {
+        return nodeType switch
         {
-            return nodeType switch
-            {
-                TalentNodeType.CharBreak => @<I18NText TextRef="Texts.OperatorElite"/>,
-                TalentNodeType.Attr => @<I18NText TextRef="Texts.OperatorAttributeUpgrade"/>,
-                TalentNodeType.PassiveSkill => @<I18NText TextRef="Texts.OperatorTalentSkill"/>,
-                TalentNodeType.FactorySkill => @<I18NText TextRef="Texts.OperatorSpaceshipSkill"/>,
-                TalentNodeType.EquipBreak => @<I18NText TextRef="Texts.OperatorEquipStable"/>,
-                _ => @<span>Unknown talent @nodeType</span>,
-            };
-        }
+            TalentNodeType.CharBreak => @<I18NText TextRef="Texts.OperatorElite"/>,
+            TalentNodeType.Attr => @<I18NText TextRef="Texts.OperatorAttributeUpgrade"/>,
+            TalentNodeType.PassiveSkill => @<I18NText TextRef="Texts.OperatorTalentSkill"/>,
+            TalentNodeType.FactorySkill => @<I18NText TextRef="Texts.OperatorSpaceshipSkill"/>,
+            TalentNodeType.EquipBreak => @<I18NText TextRef="Texts.OperatorEquipStable"/>,
+            _ => @<span>Unknown talent @nodeType</span>,
+        };
+    }
+
 }

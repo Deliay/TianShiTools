@@ -38,6 +38,10 @@
         </TemplateColumn>
     </FluentDataGrid>
 }
+else
+{
+    <Loading/>
+}
 
 @code {
     [Parameter] public required string WeaponId { get; set; }
@@ -61,4 +65,5 @@
         _sumData = await UpgradeSumTable.GetValueAsync(_weapon.levelTemplateId);
         _isLoaded = true;
     }
+
 }

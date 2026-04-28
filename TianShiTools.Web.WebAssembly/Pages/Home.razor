@@ -1,7 +1,23 @@
 ﻿@page "/"
+@inject NetworkExplorer NetworkExplorer
 
-<PageTitle>Home</PageTitle>
+<PageTitle>天师工具箱</PageTitle>
 
-<h1>Hello, world!</h1>
+<h1>天师工具箱</h1>
 
-Welcome to your new Fluent Blazor app.
+<h6>当前游戏版本：@_gameVersion</h6>
+
+<p><span><b>免责声明：本网站为同好爱好者项目，与鹰角网络和Gryphline官方无关。所有商标权利均归属其各自所有者。</b></span></p>
+<p><span><b>本站资源仅供学习使用，请下载后24小时内删除。</b></span></p>
+
+<span>如果你看到这个标志，不要惊慌，你的游戏没有启动，只是网站正在加载资源: <LoadingSprite /> </span>
+
+@code {
+    private string _gameVersion = "Loading...";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _gameVersion = await NetworkExplorer.GetGameVersion();
+    }
+
+}

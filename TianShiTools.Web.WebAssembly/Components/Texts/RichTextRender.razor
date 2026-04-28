@@ -152,9 +152,9 @@
     private async ValueTask<RenderFragment> RenderTag(Match match, RenderFragment children)
     {
         var tag = match.Groups[3].Value;
-        var style = await RichStyles.GetValueAsync(tag);
-        if (style.id is { Length: > 0 })
+        if (await RichStyles.ContainsKeyAsync(tag))
         {
+            var style = await RichStyles.GetValueAsync(tag);
             return @<span>@RenderStyledTag(match, style, children)</span>;
         }
 

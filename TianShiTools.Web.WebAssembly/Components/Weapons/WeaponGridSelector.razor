@@ -28,6 +28,10 @@
         </ItemTemplate>
     </GroupedList>
 }
+else
+{
+    <Loading/>
+}
 
 @code {
     [Parameter] public IEnumerable<int>? Rarities { get; set; } = [5, 6];
@@ -57,4 +61,5 @@
         _items = (await Items.GetBriefAllAsync()).ToDictionary(i => i.id);
         _isLoaded = true;
     }
+
 }

@@ -71,4 +71,9 @@ public static class RemoteAssets
     {
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/{path.ToLower()}.png";
     }
+
+    public static string GetTipsIcon(string icon)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/itemtips/{icon}.png";
+    }
 }
