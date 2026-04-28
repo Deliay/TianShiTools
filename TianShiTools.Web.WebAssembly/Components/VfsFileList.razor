@@ -173,10 +173,12 @@ else
 
     [Parameter] public required string SelectedFolderPath { get; set; }
     [Parameter] public string? ExternalFilter { get; set; }
+    [Parameter] public string? SearchText { get; set; }
+    [Parameter] public EventCallback<string?> SearchTextChanged { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
-        _extractableTypes = await NetworkExplorer.GetExtractableTypes(default);
+        _extractableTypes = await NetworkExplorer.GetExtractableTypes();
         _paginationState.TotalItemCountChanged += OnTotalItemCountChanged;
         await LoadViewModeAsync();
     }
@@ -228,17 +230,25 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!string.IsNullOrEmpty(ExternalFilter))
+        await LoadFilesAsync();
+
+        if (!string.IsNullOrEmpty(SearchText))
+        {
+            _searchText = SearchText;
+            await _paginationState.SetCurrentPageIndexAsync(0);
+            UpdateFilteredFiles();
+        }
+        else if (!string.IsNullOrEmpty(ExternalFilter))
         {
             _searchText = Path.GetFileName(ExternalFilter);
             await _paginationState.SetCurrentPageIndexAsync(0);
+            UpdateFilteredFiles();
         }
         else if (_searchText.Length > 0)
         {
             _searchText = "";
+            UpdateFilteredFiles();
         }
-        UpdateFilteredFiles();
-        await LoadFilesAsync();
     }
 
     private async Task LoadFilesAsync()
@@ -276,6 +286,7 @@ else
         _searchText = value;
         await _paginationState.SetCurrentPageIndexAsync(0);
         UpdateFilteredFiles();
+        await SearchTextChanged.InvokeAsync(value);;
     }
 
     private void UpdateFilteredFiles()

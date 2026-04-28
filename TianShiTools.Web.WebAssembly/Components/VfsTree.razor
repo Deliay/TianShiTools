@@ -6,13 +6,16 @@
 
 @code {
 
-    private static ITreeViewItem LoadingItem = new TreeViewItem("-", "Loading", [])
+    private static readonly ITreeViewItem LoadingItem = new TreeViewItem("-", "Loading", [])
     {
         Disabled = true,
     };
     private List<ITreeViewItem> Loading { get; } = [LoadingItem];
 
     private IEnumerable<ITreeViewItem> _list = [LoadingItem];
+
+    private string? _previousExpandToFolder;
+    private bool _shouldScrollToFolder;
 
 
     private static readonly Icon IconCollapsed = new Icons.Regular.Size20.Folder();
@@ -54,15 +57,26 @@
 
     private string? SelectedFolder { get; set; }
     [Parameter] public required EventCallback<string> SelectedFolderChanged { get; set; }
+    [Parameter] public string? ExpandToFolder { get; set; }
 
-    public async Task SetSelectedFolder(string path)
+    protected override async Task OnParametersSetAsync()
     {
-        if (string.IsNullOrEmpty(path)) return;
+        if (!string.IsNullOrEmpty(ExpandToFolder) && ExpandToFolder != _previousExpandToFolder)
+        {
+            _previousExpandToFolder = ExpandToFolder;
+            _shouldScrollToFolder = true;
+            await ExpandPathToFolder(ExpandToFolder);
+            SelectedFolder = ExpandToFolder;
+            await SelectedFolderChanged.InvokeAsync(ExpandToFolder);
+        }
+    }
 
-        await ExpandPathToFolder(path);
-        SelectedFolder = path;
-        await SelectedFolderChanged.InvokeAsync(path);
-        await InvokeAsync(StateHasChanged);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_shouldScrollToFolder && !string.IsNullOrEmpty(SelectedFolder))
+        {
+            _shouldScrollToFolder = false;
+        }
     }
 
     private async Task ExpandPathToFolder(string path)

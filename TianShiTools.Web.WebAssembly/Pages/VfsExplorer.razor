@@ -47,11 +47,14 @@
     {
         <div style="flex: 1; display: flex; overflow: hidden;">
             <div style="width: 280px; min-width: 280px; border-right: 1px solid var(--color-neutral-border-rest); overflow: auto; padding: 4px;">
-                <VfsTree @ref="_vfsTree" SelectedFolderChanged="OnFolderSelectChanged" />
+                <VfsTree SelectedFolderChanged="OnFolderSelectChanged" ExpandToFolder="@_expandToFolder" />
             </div>
 
             <div style="flex: 1; overflow: auto; padding: 8px;">
-                <VfsFileList SelectedFolderPath="@_selectedFolderPath" ExternalFilter="@_externalFilter" />
+                <VfsFileList SelectedFolderPath="@_selectedFolderPath" 
+                             ExternalFilter="@_externalFilter" 
+                             SearchText="@_searchTextForFileList"
+                             SearchTextChanged="OnClearSearchText"/>
             </div>
         </div>
     }
@@ -63,7 +66,8 @@
     private bool _isSearching = false;
     private string? _selectedFolderPath;
     private string? _externalFilter;
-    private VfsTree? _vfsTree;
+    private string? _searchTextForFileList;
+    private string? _expandToFolder;
     private CancellationTokenSource? _searchCts;
 
     private async Task OnSearchQueryChanged(string value)
@@ -100,7 +104,7 @@
         }
     }
 
-    private async Task OnSearchResultClick(string filePath)
+    private void OnSearchResultClick(string filePath)
     {
         var folderPath = Path.GetDirectoryName(filePath) ?? "";
         var fileName = Path.GetFileName(filePath);
@@ -108,8 +112,8 @@
         _searchQuery = "";
         _searchResults = [];
         _externalFilter = filePath;
-
-        await _vfsTree!.SetSelectedFolder(folderPath);
+        _searchTextForFileList = fileName;
+        _expandToFolder = folderPath;
         _selectedFolderPath = folderPath;
     }
 
@@ -118,4 +122,10 @@
         _selectedFolderPath = folder;
         _externalFilter = null;
     }
+
+    private void OnClearSearchText(string obj)
+    {
+        _searchTextForFileList = obj;
+    }
+
 }
