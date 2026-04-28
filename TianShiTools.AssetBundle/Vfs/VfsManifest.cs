@@ -76,7 +76,11 @@ public class VfsManifest
         bundle = _bundles[assetInfo.BundleIndex];
         return true;
     }
+
+    public IEnumerable<string> SearchFiles(string path)
+    {
+        return Files.Where(f => f.Contains(path));
+    } 
     
     public IEnumerable<string> Files => _assets.Keys;
-    
 }
