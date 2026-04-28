@@ -3,7 +3,7 @@ using TianShiTools.Database.Endfield.Data;
 
 namespace TianShiTools.Database;
 
-public class NetworkI18NTable(HttpClient client, IMemoryCache cache) : NetworkDataTable<string>(client, cache)
+public class NetworkI18NTable(HttpClient client, IMemoryCache cache, INetworkStorage storage) : NetworkDataTable<string>(client, cache, storage)
 {
     public string Locale { get; } = "CN";
 
@@ -26,6 +26,9 @@ public class NetworkI18NTable(HttpClient client, IMemoryCache cache) : NetworkDa
 
     protected override async ValueTask<string?> GetValueCoreAsync(string key, CancellationToken cancellationToken = default)
     {
-        return await client.GetStringAsync(GetTableKeyPath(key), cancellationToken);
+        var path = GetTableKeyPath(key);
+        var result = await client.GetStringAsync(path, cancellationToken);
+        await storage.PutAsync(path, result, cancellationToken);
+        return result;
     }
 }

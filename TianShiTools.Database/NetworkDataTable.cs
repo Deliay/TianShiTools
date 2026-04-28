@@ -4,8 +4,8 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace TianShiTools.Database;
 
-public class NetworkDataTable<TTable, TData>(HttpClient client, IMemoryCache cache)
-    : NetworkDataTable<TData>(client, cache)
+public class NetworkDataTable<TTable, TData>(HttpClient client, IMemoryCache cache, INetworkStorage storage)
+    : NetworkDataTable<TData>(client, cache, storage)
     where TTable : DataTable<TTable, TData>
 {
     protected override string GetTableName()
@@ -14,7 +14,7 @@ public class NetworkDataTable<TTable, TData>(HttpClient client, IMemoryCache cac
     }
 }
 
-public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
+public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INetworkStorage storage)
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly Dictionary<string, SemaphoreSlim> _locks = [];
@@ -75,14 +75,21 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
 
     protected virtual async ValueTask<TData?> GetValueCoreAsync(string key, CancellationToken cancellationToken = default)
     {
+        var path = GetTableKeyPath(key);
+        TData? result;
         try
         {
-            return await client.GetFromJsonAsync<TData>(GetTableKeyPath(key), cancellationToken);
+            result = await client.GetFromJsonAsync<TData>(path, cancellationToken);
         }
         catch
         {
-            return default;
+            result = default;
         }
+        if (result is not null)
+        {
+            await storage.PutAsync(path, result, cancellationToken);
+        }
+        return result;
     }
 
     private MemoryCacheEntryOptions cacheOptions = new()
@@ -99,8 +106,10 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
         {
             return await cache.GetOrCreateAsync(cacheKey, async (_) =>
             {
-                return await client.GetFromJsonAsync<HashSet<string>>(GetTablePath(), cancellationToken)
+                var result = await client.GetFromJsonAsync<HashSet<string>>(GetTablePath(), cancellationToken)
                     ?? [];
+                await storage.PutAsync(cacheKey, result, cancellationToken);
+                return result;
             }, cacheOptions) ?? [];
         }
         finally
@@ -134,7 +143,12 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
         {
             return (await cache.GetOrCreateAsync(cacheKey, async (_) =>
             {
-                return await client.GetFromJsonAsync<List<TData>>($"table/{TableName}/brief", cancellationToken);
+                var result = await client.GetFromJsonAsync<List<TData>>($"table/{TableName}/brief", cancellationToken);
+                if (result is not null)
+                {
+                    await storage.PutAsync(cacheKey, result, cancellationToken);
+                }
+                return result;
             }, cacheOptions))!;
         }
         finally
@@ -153,7 +167,12 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
         {
             return (await cache.GetOrCreateAsync(cacheKey, async (_) =>
             {
-                return await client.GetFromJsonAsync<Dictionary<string, TData>>($"table/{TableName}/all", cancellationToken);
+                var result = await client.GetFromJsonAsync<Dictionary<string, TData>>($"table/{TableName}/all", cancellationToken);
+                if (result is not null)
+                {
+                    await storage.PutAsync(cacheKey, result, cancellationToken);
+                }
+                return result;
             }, cacheOptions))!;
         }
         finally
