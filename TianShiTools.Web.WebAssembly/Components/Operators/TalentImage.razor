@@ -8,25 +8,25 @@
     {
         case TalentNodeType.PassiveSkill:
             <img style="@ImgStyle" alt="talent icon"
-                 src="assets/@(Context.passiveSkillNodeInfo.iconId).webp"/>
+                 src="@(RemoteAssets.GetSkillIcon(Context.passiveSkillNodeInfo.iconId))"/>
             break;
         case TalentNodeType.Attr:
             var name = $"{Context.attributeNodeInfo.attributeModifier.attrType}".ToLower();
             <img style="@ImgStyle" alt="talent icon"
-                 src="assets/icon_talenttree_@(name).webp"/>
+                 src="@(RemoteAssets.GetTalentTreeIcon(name))"/>
             break;
         case TalentNodeType.EquipBreak:
         case TalentNodeType.CharBreak:
             var cost = Growth.charBreakCostMap[Context.nodeId];
             var icon = Context.nodeType == TalentNodeType.EquipBreak
-                ? "assets/icon_talent_equipment_01.webp"
-                : $"assets/icon_elitemarker_{cost.breakStage:00}.webp";
+                ? RemoteAssets.TalentEquipmentIcon
+                : RemoteAssets.GetEliteMarkerIcon(cost.breakStage);
             <img style="@ImgStyle" alt="talent icon"
                  src="@icon"/>
             break;
         case TalentNodeType.FactorySkill:
             <img style="@ImgStyle" alt="talent icon"
-                 src="assets/@(_factorySpaceshipSkill.icon).webp"/>
+                 src="@(RemoteAssets.GetSpaceshipIcon(_factorySpaceshipSkill.icon))"/>
             break;
         case TalentNodeType.None:
         default:

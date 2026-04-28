@@ -172,6 +172,7 @@ else
     private const string StorageKey = "vfsexplorer_viewmode";
 
     [Parameter] public required string SelectedFolderPath { get; set; }
+    [Parameter] public string? ExternalFilter { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -227,6 +228,16 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
+        if (!string.IsNullOrEmpty(ExternalFilter))
+        {
+            _searchText = Path.GetFileName(ExternalFilter);
+            await _paginationState.SetCurrentPageIndexAsync(0);
+        }
+        else if (_searchText.Length > 0)
+        {
+            _searchText = "";
+        }
+        UpdateFilteredFiles();
         await LoadFilesAsync();
     }
 

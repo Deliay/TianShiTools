@@ -1,24 +1,121 @@
 @page "/vfsexplorer"
 @using TianShiTools.Web.WebAssembly.Components
+@inject NetworkExplorer NetworkExplorer
 
 <PageTitle>VFS Explorer</PageTitle>
 
-<div style="display: flex; height: 100%; width: 100%; overflow: hidden;">
-    <div
-        style="width: 280px; min-width: 280px; border-right: 1px solid var(--color-neutral-border-rest); overflow: auto; padding: 4px;">
-        <VfsTree SelectedFolderChanged="OnFolderSelectChanged" />
+<div style="display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden;">
+    <div style="padding: 8px; border-bottom: 1px solid var(--color-neutral-border-rest);">
+        <FluentSearch Value="@_searchQuery"
+                      ValueChanged="OnSearchQueryChanged"
+                      Placeholder="Search files..."
+                      Style="width: 100%;" />
     </div>
 
-    <div style="flex: 1; overflow: auto; padding: 8px;">
-        <VfsFileList SelectedFolderPath="@_selectedFolderPath" />
-    </div>
+    @if (_isSearching)
+    {
+        <div style="flex: 1; display: flex; align-items: center; justify-content: center;">
+            <FluentProgressRing />
+        </div>
+    }
+    else if (_searchResults.Count > 0)
+    {
+        <div style="flex: 1; overflow: auto; padding: 8px;">
+            <FluentLabel Typo="Typography.Subject" Style="margin-bottom: 8px;">Search Results (@_searchResults.Count)</FluentLabel>
+            <FluentDataGrid TGridItem="string"
+                            Items="@(_searchResults.AsQueryable())"
+                            RowSize="DataGridRowSize.Small">
+                <PropertyColumn Property="@(x => x)" Title="Path" Width="1fr" />
+                <TemplateColumn Title="Actions" Width="100px">
+                    <FluentButton Appearance="Appearance.Accent"
+                                  IconStart="@(new Icons.Regular.Size16.Location())"
+                                  OnClick="() => OnSearchResultClick(context)">
+                        Locate
+                    </FluentButton>
+                </TemplateColumn>
+            </FluentDataGrid>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(_searchQuery) && _searchResults.Count == 0)
+    {
+        <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--color-neutral-content-soft);">
+            <FluentIcon Value="@(new Icons.Regular.Size48.Search())" Style="margin-bottom: 16px;" />
+            <FluentLabel>No results found for "@_searchQuery"</FluentLabel>
+        </div>
+    }
+    else
+    {
+        <div style="flex: 1; display: flex; overflow: hidden;">
+            <div style="width: 280px; min-width: 280px; border-right: 1px solid var(--color-neutral-border-rest); overflow: auto; padding: 4px;">
+                <VfsTree @ref="_vfsTree" SelectedFolderChanged="OnFolderSelectChanged" />
+            </div>
+
+            <div style="flex: 1; overflow: auto; padding: 8px;">
+                <VfsFileList SelectedFolderPath="@_selectedFolderPath" ExternalFilter="@_externalFilter" />
+            </div>
+        </div>
+    }
 </div>
 
 @code {
+    private string _searchQuery = "";
+    private List<string> _searchResults = [];
+    private bool _isSearching = false;
     private string? _selectedFolderPath;
+    private string? _externalFilter;
+    private VfsTree? _vfsTree;
+    private CancellationTokenSource? _searchCts;
+
+    private async Task OnSearchQueryChanged(string value)
+    {
+        _searchQuery = value;
+
+        _searchCts?.Cancel();
+        _searchCts = new CancellationTokenSource();
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            _searchResults = [];
+            _externalFilter = null;
+            return;
+        }
+
+        try
+        {
+            _isSearching = true;
+            await Task.Delay(300, _searchCts.Token);
+            var results = await NetworkExplorer.SearchAsync(value, _searchCts.Token);
+            _searchResults = results.ToList();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            _searchResults = [];
+        }
+        finally
+        {
+            _isSearching = false;
+        }
+    }
+
+    private async Task OnSearchResultClick(string filePath)
+    {
+        var folderPath = Path.GetDirectoryName(filePath) ?? "";
+        var fileName = Path.GetFileName(filePath);
+
+        _searchQuery = "";
+        _searchResults = [];
+        _externalFilter = filePath;
+
+        await _vfsTree!.SetSelectedFolder(folderPath);
+        _selectedFolderPath = folderPath;
+    }
 
     private void OnFolderSelectChanged(string folder)
     {
         _selectedFolderPath = folder;
+        _externalFilter = null;
     }
 }

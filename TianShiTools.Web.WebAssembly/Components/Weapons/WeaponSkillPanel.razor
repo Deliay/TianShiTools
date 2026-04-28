@@ -50,8 +50,10 @@
     protected override async Task OnInitializedAsync()
     {
         _weapon = await WeaponTable.GetValueAsync(WeaponId);
-        var allSkills = await Skills.GetAllAsync();
-        _skillPatchDataMap = allSkills.ToDictionary(kv => kv.Key, kv => kv.Value);
+
+        _skillPatchDataMap = await Weapon.weaponSkillList.ToAsyncEnumerable()
+            .Select(async (skill, ct) => (skill, await Skills.GetValueAsync(skill, ct)))
+            .ToDictionaryAsync(kv => kv.skill, kv => kv.Item2);
     }
 
     private Func<int, Task> OnSliderChanged(int idx)

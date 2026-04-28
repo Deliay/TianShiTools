@@ -2,7 +2,7 @@
 
 @if (_isLoaded)
 {
-    <img src="assets/@(Group.icon).webp" style="@IconStyle" alt="skill group icon"/>
+    <img src="@(RemoteAssets.GetSkillIcon(Group.icon))" style="@IconStyle" alt="skill group icon"/>
 }
 
 @code {

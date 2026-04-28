@@ -55,6 +55,37 @@
     private string? SelectedFolder { get; set; }
     [Parameter] public required EventCallback<string> SelectedFolderChanged { get; set; }
 
+    public async Task SetSelectedFolder(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+
+        await ExpandPathToFolder(path);
+        SelectedFolder = path;
+        await SelectedFolderChanged.InvokeAsync(path);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ExpandPathToFolder(string path)
+    {
+        var parts = path.Split('/');
+        var currentPath = "";
+        IEnumerable<ITreeViewItem> currentItems = _list;
+
+        foreach (var part in parts)
+        {
+            currentPath = string.IsNullOrEmpty(currentPath) ? part : $"{currentPath}/{part}";
+            var targetItem = currentItems.OfType<TreeViewItem>().FirstOrDefault(i => i.Id == currentPath);
+            if (targetItem == null) break;
+
+            if (Equals(targetItem.Items, Loading) || targetItem.Items?.Any() != true)
+            {
+                targetItem.Items = Convert(await NetworkExplorer.GetTreeAsync(currentPath));
+            }
+            targetItem.Expanded = true;
+            currentItems = targetItem.Items ?? [];
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _list = Convert(await NetworkExplorer.GetTreeAsync(""));

@@ -93,15 +93,25 @@
     private Character Character => _character;
     private CharacterGrowth Growth => _growth;
     private CharacterSkillGroup Group => Growth.skillGroupMap[SkillGroupId];
+    private IEnumerable<string> SkillIds => (Character.IsEndmin ? Group.skillIdList.Where(id => id.StartsWith("chr_0003_endminf")) : Group.skillIdList);
 
     private Dictionary<string, SkillData> _skillPatchDataMap = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _skillPatchDataMap = await SkillIds.ToAsyncEnumerable()
+            .Select(async (skill, ct) => (skill, await Skills.GetValueAsync(skill, ct)))
+            .ToDictionaryAsync(kv => kv.skill, kv => kv.Item2);
+    }
 
     protected override async Task OnInitializedAsync()
     {
         _character = await Characters.GetValueAsync(CharacterId);
         _growth = await Growths.GetValueAsync(CharacterId);
-        var allSkills = await Skills.GetAllAsync();
-        _skillPatchDataMap = allSkills.ToDictionary(kv => kv.Key, kv => kv.Value);
+
+        _skillPatchDataMap = await SkillIds.ToAsyncEnumerable()
+            .Select(async (skill, ct) => (skill, await Skills.GetValueAsync(skill, ct)))
+            .ToDictionaryAsync(kv => kv.skill, kv => kv.Item2);
         _isLoaded = true;
     }
 

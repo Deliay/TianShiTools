@@ -60,6 +60,18 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
             return list;
         }))!;
     }
+
+    public async ValueTask<IEnumerable<string>> SearchAsync(string query, CancellationToken cancellationToken = default)
+    {
+        return (await cache.GetOrCreateAsync($"search_{query}", async _ =>
+        {
+            var list = await client.GetFromJsonAsAsyncEnumerable<string>($"vfs/Bundle/search/{query}", cancellationToken)
+                .Cast<string>()
+                .ToListAsync(cancellationToken: cancellationToken);
+
+            return list;
+        }))!;
+    }
     
     /// <summary>
     /// 获取指定文件的完整下载URL

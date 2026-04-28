@@ -42,4 +42,26 @@ public static class RemoteAssets
     {
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/talenttreeicon/icon_talenttree_{talent}.png";
     }
+
+    public static string GetEliteMarkerIcon(int breakStage)
+    {
+        return $"{AssetsRoot}assets/beyond/arts/ui/sprites/charinfo/mainnew/icon_elitemarker_{breakStage:00}.png";
+    }
+
+    public const string TalentEquipmentIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/charinfo/main/icon_talent_equipment_01.png";
+
+    public static string GetTalentTreeIcon(string talent)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/talenttreeicon/icon_talenttree_{talent}.png";
+    }
+
+    public static string GetSkillIcon(string iconName)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/skillicon/{iconName}.png";
+    }
+    
+    public static string GetSpaceshipIcon(string iconName)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/spaceship/spaceshipskillicon/{iconName}.png";
+    }
 }
