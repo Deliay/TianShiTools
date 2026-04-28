@@ -76,6 +76,11 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
     protected virtual async ValueTask<TData?> GetValueCoreAsync(string key, CancellationToken cancellationToken = default)
     {
         var path = GetTableKeyPath(key);
+        if (await storage.ContainsKeyAsync(path, cancellationToken))
+        {
+            return await storage.GetAsync<TData>(path, cancellationToken);
+        }
+
         TData? result;
         try
         {
@@ -104,6 +109,11 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
         await keyLock.WaitAsync(cancellationToken);
         try
         {
+            if (await storage.ContainsKeyAsync(cacheKey, cancellationToken))
+            {
+                return await storage.GetAsync<HashSet<string>>(cacheKey, cancellationToken) ?? [];
+            }
+
             return await cache.GetOrCreateAsync(cacheKey, async (_) =>
             {
                 var result = await client.GetFromJsonAsync<HashSet<string>>(GetTablePath(), cancellationToken)
@@ -141,6 +151,11 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
         await keyLock.WaitAsync(cancellationToken);
         try
         {
+            if (await storage.ContainsKeyAsync(cacheKey, cancellationToken))
+            {
+                return await storage.GetAsync<List<TData>>(cacheKey, cancellationToken) ?? [];
+            }
+
             return (await cache.GetOrCreateAsync(cacheKey, async (_) =>
             {
                 var result = await client.GetFromJsonAsync<List<TData>>($"table/{TableName}/brief", cancellationToken);
@@ -165,6 +180,11 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
         await keyLock.WaitAsync(cancellationToken);
         try
         {
+            if (await storage.ContainsKeyAsync(cacheKey, cancellationToken))
+            {
+                return await storage.GetAsync<Dictionary<string, TData>>(cacheKey, cancellationToken) ?? new Dictionary<string, TData>();
+            }
+
             return (await cache.GetOrCreateAsync(cacheKey, async (_) =>
             {
                 var result = await client.GetFromJsonAsync<Dictionary<string, TData>>($"table/{TableName}/all", cancellationToken);

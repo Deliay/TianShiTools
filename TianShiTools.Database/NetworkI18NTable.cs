@@ -27,6 +27,11 @@ public class NetworkI18NTable(HttpClient client, IMemoryCache cache, INetworkSto
     protected override async ValueTask<string?> GetValueCoreAsync(string key, CancellationToken cancellationToken = default)
     {
         var path = GetTableKeyPath(key);
+        if (await storage.ContainsKeyAsync(path, cancellationToken))
+        {
+            return await storage.GetAsync<string>(path, cancellationToken);
+        }
+
         var result = await client.GetStringAsync(path, cancellationToken);
         await storage.PutAsync(path, result, cancellationToken);
         return result;
