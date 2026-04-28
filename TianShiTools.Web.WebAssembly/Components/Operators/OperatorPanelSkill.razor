@@ -16,7 +16,7 @@
                       RenderFormatter="StringTemplateHelper.NumberFormatter(Level)"/>
         </FluentLabel>
     </FluentStack>
-    @if (ShowDescription && !Group.desc.IsEmpty)
+    @if (ShowDescription && !Group.desc.IsEmpty && _isLoaded)
     {
         <FluentLabel Style="margin-bottom: 1rem;">
             <I18NText TextRef="@Group.desc"
@@ -99,19 +99,15 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        _skillPatchDataMap = await SkillIds.ToAsyncEnumerable()
-            .Select(async (skill, ct) => (skill, await Skills.GetValueAsync(skill, ct)))
-            .ToDictionaryAsync(kv => kv.skill, kv => kv.Item2);
-    }
-
-    protected override async Task OnInitializedAsync()
-    {
+        _isLoaded = false;
+        await InvokeAsync(StateHasChanged);
+        
         _character = await Characters.GetValueAsync(CharacterId);
         _growth = await Growths.GetValueAsync(CharacterId);
-
         _skillPatchDataMap = await SkillIds.ToAsyncEnumerable()
             .Select(async (skill, ct) => (skill, await Skills.GetValueAsync(skill, ct)))
             .ToDictionaryAsync(kv => kv.skill, kv => kv.Item2);
+        
         _isLoaded = true;
     }
 

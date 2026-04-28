@@ -1,5 +1,5 @@
 @inject KnownNetworkTextTable Texts
-@inject NetworkDataTable<CharProfessionTable, CharProfession> ProfTable
+@inject CommonTableService CommonTable
 
 <FluentAutocomplete TOption="ProfessionType"
                     OnOptionsSearch="OnSearch"
@@ -35,9 +35,15 @@
 </FluentAutocomplete>
 
 @code {
+    private IReadOnlyDictionary<string, CharProfession> _profTable = new Dictionary<string, CharProfession>();
     [Parameter] public  IEnumerable<ProfessionType> ProfessionTypes { get; set; } = Enum.GetValues<ProfessionType>();
     [Parameter] public EventCallback<IEnumerable<ProfessionType>> ProfessionTypesChanged { get; set; }
-    
+
+    protected override async Task OnInitializedAsync()
+    {
+        _profTable = await CommonTable.GetCharProfessionTableAsync();
+    }
+
     private void OnSearch(OptionsSearchEventArgs<ProfessionType> obj)
     {
         obj.Items = Enum.GetValues<ProfessionType>();

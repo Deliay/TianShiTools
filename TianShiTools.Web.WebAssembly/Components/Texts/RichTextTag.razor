@@ -37,7 +37,7 @@
     private string LinkName { get; set; } = "";
     private string LinkDesc { get; set; } = "";
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
         Link = await Hyperlinks.GetValueAsync(Tag);
         LinkName = await I18N.GetStringAsync(Link.name);

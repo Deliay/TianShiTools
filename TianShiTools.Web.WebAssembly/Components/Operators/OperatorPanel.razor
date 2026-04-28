@@ -163,6 +163,10 @@
         }
     </FluentStack>
 }
+else
+{
+    <FluentProgressRing/>
+}
 
 @code {
     [Parameter] public required string CharacterId { get; set; }
@@ -227,5 +231,6 @@
             _hasBloc = true;
         }
         _isLoaded = true;
+        await InvokeAsync(StateHasChanged);
     }
 }

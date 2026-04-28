@@ -12,7 +12,7 @@
     private Character Character => _character;
     private string Avatar => RemoteAssets.GetCharacterRoundIconUrl(in _character);
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
         _character = await Characters.GetValueAsync(CharacterId);
     }

@@ -82,4 +82,12 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
     {
         return new Uri(client.BaseAddress!, $"vfs/Bundle/file/{filePath}").ToString();
     }
+
+    public async ValueTask<string> GetGameVersion(CancellationToken cancellationToken = default)
+    {
+        return (await cache.GetOrCreateAsync("game-version", async _ =>
+        {
+            return await client.GetStringAsync("/version", cancellationToken);
+        }))!;
+    }
 }

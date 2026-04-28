@@ -82,8 +82,9 @@
     private Dictionary<string, SystemJumpTableData> _jumpMap = [];
     private UsableItemChestTableData _itemChests;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        _isLoaded = false;
         _item = await Items.GetValueAsync(ItemId);
         _jumpMap = new Dictionary<string, SystemJumpTableData>(await CommonTables.GetJumpTableAsync());
         if (await ItemChests.ContainsKeyAsync(ItemId))

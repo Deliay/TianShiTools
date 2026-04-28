@@ -46,8 +46,9 @@
 
     private bool _realShowTips = false;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        _isLoaded = false;
         _item = await Items.GetValueAsync(ItemId);
         _isLoaded = true;
     }

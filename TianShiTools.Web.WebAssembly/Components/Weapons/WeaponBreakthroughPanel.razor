@@ -51,8 +51,9 @@
     private IQueryable<int> BreakthroughLevels => Breakthrough
         .list.Select((_, i) => i).AsQueryable();
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        _isLoaded = false;
         _weapon = await WeaponTable.GetValueAsync(WeaponId);
         _breakthrough = await BreakthroughTable.GetValueAsync(_weapon.breakthroughTemplateId);
         _isLoaded = true;

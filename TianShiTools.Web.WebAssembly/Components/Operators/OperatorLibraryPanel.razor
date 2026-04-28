@@ -24,10 +24,11 @@
     public IEnumerable<AttributeType> MainAttributeTypes { get; set; } = OperatorAttributeSelector.AllowedAttributeTypes;
     public IEnumerable<AttributeType> SubAttributeTypes { get; set; } = OperatorAttributeSelector.AllowedAttributeTypes;
     [Parameter] public string? SelectedCharacterId { get; set; }
-    [Parameter] public EventCallback<string> SelectedWeaponIdChanged { get; set; }
+    [Parameter] public EventCallback<string> SelectedOperatorChanged { get; set; }
     private bool ShowGroup { get; set; }
-    private Task OnCharacterIdSelected(string obj)
+    private async Task OnCharacterIdSelected(string obj)
     {
-        return SelectedWeaponIdChanged.InvokeAsync(obj);
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        SelectedOperatorChanged.InvokeAsync(obj);
     }
 }

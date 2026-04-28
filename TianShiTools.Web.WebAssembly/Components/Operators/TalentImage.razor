@@ -47,8 +47,9 @@
 
     private SpaceshipSkill _factorySpaceshipSkill;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        _isLoaded = false;
         _growth = await Growths.GetValueAsync(CharacterId);
         _context = _growth.talentNodeMap[NodeId];
 

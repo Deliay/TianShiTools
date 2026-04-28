@@ -74,8 +74,10 @@
     private PotentialTalentEffectData _passiveEffect;
     private SpaceshipSkill _factorySkill;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        _isLoaded = false;
+        await InvokeAsync(StateHasChanged);
         _growth = await Growths.GetValueAsync(CharacterId);
         _context = _growth.talentNodeMap[NodeId];
 

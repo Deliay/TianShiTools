@@ -10,8 +10,9 @@
     [Parameter] public string Style { get; set; } = "width: 4rem";
     private ItemData _item;
     private bool _isLoaded = false;
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        _isLoaded = false;
         _item = await Items.GetValueAsync(ItemId);
         _isLoaded = true;
     }

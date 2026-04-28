@@ -11,7 +11,7 @@
     <LeftListTemplate>
         <OperatorLibraryPanel 
             SelectedCharacterId="@SelectedCharacterId" 
-            SelectedWeaponIdChanged="@OnOperatorSelected"/>
+            SelectedOperatorChanged="@OnOperatorSelected"/>
     </LeftListTemplate>
     <RightContentTemplate>
         @if (SelectedCharacterId is { Length: > 0 })
@@ -26,10 +26,10 @@
     private bool FilterPanelExpanded { get; set; } = true;
     private bool ShouldFilterPanelCollapsed { get; set; }
     
-    private Task OnOperatorSelected(string obj)
+    private async Task OnOperatorSelected(string obj)
     {
         SelectedCharacterId = obj;
         if (ShouldFilterPanelCollapsed) FilterPanelExpanded = false;
-        return Task.CompletedTask;
+        await InvokeAsync(StateHasChanged);
     }
 }

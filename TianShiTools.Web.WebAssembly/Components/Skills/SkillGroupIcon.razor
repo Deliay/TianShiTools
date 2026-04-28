@@ -14,8 +14,9 @@
     private CharacterGrowth Growth => _growth;
     private CharacterSkillGroup Group => Growth.skillGroupMap[SkillGroupId];
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        _isLoaded = false;
         _growth = await Growths.GetValueAsync(CharacterId);
         _isLoaded = true;
     }

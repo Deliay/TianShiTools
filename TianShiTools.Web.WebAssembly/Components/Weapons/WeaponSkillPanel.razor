@@ -2,7 +2,7 @@
 @inject NetworkDataTable<SkillPatchTable, SkillData> Skills
 @inject KnownNetworkTextTable Texts
 
-@if (_weapon != null)
+@if (_weapon != null && _isLoaded)
 {
     <FluentStack Orientation="Orientation.Vertical" Style="width: 100%">
         @foreach (var (idx, skill) in WeaponSkills.Index())
@@ -24,7 +24,7 @@
                         <I18NText TextRef="@Texts.LevelDot" RenderFormatter="StringTemplateHelper.NumberFormatter(skill.level)"></I18NText>
                     </b>
                 </FluentLabel>
-                @if (!skill.description.IsEmpty)
+                @if (!skill.description.IsEmpty && _isLoaded)
                 {
                     <FluentLabel>
                         <I18NText
@@ -43,6 +43,7 @@
     [Parameter] public bool ShowLevelSlider { get; set; }
     private WeaponBasicData? _weapon;
     private WeaponBasicData Weapon => _weapon!.Value;
+    private bool _isLoaded = false;
     private IEnumerable<SkillPatchData> WeaponSkills => _skillPatchDataMap.Count > 0 ? Weapon.weaponSkillList
         .Select((skillId, index) => _skillPatchDataMap[skillId].GetPatchByLevel(Levels[index])) : [];
 
@@ -50,18 +51,15 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        _skillPatchDataMap = await Weapon.weaponSkillList.ToAsyncEnumerable()
-            .Select(async (skill, ct) => (skill, await Skills.GetValueAsync(skill, ct)))
-            .ToDictionaryAsync(kv => kv.skill, kv => kv.Item2);
-    }
-
-    protected override async Task OnInitializedAsync()
-    {
+        _isLoaded = false;
+        await InvokeAsync(StateHasChanged);
         _weapon = await WeaponTable.GetValueAsync(WeaponId);
-
         _skillPatchDataMap = await Weapon.weaponSkillList.ToAsyncEnumerable()
             .Select(async (skill, ct) => (skill, await Skills.GetValueAsync(skill, ct)))
             .ToDictionaryAsync(kv => kv.skill, kv => kv.Item2);
+
+        _isLoaded = true;
+        await InvokeAsync(StateHasChanged);
     }
 
     private Func<int, Task> OnSliderChanged(int idx)

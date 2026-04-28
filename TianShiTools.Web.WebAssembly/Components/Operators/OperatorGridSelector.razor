@@ -1,5 +1,5 @@
 @inject NetworkDataTable<CharacterTable, Character> CharacterTable
-@inject NetworkDataTable<CharProfessionTable, CharProfession> ProfTable
+@inject CommonTableService CommonTable
 
 <GroupedList
     TItem="Character"
@@ -44,6 +44,7 @@
 
     private IEnumerable<Character> _characters = [];
     private IEnumerable<Character> Characters => _characters;
+    private IReadOnlyDictionary<string, CharProfession> _professions = new Dictionary<string, CharProfession>();
 
     protected override async Task OnInitializedAsync()
     {
@@ -55,13 +56,15 @@
             .Where(d => MainAttrTypes is null || MainAttrTypes.Contains(d.mainAttrType))
             .Where(d => SubAttrTypes is null || SubAttrTypes.Contains(d.subAttrType))
             .Where(d => ExcludedCharacterIds is null || !ExcludedCharacterIds.Contains(d.charId));
+
+        _professions = await CommonTable.GetCharProfessionTableAsync(); 
     }
 
     private static string CardStyle(in Character data) 
         => $"background: center url('{RemoteAssets.GetCharacterRoundIconUrl(in data)}');";
 
-    private static I18nRef GetProfName(ProfessionType context)
+    private I18nRef GetProfName(ProfessionType context)
     {
-        return default;
+        return _professions.GetValueOrDefault($"{(int)context}").name;
     }
 }
