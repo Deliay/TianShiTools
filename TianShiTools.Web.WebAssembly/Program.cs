@@ -10,7 +10,7 @@ builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 builder.Services.AddNetworkDataTableHttpClient();
 builder.Services.AddNetworkDataTable();
-builder.Services.AddNetworkStorage<LocalStorageNetworkStorage>();
+builder.Services.AddNetworkStorage<IndexedDbNetworkStorage>();
 builder.Services.AddMemoryCache();
 builder.Services.AddFluentUIComponents();
 builder.Services.AddSingleton<CommonTableService>();
