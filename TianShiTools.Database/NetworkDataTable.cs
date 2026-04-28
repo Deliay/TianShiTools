@@ -14,8 +14,28 @@ public class NetworkDataTable<TTable, TData>(HttpClient client, IMemoryCache cac
     }
 }
 
-public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache) 
+public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
 {
+    private readonly SemaphoreSlim _lock = new(1, 1);
+    private readonly Dictionary<string, SemaphoreSlim> _locks = [];
+
+    private async ValueTask<SemaphoreSlim> GetKeyLockAsync(string key)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            if (!_locks.TryGetValue(key, out var keyLock))
+            {
+                keyLock = new SemaphoreSlim(1, 1);
+                _locks[key] = keyLock;
+            }
+            return keyLock;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
     protected virtual string GetTableBriefKey()
     {
         return $"{GetTableCacheKey()}_brief";
@@ -72,34 +92,74 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache)
     
     public virtual async ValueTask<HashSet<string>> GetKeysAsync(CancellationToken cancellationToken = default)
     {
-        return await cache.GetOrCreateAsync(GetTableCacheKey(), async (_) =>
+        var cacheKey = GetTableCacheKey();
+        var keyLock = await GetKeyLockAsync(cacheKey);
+        await keyLock.WaitAsync(cancellationToken);
+        try
         {
-            return await client.GetFromJsonAsync<HashSet<string>>(GetTablePath(), cancellationToken)
-                ?? [];
-        }, cacheOptions) ?? [];
+            return await cache.GetOrCreateAsync(cacheKey, async (_) =>
+            {
+                return await client.GetFromJsonAsync<HashSet<string>>(GetTablePath(), cancellationToken)
+                    ?? [];
+            }, cacheOptions) ?? [];
+        }
+        finally
+        {
+            keyLock.Release();
+        }
     }
 
     public async ValueTask<TData> GetValueAsync(string key, CancellationToken cancellationToken = default)
     {
-        return (await cache.GetOrCreateAsync(GetTableItemCacheKey(key),
-            async (_) => await GetValueCoreAsync(key, cancellationToken), cacheOptions))!;
+        var cacheKey = GetTableItemCacheKey(key);
+        var keyLock = await GetKeyLockAsync(cacheKey);
+        await keyLock.WaitAsync(cancellationToken);
+        try
+        {
+            return (await cache.GetOrCreateAsync(cacheKey,
+                async (_) => await GetValueCoreAsync(key, cancellationToken), cacheOptions))!;
+        }
+        finally
+        {
+            keyLock.Release();
+        }
     }
 
     public async ValueTask<IEnumerable<TData>> GetBriefAllAsync(CancellationToken cancellationToken = default)
     {
-        return (await cache.GetOrCreateAsync(GetTableBriefKey(), async (_) =>
+        var cacheKey = GetTableBriefKey();
+        var keyLock = await GetKeyLockAsync(cacheKey);
+        await keyLock.WaitAsync(cancellationToken);
+        try
         {
-            return await client.GetFromJsonAsync<List<TData>>($"table/{TableName}/brief", cancellationToken);
-        }, cacheOptions))!;
+            return (await cache.GetOrCreateAsync(cacheKey, async (_) =>
+            {
+                return await client.GetFromJsonAsync<List<TData>>($"table/{TableName}/brief", cancellationToken);
+            }, cacheOptions))!;
+        }
+        finally
+        {
+            keyLock.Release();
+        }
     }
 
     public async ValueTask<IReadOnlyDictionary<string, TData>> GetAllAsync(
         CancellationToken cancellationToken = default)
     {
-        return (await cache.GetOrCreateAsync(GetTableAllKey(), async (_) =>
+        var cacheKey = GetTableAllKey();
+        var keyLock = await GetKeyLockAsync(cacheKey);
+        await keyLock.WaitAsync(cancellationToken);
+        try
         {
-            return await client.GetFromJsonAsync<Dictionary<string, TData>>($"table/{TableName}/all", cancellationToken);
-        }, cacheOptions))!;
+            return (await cache.GetOrCreateAsync(cacheKey, async (_) =>
+            {
+                return await client.GetFromJsonAsync<Dictionary<string, TData>>($"table/{TableName}/all", cancellationToken);
+            }, cacheOptions))!;
+        }
+        finally
+        {
+            keyLock.Release();
+        }
     }
 
     public async ValueTask<bool> ContainsKeyAsync(string key, CancellationToken cancellationToken = default)
