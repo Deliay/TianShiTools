@@ -166,7 +166,7 @@ app.MapGet("/vfs/Bundle/file/{*file}", ([FromRoute] string? file) =>
 app.MapGet("/vfs/Bundle/search/{*query}", ([FromRoute] string? query) =>
 vfsDir.Manifest is not { } manifest  || query is not { Length: > 0 }
     ? Results.NotFound()
-    : Results.Json(manifest.SearchFiles(query).Take(50))); 
+    : Results.JsonAsFile(manifest.SearchFiles(query).Take(50), null, $"vfs-search-{query}.json")); 
 
 app.MapGet("/vfs/extractable_types",
     () => Results.JsonAsFile(
