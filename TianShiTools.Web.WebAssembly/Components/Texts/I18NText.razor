@@ -7,7 +7,7 @@
     [Parameter] public bool ShowTips { get; set; } = true;
     [Parameter] public Func<string, string> RenderFormatter { get; set; } = id => id;
     private long _lastId = 0;
-    private string _lastText = "Loading...";
+    private string _lastText = "";
     protected override async Task OnParametersSetAsync()
     {
         if (TextRef.id == _lastId) return;

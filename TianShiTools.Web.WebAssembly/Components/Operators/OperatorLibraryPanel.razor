@@ -28,7 +28,6 @@
     private bool ShowGroup { get; set; }
     private async Task OnCharacterIdSelected(string obj)
     {
-        await Task.Delay(TimeSpan.FromSeconds(1));
-        SelectedOperatorChanged.InvokeAsync(obj);
+        await SelectedOperatorChanged.InvokeAsync(obj);
     }
 }

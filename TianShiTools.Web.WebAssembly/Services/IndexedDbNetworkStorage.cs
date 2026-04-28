@@ -6,6 +6,7 @@ namespace TianShiTools.Web.WebAssembly.Services;
 
 public class IndexedDbNetworkStorage(IJSRuntime js, NetworkExplorer explorer) : INetworkStorage
 {
+    
     private string? _prefix;
 
     private async ValueTask<string> GetPrefixAsync(CancellationToken cancellationToken = default)
@@ -20,7 +21,7 @@ public class IndexedDbNetworkStorage(IJSRuntime js, NetworkExplorer explorer) : 
     public async ValueTask<T?> GetAsync<T>(string key, CancellationToken cancellationToken = default)
     {
         var prefixedKey = await GetPrefixAsync(cancellationToken) + "/" + key;
-        var json = await js.InvokeAsync<string?>("indexedDb.getItem", prefixedKey);
+        var json = await js.InvokeAsync<string?>("window.zidb.getItem", prefixedKey);
         if (json is null) return default;
         return JsonSerializer.Deserialize<T>(json);
     }
@@ -28,7 +29,7 @@ public class IndexedDbNetworkStorage(IJSRuntime js, NetworkExplorer explorer) : 
     public async ValueTask<HashSet<string>> GetKeysAsync(string category, CancellationToken cancellationToken = default)
     {
         var prefix = await GetPrefixAsync(cancellationToken) + "/" + category + "/";
-        var keys = await js.InvokeAsync<string[]>("indexedDb.getAllKeys", prefix);
+        var keys = await js.InvokeAsync<string[]>("window.zidb.getAllKeys", prefix);
         var result = new HashSet<string>();
         foreach (var key in keys)
         {
@@ -44,13 +45,13 @@ public class IndexedDbNetworkStorage(IJSRuntime js, NetworkExplorer explorer) : 
     {
         var prefixedKey = await GetPrefixAsync(cancellationToken) + "/" + key;
         var json = JsonSerializer.Serialize(value);
-        await js.InvokeVoidAsync("indexedDb.setItem", prefixedKey, json);
+        await js.InvokeVoidAsync("window.zidb.setItem", prefixedKey, json);
     }
 
     public async ValueTask<bool> ContainsKeyAsync(string key, CancellationToken cancellationToken = default)
     {
         var prefixedKey = await GetPrefixAsync(cancellationToken) + "/" + key;
-        var result = await js.InvokeAsync<string?>("indexedDb.getItem", prefixedKey);
+        var result = await js.InvokeAsync<string?>("window.zidb.getItem", prefixedKey);
         return result is not null;
     }
 }

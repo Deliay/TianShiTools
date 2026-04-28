@@ -34,12 +34,6 @@ public static class EndfieldNetworkDataExtensions
         return services;
     }
 
-    public static IServiceCollection AddNetworkStorage<T>(this IServiceCollection services) where T : class, INetworkStorage
-    {
-        services.AddSingleton<INetworkStorage, T>();
-        return services;
-    }
-
     public static async ValueTask ConfigureEndfieldNetworkData(this IServiceProvider services)
     {
         await services.GetRequiredService<KnownNetworkTextTable>().InitializeAsync();

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Microsoft.FluentUI.AspNetCore.Components;
+using TianShiTools.Database;
 using TianShiTools.Database.Endfield.Extensions;
 using TianShiTools.Web.WebAssembly;
 using TianShiTools.Web.WebAssembly.Services;
@@ -10,7 +11,10 @@ builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 builder.Services.AddNetworkDataTableHttpClient();
 builder.Services.AddNetworkDataTable();
-builder.Services.AddNetworkStorage<IndexedDbNetworkStorage>();
+builder.Services.AddSingleton<IndexedDbNetworkStorage>();
+builder.Services.AddSingleton<INetworkStorage, IndexedDbNetworkStorage>(sp =>
+    sp.GetRequiredService<IndexedDbNetworkStorage>());
+
 builder.Services.AddMemoryCache();
 builder.Services.AddFluentUIComponents();
 builder.Services.AddSingleton<CommonTableService>();

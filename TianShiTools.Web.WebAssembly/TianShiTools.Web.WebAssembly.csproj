@@ -22,4 +22,8 @@
   <ItemGroup>
     <AdditionalFiles Include="Components\Pages\OperatorPreview.razor" />
   </ItemGroup>
+
+  <ItemGroup>
+    <None Include="wwwroot\IndexDb.js" />
+  </ItemGroup>
 </Project>
