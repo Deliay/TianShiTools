@@ -1,0 +1,65 @@
+@inject NetworkDataTable<WeaponBasicTable, WeaponBasicData> WeaponTable
+@inject NetworkDataTable<ItemTable, ItemData> ItemTable
+@inject KnownNetworkTextTable Texts
+
+@if (_isLoaded)
+{
+    <FluentStack Orientation="Orientation.Vertical" Width="100%">
+        <FluentGrid Spacing="1">
+            <FluentGridItem xs="12" md="4">
+                <FluentStack Orientation="Orientation.Vertical" Wrap="true">
+                    <div style="z-index: 1; flex-shrink: 0;">
+                        <FluentLabel Typo="Typography.H3" Id="weapon-title">
+                            <I18NText TextRef="Item.name"/>
+                        </FluentLabel>
+                        <CommonRarity Rarity="@Weapon.rarity"></CommonRarity>
+                    </div>
+                    <FluentDivider Orientation="Orientation.Vertical"></FluentDivider>
+                    <FluentLabel>
+                        <I18NText TextRef="Item.decoDesc"/>
+                    </FluentLabel>
+                    <img style="@ImageStyle" alt="weapon_img" src="@(RemoteAssets.GetItemIcon(WeaponId))"/>
+                </FluentStack>
+            </FluentGridItem>
+            <FluentGridItem xs="12" md="8">
+                <WeaponSkillPanel WeaponId="@WeaponId" ShowLevelSlider="true"/>
+            </FluentGridItem>
+        </FluentGrid>
+        <FluentGrid>
+            <FluentGridItem xs="12">
+                <WeaponUpgradePanel WeaponId="@WeaponId"/>
+            </FluentGridItem>
+            <FluentGridItem xs="12">
+                <WeaponBreakthroughPanel WeaponId="@WeaponId"/>
+            </FluentGridItem>
+        </FluentGrid>
+
+        <FluentLabel Typo="Typography.Subject">
+            <I18NText TextRef="Texts.WeaponDocumentBasicInfo"/>
+        </FluentLabel>
+        <FluentLabel>
+            <I18NText TextRef="Weapon.weaponDesc"/>
+        </FluentLabel>
+    </FluentStack>
+}
+
+@code {
+    [Parameter] public required string WeaponId { get; set; }
+    private ItemData _item = default!;
+    private WeaponBasicData _weapon = default!;
+    private bool _isLoaded = false;
+
+    private ItemData Item => _item;
+    private WeaponBasicData Weapon => _weapon;
+
+    private const string ImageStyle = "position: fixed; height:50%; object-fit: cover; opacity: 0.05; z-index: -1; right:0; bottom: 0;";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoaded = false;
+        await InvokeAsync(StateHasChanged);
+        _item = await ItemTable.GetValueAsync(WeaponId);
+        _weapon = await WeaponTable.GetValueAsync(WeaponId);
+        _isLoaded = true;
+    }
+}

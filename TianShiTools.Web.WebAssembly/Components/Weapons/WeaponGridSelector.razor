@@ -1,0 +1,60 @@
+@inject NetworkDataTable<WeaponBasicTable, WeaponBasicData> WeaponTable
+@inject NetworkDataTable<ItemTable, ItemData> Items
+@inject KnownNetworkTextTable Texts
+
+@if (_isLoaded)
+{
+    <GroupedList
+        TItem="WeaponBasicData"
+        TGroup="WeaponType"
+        Items="Weapons"
+        GroupOrder="@(g => (int)g.Key)"
+        GroupItemOrder="@(i => i.rarity)"
+        GroupSelector="@(d => d.weaponType)">
+
+        <GroupNameTemplate>
+            <I18NText TextRef="@Texts.GetWeaponTypeI18N(context)"/>
+        </GroupNameTemplate>
+        <ItemTemplate>
+            <GroupedListRarityItem
+                Rarity="context.rarity"
+                Style="@CardStyle(context)"
+                OnItemClicked="@OnClicked(context)"
+                Selected="@(SelectedWeaponId == context.weaponId)">
+                <NameTemplate>
+                    <I18NText TextRef="@(_items[context.weaponId].name)"/>
+                </NameTemplate>
+            </GroupedListRarityItem>
+        </ItemTemplate>
+    </GroupedList>
+}
+
+@code {
+    [Parameter] public IEnumerable<int>? Rarities { get; set; } = [5, 6];
+    [Parameter] public IEnumerable<WeaponType>? WeaponTypes { get; set; }
+    [Parameter] public string? SelectedWeaponId { get; set; }
+    [Parameter] public EventCallback<string> SelectedWeaponIdChanged { get; set; }
+
+    private bool _isLoaded = false;
+    private IEnumerable<WeaponBasicData> _weapons = [];
+    private IReadOnlyDictionary<string, ItemData> _items = new Dictionary<string, ItemData>();
+
+    private Func<Task> OnClicked(WeaponBasicData data)
+    {
+        return () => SelectedWeaponIdChanged.InvokeAsync(data.weaponId);
+    }
+
+    public IEnumerable<WeaponBasicData> Weapons => _weapons
+        .Where(d => WeaponTypes is null || WeaponTypes.Contains(d.weaponType))
+        .Where(d => Rarities is null || Rarities.Contains(d.rarity));
+
+    private static string CardStyle(WeaponBasicData data)
+        => $"background: center url('{RemoteAssets.GetItemIcon(data.weaponId)}');";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _weapons = await WeaponTable.GetBriefAllAsync();
+        _items = (await Items.GetBriefAllAsync()).ToDictionary(i => i.id);
+        _isLoaded = true;
+    }
+}

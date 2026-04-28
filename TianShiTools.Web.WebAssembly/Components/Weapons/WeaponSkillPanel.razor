@@ -43,9 +43,17 @@
     [Parameter] public bool ShowLevelSlider { get; set; }
     private WeaponBasicData? _weapon;
     private WeaponBasicData Weapon => _weapon!.Value;
-    private IEnumerable<SkillPatchData> WeaponSkills => Weapon.weaponSkillList.Select((skillId, index) => _skillPatchDataMap[skillId].GetPatchByLevel(Levels[index]));
+    private IEnumerable<SkillPatchData> WeaponSkills => _skillPatchDataMap.Count > 0 ? Weapon.weaponSkillList
+        .Select((skillId, index) => _skillPatchDataMap[skillId].GetPatchByLevel(Levels[index])) : [];
 
     private Dictionary<string, SkillData> _skillPatchDataMap = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _skillPatchDataMap = await Weapon.weaponSkillList.ToAsyncEnumerable()
+            .Select(async (skill, ct) => (skill, await Skills.GetValueAsync(skill, ct)))
+            .ToDictionaryAsync(kv => kv.skill, kv => kv.Item2);
+    }
 
     protected override async Task OnInitializedAsync()
     {

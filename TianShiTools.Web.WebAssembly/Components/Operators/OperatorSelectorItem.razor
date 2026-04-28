@@ -8,9 +8,9 @@
 
 @code {
     [Parameter] public required string CharacterId { get; set; }
-    private Character? _character;
-    private Character Character => _character ?? throw new InvalidOperationException("Character not loaded");
-    private string Avatar => $"assets/{Character.GetIconRoundAvatar()}";
+    private Character _character;
+    private Character Character => _character;
+    private string Avatar => RemoteAssets.GetCharacterRoundIconUrl(in _character);
 
     protected override async Task OnInitializedAsync()
     {

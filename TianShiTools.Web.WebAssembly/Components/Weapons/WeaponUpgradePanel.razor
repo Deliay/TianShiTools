@@ -1,0 +1,63 @@
+@inject NetworkDataTable<WeaponUpgradeTemplateSumTable, WeaponUpgradeTemplateSumData> UpgradeSumTable
+@inject NetworkDataTable<WeaponUpgradeTemplateTable, WeaponUpgradeTemplateList> UpgradeTable
+@inject NetworkDataTable<ItemTable, ItemData> ItemTable
+@inject KnownNetworkTextTable Texts
+@inject NetworkDataTable<WeaponBasicTable, WeaponBasicData> WeaponTable
+
+@if (_isLoaded)
+{
+    <FluentDataGrid TGridItem="int" Items="WeaponAttackDisplayLevels" MultiLine="true">
+        <PropertyColumn Width="8rem" Property="@((level) => level)">
+            <HeaderCellTitleTemplate>
+                <I18NText TextRef="Texts.WeaponLevel"/>
+            </HeaderCellTitleTemplate>
+        </PropertyColumn>
+        <TemplateColumn Width="8rem">
+            <HeaderCellTitleTemplate>
+                <I18NText TextRef="Texts.WeaponAttack"/>
+            </HeaderCellTitleTemplate>
+            <ChildContent>
+                @_templateData.Lv(context).baseAtk
+            </ChildContent>
+        </TemplateColumn>
+        <TemplateColumn>
+            <HeaderCellTitleTemplate>
+                <I18NText TextRef="@(Texts.TotalPay)"/>
+            </HeaderCellTitleTemplate>
+            <ChildContent>
+                @{
+                    var sum = _sumData.Lv(context);
+                    IEnumerable<ItemStack> requiredItems =
+                    [
+                        new("item_gold", sum.lvUpGoldSum),
+                        new("item_weapon_expcard_high", 1 + sum.lvUpExpSum / 10000),
+                    ];
+                }
+                <ItemList Items="@requiredItems" ShowExtraInfo="false" ItemIconStyle="width:3rem;"></ItemList>
+            </ChildContent>
+        </TemplateColumn>
+    </FluentDataGrid>
+}
+
+@code {
+    [Parameter] public required string WeaponId { get; set; }
+    private ItemData _item = default!;
+    private WeaponBasicData _weapon = default!;
+    private bool _isLoaded = false;
+    private static readonly IQueryable<int> WeaponAttackDisplayLevels = ((IEnumerable<int>)[60, 80, 90]).AsQueryable();
+
+    private ItemData Item => _item;
+    private WeaponBasicData Weapon => _weapon;
+
+    private WeaponUpgradeTemplateList _templateData = default!;
+    private WeaponUpgradeTemplateSumData _sumData = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _item = await ItemTable.GetValueAsync(WeaponId);
+        _weapon = await WeaponTable.GetValueAsync(WeaponId);
+        _templateData = await UpgradeTable.GetValueAsync(_weapon.levelTemplateId);
+        _sumData = await UpgradeSumTable.GetValueAsync(_weapon.levelTemplateId);
+        _isLoaded = true;
+    }
+}

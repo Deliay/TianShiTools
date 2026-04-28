@@ -43,7 +43,7 @@
             {
                 var scale = args.GetValueOrDefault("scale", "1");
                 var image = args["image"];
-                builder.AddContent(op(), @<img alt="" src="assets/@(image).webp"
+                builder.AddContent(op(), @<img alt="" src="@(RemoteAssets.GetHyperlinkIcon(image))"
                                                style="width: 1rem; transform: scale(@scale)"/>);
             }
         },

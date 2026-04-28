@@ -24,7 +24,7 @@
     [Parameter] public RenderFragment<Character>? ChildContent { get; set; }
     private Character _character;
     private bool _isLoaded = false;
-    private string Avatar => $"assets/{_character.GetIconRoundAvatar()}";
+    private string Avatar => RemoteAssets.GetCharacterRoundIconUrl(in _character);
 
     protected override async Task OnInitializedAsync()
     {

@@ -193,14 +193,6 @@
     private CharacterType _charType;
     private Dictionary<string, I18nRef> _battleTagMap = [];
 
-    private IEnumerable<CharacterTalentNode> CommonTalents => Growth.talentNodeMap.Values
-        .Where(t => t.nodeType is TalentNodeType.Attr or TalentNodeType.EquipBreak)
-        .OrderBy(n => n.nodeType);
-
-    private IEnumerable<CharacterTalentNode> OperatorTalents => Growth.talentNodeMap.Values
-        .Where(t => t.nodeType is TalentNodeType.CharBreak or TalentNodeType.PassiveSkill or TalentNodeType.FactorySkill)
-        .OrderBy(n => n.nodeType);
-
     private string _currentTalentPageId = $"{TalentNodeType.CharBreak}";
 
     private int[] SkillLevels = [12, 12, 12, 12];
@@ -215,9 +207,11 @@
             return InvokeAsync(StateHasChanged);
         };
     }
-
-    protected override async Task OnInitializedAsync()
+    
+    protected override async Task OnParametersSetAsync()
     {
+        _isLoaded = false;
+        await InvokeAsync(StateHasChanged);
         _character = await Characters.GetValueAsync(CharacterId);
         _tags = await CharTags.GetValueAsync(CharacterId);
         _growth = await Growths.GetValueAsync(CharacterId);
