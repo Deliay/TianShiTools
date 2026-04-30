@@ -22,6 +22,8 @@ public partial class VfsBlock(ILogger<VfsBlock> logger)
             : StreamingAssetsDirectory, fileName);
     }
 
+    public bool ContainsKey(string key) => _files.ContainsKey(key);
+
     public void Initialize(string basePath, string blockPath)
     {
         PersistentDirectory = Path.Combine(basePath, "Persistent", "VFS", blockPath);

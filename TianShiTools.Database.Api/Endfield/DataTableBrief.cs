@@ -60,7 +60,7 @@ public static class DataTableBrief
         };
     }
 
-    extension(DataTableList tables)
+    extension(TableManager tables)
     {
         public IEnumerable<object> TableBriefItems(string table)
         {
