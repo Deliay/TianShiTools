@@ -51,6 +51,7 @@ public static class RemoteAssets
     public const string TalentEquipmentIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/charinfo/main/icon_talent_equipment_01.png";
     public const string WeaponIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/inventory/valuable_depot_weapon_icon_shadow.png";
     public const string OperatorIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/watch/watchnew/charinfo_icon.png";
+    public const string EventIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/watch/watchnew/checkin_icon.png";
 
     public static string GetTalentTreeIcon(string talent)
     {

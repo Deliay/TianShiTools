@@ -1,0 +1,46 @@
+@inject NetworkDataTable<ActivityConditionalMultiStageTable, ActivityConditionalMultiStageTableData> StageTable
+@inject NetworkDataTable<RewardTable, RewardTableData> Rewards
+@inject KnownNetworkTextTable Texts
+
+@if (HasStage)
+{
+    <AllRewardsPanel AllRewards="@AllRewards"></AllRewardsPanel>
+
+    <StageRewardAccordin Stages="@StageList.stageList.Values">
+        <SubjectTemplate>
+            <FluentLabel Typo="Typography.Subject">
+                <I18NText TextRef="Texts.NodeReward"/>
+            </FluentLabel>
+        </SubjectTemplate>
+        <StageHeadingTemplate>
+            <I18NText TextRef="@context.name" />
+        </StageHeadingTemplate>
+        <StageTemplate>
+            <RewardPanel RewardIds="@([context.rewardId])"></RewardPanel>
+        </StageTemplate>
+    </StageRewardAccordin>
+}
+@code {
+    [Parameter] public required string ActivityId { get; set; }
+    private bool HasStage { get; set; }
+    private ActivityConditionalMultiStageTableData StageList { get; set; } = default!;
+    private IEnumerable<ItemStack> AllRewards { get; set; } = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        HasStage = await StageTable.ContainsKeyAsync(ActivityId);
+        if (HasStage)
+        {
+            StageList = await StageTable.GetValueAsync(ActivityId);
+            
+            var rewardTasks = StageList.stageList.Values
+                .Where(r => r.rewardId is { Length: > 0 })
+                .Select(async r => await Rewards.GetValueAsync(r.rewardId));
+            var rewardList = await Task.WhenAll(rewardTasks);
+            
+            AllRewards = rewardList
+                .SelectMany(r => r.itemBundles.Concat(r.probItemBundles))
+                .Merge();
+        }
+    }
+}

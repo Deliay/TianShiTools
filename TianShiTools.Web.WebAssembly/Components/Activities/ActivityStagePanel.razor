@@ -1,0 +1,24 @@
+@inject NetworkDataTable<ActivityTable, ActivityData> Activities
+
+@if (Data.id == "activity_submit_food_1")
+{
+    <SubmitFoodActivityStagePanel ActivityId="@ActivityId" />
+}
+else if (Data.type == ActivityType.Checkin)
+{
+    <CheckinActivityPanel ActivityId="@ActivityId" />
+}
+else
+{
+    <GenericMultiStageActivity ActivityId="@ActivityId" />
+}
+
+@code {
+    [Parameter] public required string ActivityId { get; set; }
+    private ActivityData Data { get; set; } = default!;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Data = await Activities.GetValueAsync(ActivityId);
+    }
+}

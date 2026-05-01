@@ -1,0 +1,108 @@
+@inject NetworkDataTable<SubmitItem, SubmitItemData> SubmitItem
+@inject NetworkDataTable<ActivityConditionalMultiStageTable, ActivityConditionalMultiStageTableData> StageTable
+@inject NetworkDataTable<ActivitySubmitFoodTable, ActivitySubmitFoodTableData> SubmitFoodTable
+@inject NetworkDataTable<RewardTable, RewardTableData> RewardTable
+@inject NetworkDataTable<ActivityTable, ActivityData> Activities
+
+<FluentAccordion Style="width: 100%">
+    <FluentAccordionItem Heading="任务物品 & 奖励汇总" Expanded="true">
+        <FluentStack Orientation="Orientation.Vertical">
+            <div>
+                <FluentLabel Typo="Typography.Subject">任务物品</FluentLabel>
+                <ItemList Items="@AllRequirements"></ItemList>
+            </div>
+            <div>
+                <FluentLabel Typo="Typography.Subject">所有奖励</FluentLabel>
+                <ItemList Items="@AllRewards"></ItemList>
+            </div>
+        </FluentStack>
+    </FluentAccordionItem>
+    <FluentLabel Typo="Typography.Subject">活动阶段</FluentLabel>
+    @foreach (var submission in SubmitFoodTableData.Values.OrderBy(p => p.stageId))
+    {
+        var submitItem = SubmitItemData[submission.submitItemId];
+        var stage = StageTableData.stageList[submission.stageId];
+        <FluentAccordionItem Id="@submission.stageId" Expanded="true">
+            <HeadingTemplate>
+                <b><I18NText TextRef="@submission.name"/></b>
+            </HeadingTemplate>
+            <ChildContent>
+                <FluentStack Orientation="Orientation.Vertical">
+                    <FluentStack>
+                        <div>
+                            <FluentLabel Typo="Typography.Subject"><b>需要</b></FluentLabel>
+                            @foreach (var submitParamData in submitItem.paramData)
+                            {
+                                var items = submitParamData.paramList[0].valueStringList!
+                                    .Zip(submitParamData.paramList[1].valueIntList!)
+                                    .Select((pair) => new ItemStack(pair.First, pair.Second));
+
+                                <ItemList Items="items"/>
+                            }
+                        </div>
+                        @if (stage.rewardId is { Length: > 0 })
+                        {
+                            IEnumerable<string> stageRewardIds = [stage.rewardId];
+                            <div>
+                                <RewardPanel RewardIds="@stageRewardIds"></RewardPanel>
+                            </div>
+                        }
+                    </FluentStack>
+                </FluentStack>
+            </ChildContent>
+        </FluentAccordionItem>
+        <FluentTooltip Anchor="@submission.stageId">
+            <div>
+                <FluentLabel Typo="Typography.Subject">菜品简介</FluentLabel>
+                <FluentLabel Typo="Typography.Body">
+                    <I18NText TextRef="@submission.submitDesc"/>
+                </FluentLabel>
+            </div>
+            <div>
+                <FluentLabel Typo="Typography.Subject">菜品备注</FluentLabel>
+                <FluentLabel Typo="Typography.Body">
+                    <I18NText TextRef="@submission.noteDesc"/>
+                </FluentLabel>
+            </div>
+        </FluentTooltip>
+    }
+</FluentAccordion>
+
+
+@code {
+    [Parameter] public required string ActivityId { get; set; }
+    private ActivityData Data { get; set; } = default!;
+    private ActivityConditionalMultiStageTableData StageTableData { get; set; } = default!;
+    private IReadOnlyDictionary<string, SubmitItemData> SubmitItemData { get; set; } = new Dictionary<string, SubmitItemData>();
+    private IReadOnlyDictionary<string, ActivitySubmitFoodTableData> SubmitFoodTableData { get; set; } = new Dictionary<string, ActivitySubmitFoodTableData>();
+    private IEnumerable<ItemStack> AllRewards { get; set; } = [];
+    private IEnumerable<ItemStack> AllRequirements { get; set; } = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Data = await Activities.GetValueAsync(ActivityId);
+        StageTableData = await StageTable.GetValueAsync(Data.id);
+        
+        SubmitFoodTableData = await SubmitFoodTable.GetAllAsync();
+        SubmitItemData = await SubmitItem.GetAllAsync();
+        
+        var rewardTasks = StageTableData.stageList.Values
+            .Where(s => s.rewardId is { Length: > 0 })
+            .Select(async s => await RewardTable.GetValueAsync(s.rewardId));
+        var rewardList = await Task.WhenAll(rewardTasks);
+        
+        AllRewards = rewardList
+            .SelectMany(s => s.itemBundles)
+            .GroupBy(s => s.id)
+            .Select(p => new ItemStack(p.Key, p.Sum(i => i.count)));
+
+        AllRequirements = SubmitFoodTableData.Values
+            .OrderBy(p => p.stageId)
+            .Select(t => SubmitItemData[t.submitItemId])
+            .SelectMany(t => t.paramData)
+            .SelectMany(t => t.paramList[0].valueStringList!
+                .Zip(t.paramList[1].valueIntList!)
+                .Select((pair) => new ItemStack(pair.First, pair.Second)))
+            .Merge();
+    }
+}
