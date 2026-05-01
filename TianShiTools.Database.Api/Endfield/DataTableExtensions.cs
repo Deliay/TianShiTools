@@ -49,6 +49,13 @@ public static partial class DataTableExtensions
 
             return services;
         }
+
+        public IServiceCollection AddGenericTable()
+        {
+            return services
+                .AddSingleton<GenericTableFactory>()
+                .AddSingleton<TableManager>();
+        }
     }
 
     [LoggerMessage(LogLevel.Information, "Starting loading spark buffer: {fileName}")]

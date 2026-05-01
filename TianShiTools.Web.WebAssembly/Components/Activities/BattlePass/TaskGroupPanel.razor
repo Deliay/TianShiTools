@@ -1,0 +1,31 @@
+@inject CommonTableService CommonTables
+
+@if (_isLoading)
+{
+    <Loading />
+}
+else
+{
+    <div>
+        @foreach (var task in Tasks)
+        {
+            <TaskPanel BpTask="task"></TaskPanel>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public BattlePassTaskGroupTableData Data { get; set; }
+    private IEnumerable<BattlePassTaskTableData> Tasks { get; set; } = [];
+    private bool _isLoading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        var allTasks = await CommonTables.GetBpTaskTableAsync();
+        Tasks = allTasks.Values
+            .Where(t => t.groupId == Data.groupId)
+            .OrderBy(t => t.sortId);
+        _isLoading = false;
+    }
+}

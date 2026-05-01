@@ -1,0 +1,34 @@
+@inject NetworkDataTable<ActivityTable, ActivityData> Activities
+
+@if (_isLoading)
+{
+    <Loading />
+}
+else
+{
+    @if (Data.id == "activity_submit_food_1")
+    {
+        <SubmitFoodActivityStagePanel ActivityId="@ActivityId" />
+    }
+    else if (Data.type == ActivityType.Checkin)
+    {
+        <CheckinActivityPanel ActivityId="@ActivityId" />
+    }
+    else
+    {
+        <GenericMultiStageActivity ActivityId="@ActivityId" />
+    }
+}
+
+@code {
+    [Parameter] public required string ActivityId { get; set; }
+    private ActivityData Data { get; set; } = default!;
+    private bool _isLoading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        Data = await Activities.GetValueAsync(ActivityId);
+        _isLoading = false;
+    }
+}

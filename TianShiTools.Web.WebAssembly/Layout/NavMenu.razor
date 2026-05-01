@@ -7,7 +7,7 @@
     <nav class="sitenav" aria-labelledby="main-menu">
         <FluentNavMenu Id="main-menu" Width="250" Collapsible="true" Title="Navigation menu" @bind-Expanded="expanded" CustomToggle="true">
             <FluentNavLink Href="/" Match="NavLinkMatch.All" Icon="@(new Icons.Regular.Size20.Home())" IconColor="Color.Accent">主页</FluentNavLink>
-            <FluentNavGroup Icon="@(new Icons.Regular.Size20.BookOpen())" Expanded="true">
+            <FluentNavGroup Icon="@(new WikiIcon())" Expanded="true">
                 <TitleTemplate>
                     <I18NText TextRef="@Texts.Wiki"/>
                 </TitleTemplate>
@@ -17,6 +17,12 @@
                     </FluentNavLink>
                     <FluentNavLink Href="/data/weapons" Icon="@(new WeaponIcon())" IconColor="Color.Accent">
                         <I18NText TextRef="@Texts.Weapon"/>
+                    </FluentNavLink>
+                    <FluentNavLink Href="/data/battle-pass" Icon="@(new BattlePassIcon())" IconColor="Color.Accent">
+                        <I18NText TextRef="@Texts.BattlePass"/>
+                    </FluentNavLink>
+                    <FluentNavLink Href="/data/activities" Icon="@(new EventIcon())" IconColor="Color.Accent">
+                        <I18NText TextRef="@Texts.Activity"/>
                     </FluentNavLink>
                 </ChildContent>
             </FluentNavGroup>

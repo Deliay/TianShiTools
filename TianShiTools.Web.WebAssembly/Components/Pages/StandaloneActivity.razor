@@ -1,0 +1,15 @@
+@page "/standalone/activities/{activityId}"
+@layout StandaloneLayout
+
+@if (string.IsNullOrEmpty(activityId))
+{
+    <p>路由中缺少activityId</p>
+}
+else
+{
+    <ActivityPanel ActivityId="@activityId"/>
+}
+
+@code {
+    [Parameter] public string activityId { get; set; } = "";
+}

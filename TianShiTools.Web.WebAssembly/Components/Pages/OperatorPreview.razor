@@ -1,5 +1,7 @@
 @page "/data/operators"
+@page "/data/operators/{charId}"
 @inject KnownNetworkTextTable Texts
+@inject NavigationManager Navigation
 <PageTitle><I18NText TextRef="Texts.Operator"/></PageTitle>
 
 <ListContentPanelLayout 
@@ -22,13 +24,23 @@
 </ListContentPanelLayout>
 
 @code {
+    [Parameter] public string? CharId { get; set; }
     private string? SelectedCharacterId { get; set; }
     private bool FilterPanelExpanded { get; set; } = true;
     private bool ShouldFilterPanelCollapsed { get; set; }
-    
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(CharId))
+        {
+            SelectedCharacterId = CharId;
+        }
+    }
+
     private async Task OnOperatorSelected(string obj)
     {
         SelectedCharacterId = obj;
+        Navigation.NavigateTo($"/data/operators/{obj}", replace: true);
         if (ShouldFilterPanelCollapsed) FilterPanelExpanded = false;
         await InvokeAsync(StateHasChanged);
     }

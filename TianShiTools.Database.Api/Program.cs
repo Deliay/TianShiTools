@@ -17,7 +17,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddOutputCache();
 builder.Services.AddAssetBundle();
 builder.Services.AddAllDataTableFromVfs();
-builder.Services.AddSingleton<DataTableList>();
+builder.Services.AddGenericTable();
 builder.Services.AddSingleton<I18NTableList>();
 builder.Services.AddSingleton<GameVersionService>();
 builder.Services.AddMemoryCache();
@@ -60,7 +60,7 @@ app.UseCors();
 
 const int cacheExpireTimes = (int)TimeSpan.SecondsPerHour * 3;
 var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
-var tables = app.Services.GetRequiredService<DataTableList>();
+var tables = app.Services.GetRequiredService<TableManager>();
 var i18N = app.Services.GetRequiredService<I18NTableList>();
 var versions = app.Services.GetRequiredService<GameVersionService>();
 var gameVersion = await versions.GetGameVersionAsync();

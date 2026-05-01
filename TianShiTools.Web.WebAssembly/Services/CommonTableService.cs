@@ -9,42 +9,42 @@ public class CommonTableService(
     NetworkDataTable<SystemJumpTable, SystemJumpTableData> jumpTableTable,
     NetworkDataTable<CharProfessionTable, CharProfession> professionTable,
     NetworkDataTable<RichTextStyleTable, RichTextStyle> richStyleTable,
+    NetworkDataTable<BattlePassTaskTable, BattlePassTaskTableData> bpTaskTable,
     IMemoryCache cache)
 {
     private static readonly string BattleTagsKey = "common_battletags";
     private static readonly string JumpTableKey = "common_jumptable";
     private static readonly string CharProfessionTableKey = "common_professionTable";
     private static readonly string RichStyleTableKey = "common_richStyleTable";
+    private static readonly string BpTaskTableKey = "common_BpTaskTable";
+
+    private readonly MemoryCacheEntryOptions _cacheOptions = new()
+    {
+        AbsoluteExpiration = DateTimeOffset.MaxValue,
+    };
 
     public async ValueTask<IReadOnlyDictionary<string, I18nRef>> GetBattleTagsAsync()
     {
-        return await cache.GetOrCreateAsync(BattleTagsKey, async _ =>
-        {
-            return await battleTagsTable.GetAllAsync();
-        })!;
+        return (await cache.GetOrCreateAsync(BattleTagsKey, async _ => await battleTagsTable.GetAllAsync(), _cacheOptions))!;
     }
 
     public async ValueTask<IReadOnlyDictionary<string, SystemJumpTableData>> GetJumpTableAsync()
     {
-        return await cache.GetOrCreateAsync(JumpTableKey, async _ =>
-        {
-            return await jumpTableTable.GetAllAsync();
-        })!;
+        return (await cache.GetOrCreateAsync(JumpTableKey, async _ => await jumpTableTable.GetAllAsync(), _cacheOptions))!;
     }
 
     public async ValueTask<IReadOnlyDictionary<string, CharProfession>> GetCharProfessionTableAsync()
     {
-        return await cache.GetOrCreateAsync(CharProfessionTableKey, async _ =>
-        {
-            return await professionTable.GetAllAsync();
-        })!;
+        return (await cache.GetOrCreateAsync(CharProfessionTableKey, async _ => await professionTable.GetAllAsync(), _cacheOptions))!;
     }
 
     public async ValueTask<IReadOnlyDictionary<string, RichTextStyle>> RichStyleTableAsync()
     {
-        return await cache.GetOrCreateAsync(RichStyleTableKey, async _ =>
-        {
-            return await richStyleTable.GetAllAsync();
-        })!;
+        return (await cache.GetOrCreateAsync(RichStyleTableKey, async _ => await richStyleTable.GetAllAsync(), _cacheOptions))!;
+    }
+
+    public async ValueTask<IReadOnlyDictionary<string, BattlePassTaskTableData>> GetBpTaskTableAsync()
+    {
+        return (await cache.GetOrCreateAsync(BpTaskTableKey, async _ => await bpTaskTable.GetAllAsync(), _cacheOptions))!;
     }
 }

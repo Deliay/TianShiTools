@@ -1,0 +1,62 @@
+@page "/data/activities"
+@inject NetworkDataTable<ActivityTable, ActivityData> Activities
+@inject NetworkDataTable<ActivityTagTable, ActivityTag> ActivityTags
+<PageTitle>活动一览</PageTitle>
+
+@if (_isLoading)
+{
+    <Loading />
+}
+else
+{
+    <FluentStack Orientation="Orientation.Vertical">
+        <FluentSelect TOption="string" Label="活动" Placeholder="选择一个活动查看详情" @bind-SelectedOption="SelectedActivity" Items="ReversedBattlePass" Height="20rem">
+            <OptionTemplate>@GetOptionText(context)</OptionTemplate>
+        </FluentSelect>
+
+        @if (SelectedActivity is { Length: > 0 })
+        {
+            <ActivityPanel ActivityId="@SelectedActivity" />
+        }
+    </FluentStack>
+}
+@code {
+    private string? SelectedActivity { get; set; }
+    private IEnumerable<string> ReversedBattlePass { get; set; } = [];
+    private IReadOnlyDictionary<string, ActivityData> ActivitiesData { get; set; } = new Dictionary<string, ActivityData>();
+    private IReadOnlyDictionary<string, ActivityTag> ActivityTagsData { get; set; } = new Dictionary<string, ActivityTag>();
+    private bool _isLoading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        ActivitiesData = await Activities.GetAllAsync();
+        ActivityTagsData = await ActivityTags.GetAllAsync();
+        ReversedBattlePass = ActivitiesData.Values
+            .Select(p => p.id)
+            .Reverse();
+        _isLoading = false;
+    }
+
+    private RenderFragment GetOptionText(string id)
+    {
+        var activity = ActivitiesData[id];
+        var activityTags = activity.tagIds
+            .Select((tagId) => ActivityTagsData[tagId])
+            .Select((tag) => tag.name)
+            .Where((tag) => !tag.IsEmpty)
+            .ToList();
+        return @<span>
+                   @if (activityTags.Count > 0)
+                   {
+                       <span>
+                           (@foreach (var i18NRef in activityTags)
+                           {
+                               <I18NText TextRef="@i18NRef"/>
+                           })
+                       </span>
+                   }
+                   <I18NText  TextRef="@(activity.name)"/>
+               </span>;
+    }
+}
