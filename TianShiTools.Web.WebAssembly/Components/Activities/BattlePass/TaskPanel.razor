@@ -1,0 +1,32 @@
+@inject NetworkDataTable<BattlePassConditionTable, BattlePassConditionTableData> BpConditionTable
+
+<div class="bp-task">
+    <div>
+        <ItemPanel 
+            ShowExtraInfo="false" 
+            ItemId="item_cbp_exp" 
+            Amount="@BpTask.addexp"
+            IconStyle="width: 3rem;"/>
+    </div>
+    <div>@GetFormattedTaskName()</div>
+</div>
+
+@code {
+    [Parameter] public BattlePassTaskTableData BpTask { get; set; }
+    private BattlePassConditionTableData[] Conditions { get; set; } = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var conditionTasks = BpTask.conditionIds
+            .Select(async id => await BpConditionTable.GetValueAsync(id));
+        Conditions = await Task.WhenAll(conditionTasks);
+    }
+
+    private RenderFragment GetFormattedTaskName()
+    {
+        var formatArgs = Conditions.Select(c => c.progressToCompare).ToArray();
+        return @<I18NText ShowTips="true" 
+                          TextRef="@(BpTask.name)" 
+                          RenderFormatter="StringTemplateHelper.NumberFormatter(formatArgs)" />;
+    }
+}

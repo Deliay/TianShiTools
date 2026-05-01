@@ -1,0 +1,21 @@
+@inject NetworkDataTable<BattlePassTaskTable, BattlePassTaskTableData> BpTaskTable
+
+<div>
+    @foreach (var task in Tasks)
+    {
+        <TaskPanel BpTask="task"></TaskPanel>
+    }
+</div>
+
+@code {
+    [Parameter] public BattlePassTaskGroupTableData Data { get; set; }
+    private IEnumerable<BattlePassTaskTableData> Tasks { get; set; } = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var allTasks = await BpTaskTable.GetAllAsync();
+        Tasks = allTasks.Values
+            .Where(t => t.groupId == Data.groupId)
+            .OrderBy(t => t.sortId);
+    }
+}

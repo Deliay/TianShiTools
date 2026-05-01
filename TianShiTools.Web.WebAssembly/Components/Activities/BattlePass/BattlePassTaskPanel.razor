@@ -1,0 +1,46 @@
+@inject NetworkDataTable<BattlePassTaskGroupTable, BattlePassTaskGroupTableData> BpTaskGroupTable
+@inject NetworkDataTable<BattlePassTaskLabelTable, BattlePassTaskLabelTableData> BpTaskLabelTable
+
+<FluentTabs @bind-ActiveTabId="_currentActiveTabId">
+    @foreach (var taskGroup in _list)
+    {
+        <FluentTab Id="@taskGroup.groupId" DeferredLoading="true">
+            <Header>
+                @GetGroupName(taskGroup)
+            </Header>
+            <Content>
+                <TaskGroupPanel Data="taskGroup" />
+            </Content>
+        </FluentTab>
+    }
+</FluentTabs>
+
+@code {
+    [Parameter] public BattlePassSeasonTableData BpSeason { get; set; }
+
+    private IEnumerable<BattlePassTaskGroupTableData> _list = [];
+    private string _currentActiveTabId = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var allGroups = await BpTaskGroupTable.GetAllAsync();
+        var list = allGroups.Values
+            .Where(g => g.groupId.StartsWith(BpSeason.id))
+            .OrderBy(g => g.sortId)
+            .ToList();
+        _list = list;
+        _currentActiveTabId = list[0].groupId;
+    }
+
+    private RenderFragment GetGroupName(BattlePassTaskGroupTableData group)
+    {
+        if (!group.name.IsEmpty) return @<I18NText TextRef="group.name" />;
+        
+        return builder =>
+        {
+            builder.OpenComponent(0, typeof(I18NText));
+            builder.AddComponentParameter(1, "TextRef", group.name);
+            builder.CloseComponent();
+        };
+    }
+}
