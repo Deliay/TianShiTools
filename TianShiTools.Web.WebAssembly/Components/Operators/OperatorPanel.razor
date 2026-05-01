@@ -7,7 +7,6 @@
 @inject NetworkDataTable<BlocDataTable, BlocData> Blocs
 @inject NetworkDataTable<CharGrowthTable, CharacterGrowth> Growths
 @inject NetworkDataTable<CharWpnRecommendTable, CharWpnRecommend> WpnRecommendations
-@inject NetworkDataTable<SkillPatchTable, SkillData> Skills
 @inject CommonTableService CommonTables
 
 @if (_isLoaded)
@@ -81,6 +80,7 @@
                         </KeyTitleTemplate>
                         <ValueContentTemplate>
                             <img alt="op_main_attr" style="width: 1rem" src="@MainAttrAvatar"/>
+                            <I18NText TextRef="_mainAttr" />
                         </ValueContentTemplate>
                     </FluentTitleBadge>
                     <FluentTitleBadge Color="#555555">
@@ -89,6 +89,7 @@
                         </KeyTitleTemplate>
                         <ValueContentTemplate>
                             <img alt="op_main_attr" style="width: 1rem" src="@SubAttrAvatar"/>
+                            <I18NText TextRef="_subAttr" />
                         </ValueContentTemplate>
                     </FluentTitleBadge>
                 </FluentStack>
@@ -178,6 +179,8 @@ else
     private CharWpnRecommend _wpnRecommend;
     private BlocData _bloc;
     private bool _hasBloc;
+    private I18nRef _mainAttr;
+    private I18nRef _subAttr;
 
     private Character Character => _character;
     private CharacterTag Tags => _tags;
@@ -222,6 +225,10 @@ else
         _wpnRecommend = await WpnRecommendations.GetValueAsync(CharacterId);
         _prof = await Professions.GetValueAsync($"{(int)Character.profession}");
         _charType = await CharTypeTable.GetValueAsync(Character.charTypeId);
+        var mainAttr = await AttributeShowTable.GetValueAsync($"{(int)Character.mainAttrType}");
+        _mainAttr = mainAttr.Name.IsEmpty ? mainAttr.list.First(i => !i.name.IsEmpty).name : mainAttr.Name;
+        var subAttr = await AttributeShowTable.GetValueAsync($"{(int)Character.subAttrType}");
+        _subAttr = subAttr.list.First(i => !i.name.IsEmpty).name;
 
         _battleTagMap = new Dictionary<string, I18nRef>(await CommonTables.GetBattleTagsAsync());
 

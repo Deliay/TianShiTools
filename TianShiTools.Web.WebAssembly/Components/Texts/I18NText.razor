@@ -1,6 +1,13 @@
 @inject NetworkI18NTable I18N
 
-<RichTextRender ShowTips="@ShowTips" Text="@_lastText" RenderFormatter="RenderFormatter"/>
+@if (_loading)
+{
+    <span>Loading...</span>   
+}
+else
+{
+    <RichTextRender ShowTips="@ShowTips" Text="@_lastText" RenderFormatter="RenderFormatter"/>
+}
 
 @code {
     [Parameter] public I18nRef TextRef { get; set; }
@@ -8,12 +15,15 @@
     [Parameter] public Func<string, string> RenderFormatter { get; set; } = id => id;
     private long _lastId = 0;
     private string _lastText = "";
+    private bool _loading = false;
     protected override async Task OnParametersSetAsync()
     {
         if (TextRef.id == _lastId) return;
-        
+
+        _loading = true;
         _lastText = await I18N.GetStringAsync(TextRef);
         _lastId = TextRef.id;
+        _loading = false;
     }
 
 }

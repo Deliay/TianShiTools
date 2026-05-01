@@ -1,12 +1,14 @@
 @inject NetworkDataTable<ItemTable, ItemData> Items
 @inject NetworkDataTable<UsableItemChestTable, UsableItemChestTableData> ItemChests
 @inject CommonTableService CommonTables
-<FluentOverlay Visible="ShowTips" OnClose="OnCloseCallback" Transparent="false">
-    <FluentTooltip Anchor="@Anchor"
-                   Visible="@ShowTips">
-        @if (_isLoaded)
-        {
-            <div style="overflow: hidden; max-height: 26rem; overflow-y: scroll;">
+<FluentOverlay Visible="ShowTips" OnClose="OnCloseCallback" Transparent="false" PreventScroll="true" FullScreen="true">
+    @if (_isLoaded)
+    {
+        <FluentTooltip Anchor="@Anchor"
+                       Visible="@ShowTips" 
+                       AutoUpdateMode="AutoUpdateMode.Auto" 
+                       VerticalViewportLock="true">
+            <div style="overflow: hidden; max-height: 28rem; overflow-y: auto;">
                 <p>
                     <br/>
                     <FluentLabel Typo="Typography.H4">
@@ -70,12 +72,12 @@
                     }
                 </div>
             </div>
-        }
-        else
-        {
-            <Loading/>
-        }
-    </FluentTooltip>
+        </FluentTooltip>
+    }
+    else
+    {
+        <Loading/>
+    }
 </FluentOverlay>
 
 @code {
@@ -101,6 +103,7 @@
         }
 
         _isLoaded = true;
+        await InvokeAsync(StateHasChanged);
     }
 
     private Task OnCloseCallback(MouseEventArgs obj)
