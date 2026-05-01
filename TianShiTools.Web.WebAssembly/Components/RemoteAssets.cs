@@ -53,6 +53,7 @@ public static class RemoteAssets
     public const string OperatorIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/watch/watchnew/charinfo_icon.png";
     public const string EventIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/watch/watchnew/checkin_icon.png";
     public const string BattlePassIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/watch/watchnew/battle_pass_icon.png";
+    public const string WikiIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/watch/watchnew/wiki_icon.png";
 
     public static string GetTalentTreeIcon(string talent)
     {
