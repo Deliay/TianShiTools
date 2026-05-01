@@ -1,12 +1,12 @@
 @inject NetworkDataTable<ItemTable, ItemData> Items
 @inject NetworkDataTable<UsableItemChestTable, UsableItemChestTableData> ItemChests
 @inject CommonTableService CommonTables
-@if (_isLoaded)
-{
-    <FluentOverlay Visible="ShowTips" OnClose="OnCloseCallback" Transparent="false">
-        <FluentTooltip Anchor="@Anchor"
-                       Visible="@ShowTips">
-            <div style="overflow: hidden; max-height: 25rem; overflow-y: scroll;">
+<FluentOverlay Visible="ShowTips" OnClose="OnCloseCallback" Transparent="false">
+    <FluentTooltip Anchor="@Anchor"
+                   Visible="@ShowTips">
+        @if (_isLoaded)
+        {
+            <div style="overflow: hidden; max-height: 26rem; overflow-y: scroll;">
                 <p>
                     <br/>
                     <FluentLabel Typo="Typography.H4">
@@ -70,13 +70,13 @@
                     }
                 </div>
             </div>
-        </FluentTooltip>
-    </FluentOverlay>
-}
-else
-{
-    <Loading/>
-}
+        }
+        else
+        {
+            <Loading/>
+        }
+    </FluentTooltip>
+</FluentOverlay>
 
 @code {
     [Parameter] public required string ItemId { get; set; }
