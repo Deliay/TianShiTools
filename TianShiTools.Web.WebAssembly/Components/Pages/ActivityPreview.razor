@@ -1,6 +1,8 @@
 @page "/data/activities"
+@page "/data/activities/{activityId}"
 @inject NetworkDataTable<ActivityTable, ActivityData> Activities
 @inject NetworkDataTable<ActivityTagTable, ActivityTag> ActivityTags
+@inject NavigationManager Navigation
 <PageTitle>活动一览</PageTitle>
 
 @if (_isLoading)
@@ -10,7 +12,7 @@
 else
 {
     <FluentStack Orientation="Orientation.Vertical">
-        <FluentSelect TOption="string" Label="活动" Placeholder="选择一个活动查看详情" @bind-SelectedOption="SelectedActivity" Items="ReversedBattlePass" Height="20rem">
+        <FluentSelect TOption="string" Label="活动" Placeholder="选择一个活动查看详情" @bind-SelectedOption="SelectedActivity" @bind-SelectedOption:after="OnActivityChanged" Items="ReversedBattlePass" Height="20rem">
             <OptionTemplate>@GetOptionText(context)</OptionTemplate>
         </FluentSelect>
 
@@ -21,11 +23,20 @@ else
     </FluentStack>
 }
 @code {
+    [Parameter] public string? ActivityId { get; set; }
     private string? SelectedActivity { get; set; }
     private IEnumerable<string> ReversedBattlePass { get; set; } = [];
     private IReadOnlyDictionary<string, ActivityData> ActivitiesData { get; set; } = new Dictionary<string, ActivityData>();
     private IReadOnlyDictionary<string, ActivityTag> ActivityTagsData { get; set; } = new Dictionary<string, ActivityTag>();
     private bool _isLoading = true;
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(ActivityId))
+        {
+            SelectedActivity = ActivityId;
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -58,5 +69,13 @@ else
                    }
                    <I18NText  TextRef="@(activity.name)"/>
                </span>;
+    }
+
+    private void OnActivityChanged()
+    {
+        if (SelectedActivity is { Length: > 0 })
+        {
+            Navigation.NavigateTo($"/data/activities/{SelectedActivity}", replace: true);
+        }
     }
 }
