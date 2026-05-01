@@ -1,0 +1,29 @@
+@page "/standalone/battle-pass/{seasonId}"
+@layout StandaloneLayout
+@inject NetworkDataTable<BattlePassSeasonTable, BattlePassSeasonTableData> BattlePassSeasons
+
+@if (string.IsNullOrEmpty(seasonId))
+{
+    <p>路由中缺少seasonId</p>
+}
+else if (_isLoading)
+{
+    <Loading />
+}
+else
+{
+    <BattlePassSeason Data="_data" ExpandDefault="true"/>
+}
+
+@code {
+    [Parameter] public string seasonId { get; set; } = "";
+    private BattlePassSeasonTableData _data = default!;
+    private bool _isLoading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        _data = await BattlePassSeasons.GetValueAsync(seasonId);
+        _isLoading = false;
+    }
+}
