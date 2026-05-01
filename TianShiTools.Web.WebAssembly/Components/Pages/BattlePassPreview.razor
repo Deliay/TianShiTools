@@ -1,5 +1,7 @@
 @page "/data/battle-pass"
+@page "/data/battle-pass/{seasonId}"
 @inject NetworkDataTable<BattlePassSeasonTable, BattlePassSeasonTableData> BattlePassSeasons
+@inject NavigationManager Navigation
 <PageTitle>通行证一览</PageTitle>
 
 @if (_isLoading)
@@ -9,7 +11,7 @@
 else
 {
     <FluentStack Orientation="Orientation.Vertical">
-        <FluentSelect @bind-SelectedOption="SelectedBp" Label="通行证" TOption="string" Placeholder="选择一个通行证查看详情" Items="@ReversedBattlePass">
+        <FluentSelect @bind-SelectedOption="SelectedBp" @bind-SelectedOption:after="OnBattlePassChanged" Label="通行证" TOption="string" Placeholder="选择一个通行证查看详情" Items="@ReversedBattlePass">
             <OptionTemplate>
                 <I18NText TextRef="@(SeasonsData[context].name)" />
             </OptionTemplate>
@@ -22,10 +24,19 @@ else
     </FluentStack>
 }
 @code {
+    [Parameter] public string? SeasonId { get; set; }
     private string? SelectedBp { get; set; }
     private IEnumerable<string> ReversedBattlePass { get; set; } = [];
     private IReadOnlyDictionary<string, BattlePassSeasonTableData> SeasonsData { get; set; } = new Dictionary<string, BattlePassSeasonTableData>();
     private bool _isLoading = true;
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(SeasonId))
+        {
+            SelectedBp = SeasonId;
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -33,5 +44,13 @@ else
         SeasonsData = await BattlePassSeasons.GetAllAsync();
         ReversedBattlePass = SeasonsData.Values.Select(p => p.id).Reverse();
         _isLoading = false;
+    }
+
+    private void OnBattlePassChanged()
+    {
+        if (SelectedBp is { Length: > 0 })
+        {
+            Navigation.NavigateTo($"/data/battle-pass/{SelectedBp}", replace: true);
+        }
     }
 }
