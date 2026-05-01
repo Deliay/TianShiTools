@@ -1,0 +1,15 @@
+@page "/standalone/weapons/{weaponId}"
+@layout StandaloneLayout
+
+@if (string.IsNullOrEmpty(weaponId))
+{
+    <p>路由中缺少weaponId</p>
+}
+else
+{
+    <WeaponPanel WeaponId="@weaponId"/>
+}
+
+@code {
+    [Parameter] public string weaponId { get; set; } = "";
+}
