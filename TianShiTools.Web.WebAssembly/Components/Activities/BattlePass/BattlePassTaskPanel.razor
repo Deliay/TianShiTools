@@ -10,7 +10,8 @@ else
     <FluentTabs @bind-ActiveTabId="_currentActiveTabId">
         @foreach (var taskGroup in _list)
         {
-            <FluentTab Id="@taskGroup.groupId">
+            Console.WriteLine("t" + taskGroup.groupId);
+            <FluentTab Id="@taskGroup.groupId" DeferredLoading="true">
                 <Header>
                     @GetGroupName(taskGroup)
                 </Header>
@@ -30,7 +31,7 @@ else
     private IReadOnlyDictionary<string, BattlePassTaskLabelTableData> _allGroupLabels = new Dictionary<string, BattlePassTaskLabelTableData>();
     private bool _isLoading = true;
 
-    protected override async Task OnParametersSetAsync()
+    protected override async Task OnInitializedAsync()
     {
         _isLoading = true;
         var allGroups = await BpTaskGroupTable.GetAllAsync();

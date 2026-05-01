@@ -1,4 +1,4 @@
-@inject NetworkDataTable<BattlePassTaskTable, BattlePassTaskTableData> BpTaskTable
+@inject CommonTableService CommonTables
 
 @if (_isLoading)
 {
@@ -22,7 +22,7 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _isLoading = true;
-        var allTasks = await BpTaskTable.GetAllAsync();
+        var allTasks = await CommonTables.GetBpTaskTableAsync();
         Tasks = allTasks.Values
             .Where(t => t.groupId == Data.groupId)
             .OrderBy(t => t.sortId);

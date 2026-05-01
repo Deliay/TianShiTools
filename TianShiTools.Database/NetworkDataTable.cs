@@ -89,7 +89,7 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
         return result;
     }
 
-    private MemoryCacheEntryOptions cacheOptions = new()
+    private readonly MemoryCacheEntryOptions _cacheOptions = new()
     {
         AbsoluteExpiration = DateTimeOffset.MaxValue,
     };
@@ -112,7 +112,7 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
                     ?? [];
                 await storage.PutAsync(cacheKey, result, cancellationToken);
                 return result;
-            }, cacheOptions) ?? [];
+            }, _cacheOptions) ?? [];
         }
         finally
         {
@@ -128,7 +128,7 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
         try
         {
             return (await cache.GetOrCreateAsync(cacheKey,
-                async (_) => await GetValueCoreAsync(key, cancellationToken), cacheOptions))!;
+                async (_) => await GetValueCoreAsync(key, cancellationToken), _cacheOptions))!;
         }
         finally
         {
@@ -156,7 +156,7 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
                     await storage.PutAsync(cacheKey, result, cancellationToken);
                 }
                 return result;
-            }, cacheOptions))!;
+            }, _cacheOptions))!;
         }
         finally
         {
@@ -185,7 +185,7 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
                     await storage.PutAsync(cacheKey, result, cancellationToken);
                 }
                 return result;
-            }, cacheOptions))!;
+            }, _cacheOptions))!;
         }
         finally
         {
