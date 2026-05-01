@@ -1,0 +1,16 @@
+@page "/standalone/operators/{charId}"
+@layout StandaloneLayout
+
+@if (string.IsNullOrEmpty(charId))
+{
+    <p>路由中缺少charId</p>
+}
+else
+{
+    <OperatorPanel CharacterId="@charId"/>
+}
+
+@code {
+    [Parameter] public string charId { get; set; } = "";
+}
+

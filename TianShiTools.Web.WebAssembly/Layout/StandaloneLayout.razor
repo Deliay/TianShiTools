@@ -1,0 +1,25 @@
+@inherits LayoutComponentBase
+
+<FluentLayout>
+    <FluentDesignTheme Mode="@ColorMode"></FluentDesignTheme>
+    <div style="width: 100%; overflow-x: hidden; padding: 1rem;">
+        @Body
+    </div>
+    <FluentDialogProvider  />
+    <FluentTooltipProvider />
+</FluentLayout>
+
+@code {
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "color-mode")]
+    public string? ColorModeStr { get; set; }
+
+    private DesignThemeModes ColorMode => ColorModeStr switch
+    {
+        "dark" => DesignThemeModes.Dark,
+        "light" => DesignThemeModes.Light,
+        _ => DesignThemeModes.System,
+    };
+
+}
