@@ -1,37 +1,47 @@
 @inject NetworkDataTable<ActivityTable, ActivityData> Activities
 @inject KnownNetworkTextTable Texts
 
-<FluentStack Orientation="Orientation.Vertical">
-    <FluentLabel Typo="Typography.Subject">
-        <I18NText TextRef="@Data.name" />
-    </FluentLabel>
-    <FluentLabel Typo="Typography.Body">
-        <I18NText TextRef="@Data.desc" />
-    </FluentLabel>
+@if (_isLoading)
+{
+    <Loading />
+}
+else
+{
+    <FluentStack Orientation="Orientation.Vertical">
+        <FluentLabel Typo="Typography.Subject">
+            <I18NText TextRef="@Data.name" />
+        </FluentLabel>
+        <FluentLabel Typo="Typography.Body">
+            <I18NText TextRef="@Data.desc" />
+        </FluentLabel>
 
-    @if (HasReward)
-    {
-        <FluentAccordion Style="width: 100%">
-            <FluentAccordionItem Expanded="true">
-                <HeadingTemplate>
-                    <I18NText TextRef="Texts.PreviewRewards"/>
-                </HeadingTemplate>
-                <ChildContent>
-                    <RewardPanel RewardIds="@RewardIds" HiddenAmount="true"/>
-                </ChildContent>
-            </FluentAccordionItem>
-        </FluentAccordion>
-    }
-    <ActivityStagePanel ActivityId="@ActivityId"></ActivityStagePanel>
-</FluentStack>
+        @if (HasReward)
+        {
+            <FluentAccordion Style="width: 100%">
+                <FluentAccordionItem Expanded="true">
+                    <HeadingTemplate>
+                        <I18NText TextRef="Texts.PreviewRewards"/>
+                    </HeadingTemplate>
+                    <ChildContent>
+                        <RewardPanel RewardIds="@RewardIds" HiddenAmount="true"/>
+                    </ChildContent>
+                </FluentAccordionItem>
+            </FluentAccordion>
+        }
+        <ActivityStagePanel ActivityId="@ActivityId"></ActivityStagePanel>
+    </FluentStack>
+}
 @code {
     [Parameter] public required string ActivityId { get; set; }
     private ActivityData Data { get; set; } = default!;
     private bool HasReward => Data.rewardId is { Length: > 0 };
     private IEnumerable<string> RewardIds => Data.rewardId is { Length: > 0 } ? [Data.rewardId] : [];
+    private bool _isLoading = true;
 
     protected override async Task OnParametersSetAsync()
     {
+        _isLoading = true;
         Data = await Activities.GetValueAsync(ActivityId);
+        _isLoading = false;
     }
 }

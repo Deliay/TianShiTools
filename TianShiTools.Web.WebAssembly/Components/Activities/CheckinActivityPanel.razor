@@ -2,28 +2,37 @@
 @inject KnownNetworkTextTable Texts
 @inject NetworkDataTable<CheckInRewardTable, CheckInReward> CheckInRewards
 
-<AllRewardsPanel AllRewards="@AllRewards" />
-<StageRewardAccordin Stages="CheckInReward.stageList">
-    <SubjectTemplate>
-        <I18NText TextRef="Texts.NodeReward"/>
-    </SubjectTemplate>
-    <StageHeadingTemplate>
-        <I18NText TextRef="Texts.DayFormat" 
-                  RenderFormatter="@(StringTemplateHelper.NumberFormatter(context.day))"/>
-    </StageHeadingTemplate>
-    <StageTemplate>
-        <RewardPanel RewardIds="@([context.rewardId])"></RewardPanel>
-    </StageTemplate>
-</StageRewardAccordin>
+@if (_isLoading)
+{
+    <Loading />
+}
+else
+{
+    <AllRewardsPanel AllRewards="@AllRewards" />
+    <StageRewardAccordin Stages="CheckInReward.stageList">
+        <SubjectTemplate>
+            <I18NText TextRef="Texts.NodeReward"/>
+        </SubjectTemplate>
+        <StageHeadingTemplate>
+            <I18NText TextRef="Texts.DayFormat" 
+                      RenderFormatter="@(StringTemplateHelper.NumberFormatter(context.day))"/>
+        </StageHeadingTemplate>
+        <StageTemplate>
+            <RewardPanel RewardIds="@([context.rewardId])"></RewardPanel>
+        </StageTemplate>
+    </StageRewardAccordin>
+}
 
 
 @code {
     [Parameter] public required string ActivityId { get; set; }
     private CheckInReward CheckInReward { get; set; } = default!;
     private IEnumerable<ItemStack> AllRewards { get; set; } = [];
+    private bool _isLoading = true;
 
     protected override async Task OnParametersSetAsync()
     {
+        _isLoading = true;
         CheckInReward = await CheckInRewards.GetValueAsync(ActivityId);
         
         var rewardTasks = CheckInReward.stageList
@@ -33,5 +42,6 @@
         AllRewards = rewardList
             .SelectMany(i => i.itemBundles.Concat(i.probItemBundles))
             .Merge();
+        _isLoading = false;
     }
 }

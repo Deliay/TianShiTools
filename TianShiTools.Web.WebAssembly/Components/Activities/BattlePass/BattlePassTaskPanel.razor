@@ -1,28 +1,38 @@
 @inject NetworkDataTable<BattlePassTaskGroupTable, BattlePassTaskGroupTableData> BpTaskGroupTable
 @inject NetworkDataTable<BattlePassTaskLabelTable, BattlePassTaskLabelTableData> BpTaskLabelTable
 
-<FluentTabs @bind-ActiveTabId="_currentActiveTabId">
-    @foreach (var taskGroup in _list)
-    {
-        <FluentTab Id="@taskGroup.groupId" DeferredLoading="true">
-            <Header>
-                @GetGroupName(taskGroup)
-            </Header>
-            <Content>
-                <TaskGroupPanel Data="taskGroup" />
-            </Content>
-        </FluentTab>
-    }
-</FluentTabs>
+@if (_isLoading)
+{
+    <Loading />
+}
+else
+{
+    <FluentTabs @bind-ActiveTabId="_currentActiveTabId">
+        @foreach (var taskGroup in _list)
+        {
+            <FluentTab Id="@taskGroup.groupId">
+                <Header>
+                    @GetGroupName(taskGroup)
+                </Header>
+                <Content>
+                    <TaskGroupPanel Data="taskGroup" />
+                </Content>
+            </FluentTab>
+        }
+    </FluentTabs>
+}
 
 @code {
     [Parameter] public BattlePassSeasonTableData BpSeason { get; set; }
 
     private IEnumerable<BattlePassTaskGroupTableData> _list = [];
     private string _currentActiveTabId = "";
+    private IReadOnlyDictionary<string, BattlePassTaskLabelTableData> _allGroupLabels = new Dictionary<string, BattlePassTaskLabelTableData>();
+    private bool _isLoading = true;
 
     protected override async Task OnParametersSetAsync()
     {
+        _isLoading = true;
         var allGroups = await BpTaskGroupTable.GetAllAsync();
         var list = allGroups.Values
             .Where(g => g.groupId.StartsWith(BpSeason.id))
@@ -30,17 +40,17 @@
             .ToList();
         _list = list;
         _currentActiveTabId = list[0].groupId;
+
+        _allGroupLabels = await BpTaskLabelTable.GetAllAsync();
+        _isLoading = false;
     }
 
     private RenderFragment GetGroupName(BattlePassTaskGroupTableData group)
     {
         if (!group.name.IsEmpty) return @<I18NText TextRef="group.name" />;
         
-        return builder =>
-        {
-            builder.OpenComponent(0, typeof(I18NText));
-            builder.AddComponentParameter(1, "TextRef", group.name);
-            builder.CloseComponent();
-        };
+        return !_allGroupLabels.TryGetValue(group.labelId, out var label)
+            ? @<span>未知</span>
+            : @<I18NText TextRef="label.name"/>;
     }
 }

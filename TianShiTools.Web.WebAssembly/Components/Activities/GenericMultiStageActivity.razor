@@ -2,7 +2,11 @@
 @inject NetworkDataTable<RewardTable, RewardTableData> Rewards
 @inject KnownNetworkTextTable Texts
 
-@if (HasStage)
+@if (_isLoading)
+{
+    <Loading />
+}
+else if (HasStage)
 {
     <AllRewardsPanel AllRewards="@AllRewards"></AllRewardsPanel>
 
@@ -25,9 +29,11 @@
     private bool HasStage { get; set; }
     private ActivityConditionalMultiStageTableData StageList { get; set; } = default!;
     private IEnumerable<ItemStack> AllRewards { get; set; } = [];
+    private bool _isLoading = true;
 
     protected override async Task OnParametersSetAsync()
     {
+        _isLoading = true;
         HasStage = await StageTable.ContainsKeyAsync(ActivityId);
         if (HasStage)
         {
@@ -42,5 +48,6 @@
                 .SelectMany(r => r.itemBundles.Concat(r.probItemBundles))
                 .Merge();
         }
+        _isLoading = false;
     }
 }
