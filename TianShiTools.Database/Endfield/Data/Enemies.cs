@@ -1,5 +1,14 @@
 namespace TianShiTools.Database.Endfield.Data;
 
+public enum EnemyType
+{
+    Normal = 0,
+    Elite = 1,
+    Boss = 2,
+    Advanced = 3,
+    Leader = 4,
+}
+
 public readonly record struct EnemyData(
     string aiTemplateId,
     AttributeModifier[] attrModifiers,
@@ -89,9 +98,7 @@ public class EnemyAttributeTemplateTable : DataTable<EnemyAttributeTemplateTable
 public readonly record struct DisplayEnemyTypeData(
     I18nRef name);
 
-public class DisplayEnemyTypeTable : DataTable<DisplayEnemyTypeTable, DisplayEnemyTypeData>
-{
-}
+public class DisplayEnemyTypeTable : DataTable<DisplayEnemyTypeTable, DisplayEnemyTypeData> {}
 
 public readonly record struct EnemyTagData(
     string tagId,

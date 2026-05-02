@@ -1,0 +1,46 @@
+@inject NetworkDataTable<WikiGroupTable, WikiGroupList> WikiGroupTable
+@inject CommonTableService CommonTables
+@inject KnownNetworkTextTable Texts
+
+<FluentStack Orientation="Orientation.Vertical">
+    <FluentStack Orientation="Orientation.Horizontal" Wrap="true">
+        <EnemyTypeSelector @bind-EnemyTypes="@EnemyTypes"/>
+        <EnemyWikiGroupSelector @bind-SelectedGroups="@SelectedWikiGroups"/>
+        <FluentStack>
+            <FluentCheckbox @bind-Value="@ShowGroup">按阵营分组</FluentCheckbox>
+        </FluentStack>
+    </FluentStack>
+    <EnemyGridSelector 
+        EnemyTypes="@EnemyTypes"
+        WikiGroups="@SelectedWikiGroups"
+        SelectedEnemyId="@SelectedEnemyId"
+        SelectedEnemyIdChanged="@OnEnemySelected"
+        ShowGroup="@ShowGroup"/>
+</FluentStack>
+
+@code {
+    private IEnumerable<EnemyType> EnemyTypes { get; set; } = [];
+    private IEnumerable<WikiGroupData> SelectedWikiGroups { get; set; } = [];
+    [Parameter] public string? SelectedEnemyId { get; set; }
+    [Parameter] public EventCallback<string> SelectedEnemyChanged { get; set; }
+    private bool ShowGroup { get; set; } = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // 默认选中所有 Enemy 类型
+        var allTypes = await CommonTables.GetEnemyTypeTableAsync();
+        EnemyTypes = allTypes.Keys
+            .Select(int.Parse)
+            .Select(i => (EnemyType)i)
+            .Order();
+        
+        // 默认选中所有 Wiki 分组
+        var wikiGroupData = await WikiGroupTable.GetValueAsync("wiki_type_monster");
+        SelectedWikiGroups = wikiGroupData.list;
+    }
+
+    private async Task OnEnemySelected(string obj)
+    {
+        await SelectedEnemyChanged.InvokeAsync(obj);
+    }
+}

@@ -1,0 +1,47 @@
+@page "/data/enemies"
+@page "/data/enemies/{enemyId}"
+@inject KnownNetworkTextTable Texts
+@inject NavigationManager Navigation
+<PageTitle><I18NText TextRef="Texts.Enemy"/></PageTitle>
+
+<ListContentPanelLayout 
+    ShouldFilterPanelCollapsedChanged="@((v) => ShouldFilterPanelCollapsed = v)"
+    @bind-FilterPanelExpanded="FilterPanelExpanded">
+    <LeftListHeaderTemplate>
+        <I18NText TextRef="Texts.Enemy" />
+    </LeftListHeaderTemplate>
+    <LeftListTemplate>
+        <EnemyLibraryPanel 
+            SelectedEnemyId="@SelectedEnemyId" 
+            SelectedEnemyChanged="@OnEnemySelected"/>
+    </LeftListTemplate>
+    <RightContentTemplate>
+        @if (SelectedEnemyId is { Length: > 0 })
+        {
+            <EnemyPanel EnemyId="@SelectedEnemyId"/>
+        }
+    </RightContentTemplate>
+</ListContentPanelLayout>
+
+@code {
+    [Parameter] public string? EnemyId { get; set; }
+    private string? SelectedEnemyId { get; set; }
+    private bool FilterPanelExpanded { get; set; } = true;
+    private bool ShouldFilterPanelCollapsed { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(EnemyId))
+        {
+            SelectedEnemyId = EnemyId;
+        }
+    }
+
+    private async Task OnEnemySelected(string obj)
+    {
+        SelectedEnemyId = obj;
+        Navigation.NavigateTo($"/data/enemies/{obj}", replace: true);
+        if (ShouldFilterPanelCollapsed) FilterPanelExpanded = false;
+        await InvokeAsync(StateHasChanged);
+    }
+}

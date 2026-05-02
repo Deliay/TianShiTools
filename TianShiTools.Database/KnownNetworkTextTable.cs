@@ -56,6 +56,9 @@ public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table)
     public I18nRef CurrentLevel => _values["ui_recycling_upgradepanel_currenlevel"];
     public I18nRef Level => _values["ui_wpn_exhibit_upgrade_popup_level"];
     public I18nRef Add => _values["virtual_mouse_hint_add"];
+    public I18nRef Enemy => _values["ui_wiki_common_eny"];
+    public I18nRef EnemyAbility => _values["ui_dungeon_enemy_popup_info_list"];
+
 
     private static readonly IEnumerable<string> _keys =
     [
@@ -115,6 +118,8 @@ public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table)
         "ui_recycling_upgradepanel_currenlevel",
         "ui_wpn_exhibit_upgrade_popup_level",
         "virtual_mouse_hint_add",
+        "ui_wiki_common_eny",
+        "ui_dungeon_enemy_popup_info_list",
     ];
 
     private IReadOnlyDictionary<string, I18nRef> _values = new Dictionary<string, I18nRef>();

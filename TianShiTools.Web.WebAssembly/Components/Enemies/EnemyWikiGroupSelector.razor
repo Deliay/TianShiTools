@@ -1,0 +1,59 @@
+@inject NetworkDataTable<WikiGroupTable, WikiGroupList> WikiGroupTable
+@inject KnownNetworkTextTable Texts
+
+<FluentAutocomplete TOption="WikiGroupData"
+                    OnOptionsSearch="OnSearch"
+                    @bind-SelectedOptions:get="SelectedGroups"
+                    @bind-SelectedOptions:set="SelectedGroupsChanged"
+                    Multiple="true"
+                    AutoComplete="off"
+                    KeepOpen="true"
+                    MaximumSelectedOptions="int.MaxValue"
+                    MaxAutoHeight="5rem"
+                    Embedded="true">
+    <LabelTemplate>
+        <I18NText TextRef="Texts.Enemy"/>
+    </LabelTemplate>
+    <SelectedOptionTemplate>
+        <FluentBadge>
+            <FluentStack>
+                @if (!string.IsNullOrEmpty(context.iconId))
+                {
+                    <img style="width: 1rem" alt="wiki_group_icon"
+                         src="@(RemoteAssets.GetWikiGroupIconUrl(context.iconId))"/>
+                }
+                <I18NText TextRef="@context.groupName"/>
+            </FluentStack>
+        </FluentBadge>
+    </SelectedOptionTemplate>
+    <OptionTemplate>
+        <FluentBadge>
+            <FluentStack>
+                @if (!string.IsNullOrEmpty(context.iconId))
+                {
+                    <img style="width: 1rem" alt="wiki_group_icon"
+                         src="@(RemoteAssets.GetWikiGroupIconUrl(context.iconId))"/>
+                }
+                <I18NText TextRef="@context.groupName"/>
+            </FluentStack>
+        </FluentBadge>
+    </OptionTemplate>
+</FluentAutocomplete>
+
+@code {
+    private IEnumerable<WikiGroupData> _groups = [];
+    
+    [Parameter] public IEnumerable<WikiGroupData> SelectedGroups { get; set; } = [];
+    [Parameter] public EventCallback<IEnumerable<WikiGroupData>> SelectedGroupsChanged { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var wikiGroupData = await WikiGroupTable.GetValueAsync("wiki_type_monster");
+        _groups = wikiGroupData.list;
+    }
+
+    private void OnSearch(OptionsSearchEventArgs<WikiGroupData> obj)
+    {
+        obj.Items = _groups;
+    }
+}

@@ -1,0 +1,123 @@
+@inject NetworkDataTable<WikiEntryDataTable, WikiEntryData> WikiEntryTable
+@inject NetworkDataTable<EnemyTemplateDisplayInfoTable, EnemyTemplateDisplayInfo> EnemyDisplayInfoTable
+
+<GroupedList
+    TItem="EnemyTemplateDisplayInfo"
+    TGroup="string"
+    Items="Enemies"
+    GroupOrder="@(g => GetGroupOrder(g.Key))"
+    GroupItemOrder="@(GetEnemyRarity)"
+    GroupSelector="@(d => GetWikiGroupId(d.templateId))"
+    ShowGroup="@ShowGroup">
+    
+    <GroupNameTemplate>
+        @if (WikiGroupMap.TryGetValue(context, out var group))
+        {
+            <FluentStack>
+                @if (!string.IsNullOrEmpty(group.iconId))
+                {
+                    <img style="width: 1rem" alt="wiki_group_icon"
+                         src="@(RemoteAssets.GetWikiGroupIconUrl(group.iconId))"/>
+                }
+                <I18NText TextRef="@(group.groupName)"/>
+            </FluentStack>
+        }
+        else
+        {
+            @context
+        }
+    </GroupNameTemplate>
+    <ItemTemplate>
+        <GroupedListRarityItem 
+            Rarity="GetEnemyRarity(context)" 
+            Style="@CardStyle(context)"
+            OnItemClicked="@OnClicked(context)"
+            Selected="@(SelectedEnemyId == context.templateId)">
+            <NameTemplate>
+                <I18NText TextRef="@(context.name)"/>
+            </NameTemplate>
+        </GroupedListRarityItem>
+    </ItemTemplate>
+</GroupedList>
+
+@code {
+    [Parameter] public IEnumerable<EnemyType>? EnemyTypes { get; set; }
+    [Parameter] public IEnumerable<WikiGroupData>? WikiGroups { get; set; }
+    [Parameter] public string? SelectedEnemyId { get; set; }
+    [Parameter] public EventCallback<string> SelectedEnemyIdChanged { get; set; }
+    [Parameter] public bool ShowGroup { get; set; }
+
+    private IEnumerable<EnemyTemplateDisplayInfo> _enemies = [];
+    private IEnumerable<EnemyTemplateDisplayInfo> Enemies => _enemies;
+    private Dictionary<string, string> _enemyWikiGroupMap = [];
+    private Dictionary<string, WikiGroupData> _wikiGroupMap = [];
+
+    private Dictionary<string, WikiGroupData> WikiGroupMap => _wikiGroupMap;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // 获取所有 Wiki 条目，建立 Enemy -> WikiGroup 的映射
+        var wikiEntries = await WikiEntryTable.GetAllAsync();
+        foreach (var entry in wikiEntries.Values)
+        {
+            if (!string.IsNullOrEmpty(entry.refMonsterTemplateId))
+            {
+                _enemyWikiGroupMap[entry.refMonsterTemplateId] = entry.groupId;
+            }
+        }
+
+        // 获取所有 Enemy 显示信息
+        var allEnemies = await EnemyDisplayInfoTable.GetAllAsync();
+        _enemies = allEnemies.Values
+            .Where(d => EnemyTypes is null || EnemyTypes.Contains((EnemyType)d.displayType))
+            .Where(d => WikiGroups is null || WikiGroups.Any(g => g.groupId == GetWikiGroupId(d.templateId)));
+
+        // 建立 WikiGroupId -> WikiGroupData 的映射
+        if (WikiGroups != null)
+        {
+            foreach (var group in WikiGroups)
+            {
+                _wikiGroupMap[group.groupId] = group;
+            }
+        }
+    }
+
+    private string GetWikiGroupId(string templateId)
+    {
+        return _enemyWikiGroupMap.TryGetValue(templateId, out var groupId) ? groupId : "unknown";
+    }
+
+    private int GetGroupOrder(string groupId)
+    {
+        // 根据 groupId 返回排序值
+        return groupId switch
+        {
+            "wiki_group_monster_angel" => 0,
+            "wiki_group_monster_landbreaker" => 1,
+            "wiki_group_monster_hongshan" => 2,
+            "wiki_group_monster_animal" => 3,
+            _ => 99
+        };
+    }
+
+    private Func<Task> OnClicked(EnemyTemplateDisplayInfo data)
+    {
+        return () => SelectedEnemyIdChanged.InvokeAsync(data.templateId);
+    }
+
+    private static string CardStyle(EnemyTemplateDisplayInfo data) 
+        => $"background: center url('{RemoteAssets.GetEnemyIconUrl(data.templateId)}');";
+
+    private int GetEnemyRarity(EnemyTemplateDisplayInfo enemy)
+    {
+        return (EnemyType)enemy.displayType switch
+        {
+            EnemyType.Normal => 2,
+            EnemyType.Leader => 3,
+            EnemyType.Advanced => 4,
+            EnemyType.Elite => 5,
+            EnemyType.Boss => 6,
+            _ => 1
+        };
+    }
+}

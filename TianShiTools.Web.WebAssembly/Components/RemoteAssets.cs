@@ -56,6 +56,22 @@ public static class RemoteAssets
     public const string WikiIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/watch/watchnew/wiki_icon.png";
     public const string UpgradePlanIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/interactoptionicon/btn_upgrade_plan_icon.png";
     public const string VfsExplorerIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/puzzletrack/icon_puzzletrack_search.png";
+    public const string EnemyIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/monstericon/eny_0021_agmelee.png";
+
+    public static string GetEnemyIconUrl(string enemyId)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/monstericon/{enemyId}.png";
+    }
+
+    public static string GetEnemyBigIconUrl(string enemyId)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/monstericonbig/{enemyId}.png";
+    }
+
+    public static string GetWikiGroupIconUrl(string iconId)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/wiki/groupicon/{iconId}.png";
+    }
 
     public static string GetTalentTreeIcon(string talent)
     {
