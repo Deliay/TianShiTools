@@ -3,6 +3,8 @@
 @inject NetworkDataTable<EnemyAbilityDescTable, EnemyAbilityDesc> AbilityDescTable
 @inject CommonTableService CommonTables
 @inject NetworkDataTable<EnemyTagTable, EnemyTagData> EnemyTagTable
+@inject NetworkDataTable<EnemyAttributeTemplateTable, EnemyAttributeTemplateData> EnemyAttrTemplateTable
+@inject NetworkDataTable<AttributeShowConfigTable, AttributeShowConfigList> AttrShowTable
 @inject KnownNetworkTextTable Texts
 
 @if (_isLoaded)
@@ -72,11 +74,50 @@
                 </FluentCard>
             }
         }
+        @* Enemy 属性模板 *@
+        <FluentLabel Typo="Typography.Subject">
+            属性模板
+        </FluentLabel>
+        @* 等级相关属性 *@
+        @if (_attrTemplate.levelDependentAttributes.Length > 0)
+        {
+            <FluentLabel Typo="Typography.H5">等级属性</FluentLabel>
+            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center"
+                         Style="margin-bottom: 0.5rem;">
+                <FluentLabel>等级: @_selectedLevel</FluentLabel>
+                <FluentSlider Style="width: 100%;"
+                              Min="@((int)1)"
+                              Max="@_attrTemplate.levelDependentAttributes.Length"
+                              Step="@((int)1)"
+                              @bind-Value="@(_selectedLevel)">
+                </FluentSlider>
+            </FluentStack>
+            <FluentDataGrid TGridItem="EndfieldAttribute" Items="@LevelDependentDisplayAttrs"
+                            RowSize="DataGridRowSize.Small">
+                <TemplateColumn Title="属性" Width="10rem">
+                    @GetAttributeName(context.attrType)
+                </TemplateColumn>
+                <PropertyColumn Property="@((x) => FormatAttribute(x))" Title="值"/>
+            </FluentDataGrid>
+
+            @* 等级无关属性 *@
+            @if (_attrTemplate.levelIndependentAttributes.attrs.Length > 0)
+            {
+                <FluentLabel Typo="Typography.H5" Style="margin-top: 1rem;">固定属性</FluentLabel>
+                <FluentDataGrid TGridItem="EndfieldAttribute" Items="@_levelIndependentDisplayAttrs"
+                                RowSize="DataGridRowSize.Small">
+                    <TemplateColumn Title="属性" Width="10rem">
+                        @GetAttributeName(context.attrType)
+                    </TemplateColumn>
+                    <PropertyColumn Property="@((x) => FormatAttribute(x))" Title="值"/>
+                </FluentDataGrid>
+            }
+        }
     </FluentStack>
 }
 else
 {
-    <Loading />
+    <Loading/>
 }
 
 @code {
@@ -90,6 +131,15 @@ else
     private List<EnemyAbilityDesc> _abilityDescs = [];
     private IReadOnlyDictionary<string, DisplayEnemyTypeData> _enemyTypeTable = new Dictionary<string, DisplayEnemyTypeData>();
 
+    private EnemyAttributeTemplateData _attrTemplate;
+    private int _selectedLevel = 1;
+
+    private IQueryable<EndfieldAttribute> LevelDependentDisplayAttrs => _attrTemplate.levelDependentAttributes[_selectedLevel - 1].attrs
+        .AsQueryable();
+
+    private IQueryable<EndfieldAttribute> _levelIndependentDisplayAttrs = Array.Empty<EndfieldAttribute>().AsQueryable();
+    private Dictionary<AttributeType, AttributeShowConfigList> _attrShowConfigs = [];
+
     private EnemyData Enemy => _enemy;
     private EnemyTemplateDisplayInfo DisplayInfo => _displayInfo;
     private Dictionary<string, EnemyTagData> EnemyTagMap => _enemyTagMap;
@@ -97,6 +147,7 @@ else
 
     private string EnemyIcon => RemoteAssets.GetEnemyBigIconUrl(EnemyId);
     private I18nRef EnemyTypeName => _enemyTypeName;
+
     private int EnemyRarity => (EnemyType)_displayInfo.displayType switch
     {
         EnemyType.Normal => 1,
@@ -107,33 +158,74 @@ else
         _ => 1
     };
 
+    private string FormatAttribute(EndfieldAttribute attribute)
+    {
+        return _attrShowConfigs.TryGetValue(attribute.attrType, out var showConfig)
+            ? StringTemplateHelper.FormatAttributeShow(showConfig.list[0], attribute.attrValue)
+            : $"{attribute.attrValue}";
+    }
+
+    private RenderFragment GetAttributeName(AttributeType attribute)
+    {
+        if (attribute == AttributeType.Level)
+            return @<I18NText TextRef="@Texts.Level"/>;
+
+        if (_attrShowConfigs.TryGetValue(attribute, out var config))
+        {
+            return @<I18NText
+                       TextRef="@(_attrShowConfigs.TryGetValue(attribute, out var config) ? config.list[0].name : default)"/>;
+        }
+
+        return @<span>{@(attribute)}</span>;
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         _isLoaded = false;
         await InvokeAsync(StateHasChanged);
-        
+
         _enemyTypeTable = await CommonTables.GetEnemyTypeTableAsync();
         _enemy = await EnemyTable.GetValueAsync(EnemyId);
         _displayInfo = await EnemyDisplayInfoTable.GetValueAsync(EnemyId);
         _enemyTypeName = _enemyTypeTable.TryGetValue($"{_displayInfo.displayType}", out var typeData) ? typeData.name : default;
-        
+
         // 获取 Enemy 标签
-        _enemyTagMap = new Dictionary<string, EnemyTagData>();
-        foreach (var tag in _displayInfo.tags)
-        {
-            var tagData = await EnemyTagTable.GetValueAsync(tag);
-            _enemyTagMap[tag] = tagData;
-        }
-        
+        _enemyTagMap = await _displayInfo.tags.ToAsyncEnumerable()
+            .Select(async (id, ct) => await EnemyTagTable.GetValueAsync(id, ct))
+            .ToDictionaryAsync(x => x.tagId, x => x);
+
         // 获取能力描述
-        _abilityDescs = new List<EnemyAbilityDesc>();
-        foreach (var abilityId in _displayInfo.abilityDescIds)
+        _abilityDescs = await _displayInfo.abilityDescIds.ToAsyncEnumerable()
+            .Select(async (id, ct) => await AbilityDescTable.GetValueAsync(id, ct))
+            .ToListAsync();
+
+        // 获取属性模板
+        _attrTemplate = await EnemyAttrTemplateTable.GetValueAsync(_enemy.templateId);
+
+        _selectedLevel = _attrTemplate.levelDependentAttributes.Length;
+        _levelIndependentDisplayAttrs = _attrTemplate.levelIndependentAttributes.attrs.AsQueryable();
+
+        // 加载属性显示配置
+        var attrTypes = _attrTemplate.levelDependentAttributes
+            .SelectMany(a => a.attrs)
+            .Select(a => a.attrType)
+            .Concat(_attrTemplate.levelIndependentAttributes.attrs.Select(a => a.attrType))
+            .Distinct();
+        _attrShowConfigs = [];
+        foreach (var attrType in attrTypes)
         {
-            var ability = await AbilityDescTable.GetValueAsync(abilityId);
-            _abilityDescs.Add(ability);
+            var strType = $"{(int)attrType}";
+            if (!await AttrShowTable.ContainsKeyAsync(strType)) continue;
+
+            var config = await AttrShowTable.GetValueAsync(strType);
+            if (config.list.Length > 0)
+            {
+                _attrShowConfigs[attrType] = config;
+            }
         }
-        
+
         _isLoaded = true;
         await InvokeAsync(StateHasChanged);
     }
+
 }
