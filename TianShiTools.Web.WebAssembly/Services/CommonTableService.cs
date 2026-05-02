@@ -10,6 +10,7 @@ public class CommonTableService(
     NetworkDataTable<CharProfessionTable, CharProfession> professionTable,
     NetworkDataTable<RichTextStyleTable, RichTextStyle> richStyleTable,
     NetworkDataTable<BattlePassTaskTable, BattlePassTaskTableData> bpTaskTable,
+    NetworkDataTable<CharLevelUpTable, CharacterLevelUp> charLevelUpTable,
     IMemoryCache cache)
 {
     private static readonly string BattleTagsKey = "common_battletags";
@@ -17,6 +18,7 @@ public class CommonTableService(
     private static readonly string CharProfessionTableKey = "common_professionTable";
     private static readonly string RichStyleTableKey = "common_richStyleTable";
     private static readonly string BpTaskTableKey = "common_BpTaskTable";
+    private static readonly string CharLevelUpTableKey = "common_charLevelUpTable";
 
     private readonly MemoryCacheEntryOptions _cacheOptions = new()
     {
@@ -46,5 +48,10 @@ public class CommonTableService(
     public async ValueTask<IReadOnlyDictionary<string, BattlePassTaskTableData>> GetBpTaskTableAsync()
     {
         return (await cache.GetOrCreateAsync(BpTaskTableKey, async _ => await bpTaskTable.GetAllAsync(), _cacheOptions))!;
+    }
+
+    public async ValueTask<IReadOnlyDictionary<string, CharacterLevelUp>> GetCharLevelUpTableKeyAsync()
+    {
+        return (await cache.GetOrCreateAsync(CharLevelUpTableKey, async _ => await charLevelUpTable.GetAllAsync(), _cacheOptions))!;
     }
 }

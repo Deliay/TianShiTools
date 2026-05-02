@@ -1,0 +1,146 @@
+@page "/simulator/upgrade"
+@inject KnownNetworkTextTable Texts
+@inject IDialogService DialogService
+@inject UpgradeCalculatorService UpgradeCalculatorService
+
+<FluentGrid>
+    <FluentGridItem md="8" xs="12">
+        <FluentStack Style="width: 100%" Orientation="Orientation.Vertical">
+            <FluentCard MinimalStyle="true">
+                <FluentButton OnClick="AddOperatorClicked">
+                    <I18NText TextRef="Texts.Add"/>
+                    <I18NText TextRef="Texts.Operator"/>
+                </FluentButton>
+                <FluentButton OnClick="AddWeaponClicked">
+                    <I18NText TextRef="Texts.Add"/>
+                    <I18NText TextRef="Texts.Weapon"/>
+                </FluentButton>
+            </FluentCard>
+            @foreach (var plan in _plans)
+            {
+                if (plan is OperatorUpgradePlan operatorPlan)
+                {
+                    <OperatorPlanCard Plan="operatorPlan" EditPlanClicked="@EditOperatorClicked" RemovePlanClicked="@RemoveOperatorClicked"/>
+                }
+                else if (plan is WeaponUpgradePlan weaponPlan)
+                {
+                    <WeaponPlanCard Plan="weaponPlan" EditPlanClicked="@EditWeaponClicked" RemovePlanClicked="@RemoveWeaponClicked"/>
+                }
+            }
+        </FluentStack>
+    </FluentGridItem>
+    <FluentGridItem md="4" xs="12">
+        <FluentTabs>
+            <FluentTab Style="width: 100%">
+                <Header>
+                    支出
+                </Header>
+                <Content>
+                    <FluentStack Orientation="Orientation.Horizontal" Style="width: 100%">
+                        <ItemList Items="_currentItems" ShowExtraInfo="false" ItemIconStyle="width:3rem;" ItemStyle="width: fit-content"/>
+                    </FluentStack>
+                </Content>
+            </FluentTab>
+            <FluentTab Style="width: 100%">
+                <Header>
+                    收入
+                </Header>
+                <Content>
+                    <ActivityRewardsPanel ActivityItemsChanged="@ActivityItemsChanged" />
+                </Content>
+            </FluentTab>
+            <FluentTab Style="width: 100%">
+                <Header>
+                    总计
+                </Header>
+                <Content>
+                    <FluentAccordion>
+                        <FluentAccordionItem Heading="剩余所需资源" Expanded="true">
+                            <ItemList Items="_remainingNeededItems" ShowExtraInfo="false" ItemIconStyle="width:3rem;" ItemStyle="width: fit-content"/>
+                        </FluentAccordionItem>
+                        <FluentAccordionItem Heading="活动资源结余" Expanded="true">
+                            <ItemList Items="_remainingActivityItems" ShowExtraInfo="false" ItemIconStyle="width:3rem;" ItemStyle="width: fit-content"/>
+                        </FluentAccordionItem>
+                    </FluentAccordion>
+                </Content>
+            </FluentTab>
+        </FluentTabs>
+    </FluentGridItem>
+</FluentGrid>
+
+
+@code {
+    private readonly HashSet<IUpgradePlans> _plans = [];
+    private IEnumerable<ItemStack> _currentItems = [];
+    private IEnumerable<ItemStack> _activityItems = [];
+
+    private IEnumerable<ItemStack> _remainingNeededItems => _currentItems.Merge().Subtract(_activityItems.Merge());
+    private IEnumerable<ItemStack> _remainingActivityItems => _activityItems.Merge().Subtract(_currentItems.Merge());
+
+    private async Task UpdateItems()
+    {
+        _currentItems = await UpgradeCalculatorService.GetAllResourcesAsync(_plans);
+        await InvokeAsync(StateHasChanged);
+    }
+    
+    private IEnumerable<string> SelectedOperatorIds => _plans.OfType<OperatorUpgradePlan>().Select(i => i.CharacterId);
+    private IEnumerable<string> SelectedWeaponIds => _plans.OfType<WeaponUpgradePlan>().Select(i => i.WeaponId);
+    
+    private async Task AddOperatorClicked(MouseEventArgs obj)
+    {
+        var dialog = await DialogService.ShowDialogAsync(@<OperatorPlanDialog SelectedOperatorIds="@SelectedOperatorIds" />, new DialogParameters());
+        var result = await dialog.GetReturnValueAsync<OperatorUpgradePlan>();
+
+        if (result is not null)
+        {
+            _plans.Add(result);
+            await UpdateItems();
+        }
+    }
+
+    private async Task EditOperatorClicked(OperatorUpgradePlan plan)
+    {
+        var dialog = await DialogService.ShowDialogAsync(@<OperatorPlanDialog Content="plan" AllowEditOperator="false"/>, new DialogParameters());
+        await dialog.GetReturnValueAsync<OperatorUpgradePlan>();
+            
+        await UpdateItems();
+    }
+
+    private async Task RemoveOperatorClicked(OperatorUpgradePlan plan)
+    {
+        _plans.Remove(plan);
+        await UpdateItems();
+    }
+
+    private async Task AddWeaponClicked(MouseEventArgs obj)
+    {
+        var dialog = await DialogService.ShowDialogAsync(@<WeaponPlanDialog SelectedWeaponIds="@SelectedWeaponIds" />, new DialogParameters());
+        var result = await dialog.GetReturnValueAsync<WeaponUpgradePlan>();
+
+        if (result is not null)
+        {
+            _plans.Add(result);
+            await UpdateItems();
+        }
+    }
+
+    private async Task EditWeaponClicked(WeaponUpgradePlan plan)
+    {
+        var dialog = await DialogService.ShowDialogAsync(@<WeaponPlanDialog Content="plan" AllowEditWeapon="false"/>, new DialogParameters());
+        await dialog.GetReturnValueAsync<WeaponUpgradePlan>();
+            
+        await UpdateItems();
+    }
+
+    private async Task RemoveWeaponClicked(WeaponUpgradePlan plan)
+    {
+        _plans.Remove(plan);
+        await UpdateItems();
+    }
+
+    private Task ActivityItemsChanged(IEnumerable<ItemStack> items)
+    {
+        _activityItems = items;
+        return InvokeAsync(StateHasChanged);
+    }
+}

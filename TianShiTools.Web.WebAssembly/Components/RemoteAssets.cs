@@ -54,6 +54,8 @@ public static class RemoteAssets
     public const string EventIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/watch/watchnew/checkin_icon.png";
     public const string BattlePassIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/watch/watchnew/battle_pass_icon.png";
     public const string WikiIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/watch/watchnew/wiki_icon.png";
+    public const string UpgradePlanIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/interactoptionicon/btn_upgrade_plan_icon.png";
+    public const string VfsExplorerIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/puzzletrack/icon_puzzletrack_search.png";
 
     public static string GetTalentTreeIcon(string talent)
     {

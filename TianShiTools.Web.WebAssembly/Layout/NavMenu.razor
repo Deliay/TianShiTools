@@ -26,7 +26,17 @@
                     </FluentNavLink>
                 </ChildContent>
             </FluentNavGroup>
-            <FluentNavLink Href="vfsexplorer" Icon="@(new Icons.Regular.Size20.FolderZip())" IconColor="Color.Accent">VFS Explorer</FluentNavLink>
+            <FluentNavGroup Icon="@(new Icons.Regular.Size20.ChartMultiple())" Expanded="true">
+                <TitleTemplate>
+                    <I18NText TextRef="@Texts.Simulator"/>
+                </TitleTemplate>
+                <ChildContent>
+                    <FluentNavLink Href="/simulator/upgrade" Icon="@(new UpgradePlanButtonIcon())" IconColor="Color.Accent">
+                        <I18NText TextRef="@Texts.UpgradeResources"/>
+                    </FluentNavLink>
+                </ChildContent>
+            </FluentNavGroup>
+            <FluentNavLink Href="vfsexplorer" Icon="@(new VfsExplorerIcon())" IconColor="Color.Accent">VFS Explorer</FluentNavLink>
         </FluentNavMenu>
     </nav>
 </div>
