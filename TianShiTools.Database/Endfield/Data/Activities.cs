@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace TianShiTools.Database.Endfield.Data;
 
 
@@ -204,7 +206,7 @@ public readonly record struct ActivityBenefitsData(
 
 public class ActivityBenefitsTable : DataTable<ActivityBenefitsTable, ActivityBenefitsData>;
 
-public class ActivityConst : DataTable<ActivityConst, string>;
+public class ActivityConst : DataTable<ActivityConst, JsonElement>;
 
 public readonly record struct ActivityCleaningStageData(
     string img);
@@ -322,7 +324,7 @@ public class ActivityVersionGuideStageTable : DataTable<ActivityVersionGuideStag
 public readonly record struct ActivityWeeklyTaskData(
     string activityId,
     I18nRef desc,
-    int displayFactor,
+    double displayFactor,
     string jumpId,
     int progressToCompare,
     int score,
@@ -345,7 +347,7 @@ public readonly record struct ActivityDungeonStateData(
     int lv,
     string showState);
 
-public class ActivityDungeonStateTable : DataTable<ActivityDungeonStateTable, ActivityDungeonStateData>;
+public class ActivityDungeonState : DataTable<ActivityDungeonState, ActivityDungeonStateData>;
 
 public readonly record struct ActivityWebData(
     bool disableAudio,

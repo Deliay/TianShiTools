@@ -102,7 +102,7 @@ public class EnemyTagTable : DataTable<EnemyTagTable, EnemyTagData> {}
 public readonly record struct EnemyRelatedDeathTipData(
     I18nRef[] tipContents);
 
-public class EnemyRelatedDeathTipsTable : DataTable<EnemyRelatedDeathTipsTable, EnemyRelatedDeathTipData> {}
+public class EnemyRelatedDeathTips : DataTable<EnemyRelatedDeathTips, EnemyRelatedDeathTipData> {}
 
 public readonly record struct WikiEnemyDropData(
     string[] dropItemIds);

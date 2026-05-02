@@ -67,7 +67,6 @@ public static partial class DataTableExtensions
         {
             foreach (var _ in services.GetServices<IDataTableInFile>())
             {
-                // do nothing, just for initializing
             }
         }
     }
