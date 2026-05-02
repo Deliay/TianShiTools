@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "skills": {
+    "find-endfield-data": {
+      "source": "git@github.com:Deliay/endfield-development-skills.git",
+      "sourceType": "git",
+      "computedHash": "058fcd779564420ed8783aeba2591bc5b236caa48b6c7b465bad0d10dfca6d47"
+    }
+  }
+}

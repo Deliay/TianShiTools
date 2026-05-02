@@ -163,10 +163,10 @@ app.MapGet("/vfs/Bundle/file/{*file}", ([FromRoute] string? file) =>
         entityTag: new EntityTagHeaderValue($"\"{gameVersion}-{assetInfo.Path}-{md5}\""));
 }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes);
 
-app.MapGet("/vfs/Bundle/search/{*query}", ([FromRoute] string? query) =>
+app.MapGet("/vfs/Bundle/search/{*query}", ([FromRoute] string? query, [FromQuery] string? suffix) =>
 vfsDir.Manifest is not { } manifest  || query is not { Length: > 0 }
     ? Results.NotFound()
-    : Results.JsonAsFile(manifest.SearchFiles(query).Take(50), null, $"vfs-search-{query}.json")); 
+    : Results.JsonAsFile(manifest.SearchFiles(query, suffix).Take(50), null, $"vfs-search-{query}-{suffix}.json")); 
 
 app.MapGet("/vfs/extractable_types",
     () => Results.JsonAsFile(
