@@ -60,6 +60,12 @@ public class GenericTableFactory(VfsDirectory vfs, IMemoryCache cache)
         return result;
     }
 
+    public IEnumerable<string> AllTableNames => cache.GetOrCreate("vfs_table_names_cache", (_) =>
+    {
+        var block = vfs[EVFSBlockType.Table];
+        return block.Files.Select((f) => Path.GetFileNameWithoutExtension(f)).ToList();
+    }) ?? [];
+
     public bool ContainsKey(string tableName)
     {
         var block = vfs[EVFSBlockType.Table];
