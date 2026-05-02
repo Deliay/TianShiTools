@@ -204,7 +204,7 @@ public readonly record struct ActivityBenefitsData(
 
 public class ActivityBenefitsTable : DataTable<ActivityBenefitsTable, ActivityBenefitsData>;
 
-public class ActivityConstTable : DataTable<ActivityConstTable, string>;
+public class ActivityConst : DataTable<ActivityConst, string>;
 
 public readonly record struct ActivityCleaningStageData(
     string img);
