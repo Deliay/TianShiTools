@@ -83,3 +83,28 @@ public readonly record struct EnemyDamageTakenLevel(
     I18nRef name);
 
 public class EnemyDamageTakenLevelTable : DataTable<EnemyDamageTakenLevelTable, EnemyDamageTakenLevel> {}
+
+public class EnemyAttributeTemplateTable : DataTable<EnemyAttributeTemplateTable, EnemyAttributeTemplateData> {}
+
+public readonly record struct DisplayEnemyTypeData(
+    I18nRef name);
+
+public class DisplayEnemyTypeTable : DataTable<DisplayEnemyTypeTable, DisplayEnemyTypeData>
+{
+}
+
+public readonly record struct EnemyTagData(
+    string tagId,
+    I18nRef tagText);
+
+public class EnemyTagTable : DataTable<EnemyTagTable, EnemyTagData> {}
+
+public readonly record struct EnemyRelatedDeathTipData(
+    I18nRef[] tipContents);
+
+public class EnemyRelatedDeathTipsTable : DataTable<EnemyRelatedDeathTipsTable, EnemyRelatedDeathTipData> {}
+
+public readonly record struct WikiEnemyDropData(
+    string[] dropItemIds);
+
+public class WikiEnemyDropTable : DataTable<WikiEnemyDropTable, WikiEnemyDropData> {}
