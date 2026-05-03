@@ -58,6 +58,7 @@ public static class RemoteAssets
     public const string VfsExplorerIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/puzzletrack/icon_puzzletrack_search.png";
     public const string EnemyIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/monstericon/eny_0021_agmelee.png";
     public const string I18nSearchIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/settings/icon_settings_language.png";
+    public const string ToolboxIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/factory/main/icon_equipmake_toolbox.png";
 
     public static string GetEnemyIconUrl(string enemyId)
     {
