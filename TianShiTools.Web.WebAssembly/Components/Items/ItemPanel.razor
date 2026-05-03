@@ -1,4 +1,4 @@
-@inject NetworkDataTable<ItemTable, ItemData> Items
+@inject CommonTableService CommonTables
 @inject NetworkDataTable<ItemTypeTable, ItemTypeData> ItemTypes
 
 @if (_isLoaded)
@@ -53,7 +53,8 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _isLoaded = false;
-        _item = await Items.GetValueAsync(ItemId);
+        var items = await CommonTables.GetItemBriefTableAsync();
+        _item = items[ItemId];
         _isLoaded = true;
     }
 

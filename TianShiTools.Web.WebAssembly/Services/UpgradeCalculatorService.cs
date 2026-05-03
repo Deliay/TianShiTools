@@ -7,7 +7,6 @@ namespace TianShiTools.Web.WebAssembly.Services;
 public class UpgradeCalculatorService(
     NetworkDataTable<CharGrowthTable, CharacterGrowth> growths,
     CommonTableService commonTableService,
-    NetworkDataTable<ItemTable, ItemData> items,
     NetworkDataTable<WeaponBasicTable, WeaponBasicData> weapons,
     NetworkDataTable<WeaponUpgradeTemplateSumTable, WeaponUpgradeTemplateSumData> weaponUpgradeSumTable,
     NetworkDataTable<WeaponBreakThroughTemplateTable, WeaponBreakthroughTemplateData> weaponBreakthroughTable)
@@ -69,9 +68,10 @@ public class UpgradeCalculatorService(
     
     public async Task<IEnumerable<ItemStack>> GetAllResourcesAsync(IEnumerable<IUpgradePlans> plans)
     {
+        var itemDict = await commonTableService.GetItemBriefTableAsync();
         return await GetAllResourcesCoreAsync(plans)
             .SelectMany(i => i)
             .Merge()
-            .SortByItemRarity(items).ToListAsync();
+            .SortByItemRarity(itemDict).ToListAsync();
     }
 }

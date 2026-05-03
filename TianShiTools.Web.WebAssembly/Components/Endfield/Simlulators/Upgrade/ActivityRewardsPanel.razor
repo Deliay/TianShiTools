@@ -7,7 +7,6 @@
 @inject NetworkDataTable<ActivityGameEntranceGameTable, ActivityGameEntranceGameList> ActivityGameTable
 @inject NetworkDataTable<ActivityGameEntranceSeriesTable, ActivityGameEntranceSeriesMap> ActivitySeriesTable
 @inject NetworkDataTable<DungeonTable, DungeonTableData> Dungeons
-@inject NetworkDataTable<ItemTable, ItemData> Items
 
 @if (_isLoaded)
 {
@@ -50,6 +49,7 @@ else
     private Dictionary<string, ActivityData> _activitiesCache = [];
     private Dictionary<string, ActivityTag> _activityTagsCache = [];
     private IReadOnlyDictionary<string, RewardTableData> _rewardDict = new Dictionary<string, RewardTableData>();
+    private IReadOnlyDictionary<string, ItemData> _itemDict = new Dictionary<string, ItemData>();
 
     protected override async Task OnInitializedAsync()
     {
@@ -60,6 +60,7 @@ else
             .ToDictionary(kv => kv.Key, kv => kv.Value);
         
         _rewardDict = await CommonTables.GetRewardTableAsync();
+        _itemDict = await CommonTables.GetItemBriefTableAsync();
         
         ActivityIds = _activitiesCache.Values
             .OrderBy(p => p.type)
@@ -196,7 +197,7 @@ else
         ActivityRewards = await SelectedActivityIds.ToAsyncEnumerable()
             .SelectMany(GetActivityRewardAsync)
             .Merge()
-            .SortByItemRarity(Items)
+            .SortByItemRarity(_itemDict)
             .ToListAsync();
         
         await ActivityItemsChanged.InvokeAsync(ActivityRewards);
