@@ -1,10 +1,10 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using TianShiTools.Database.Api.Endfield;
+using TianShiTools.Database.Endfield.Data;
 
 namespace TianShiTools.Database.Api;
 
-public record I18nAnalysisResult(string Table, string Key, string Path);
 
 public class I18nSearchService(I18NTableList i18N, GenericTableFactory factory)
 {
