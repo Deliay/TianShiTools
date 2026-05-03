@@ -1,7 +1,7 @@
 @inject NetworkDataTable<SubmitItem, SubmitItemData> SubmitItem
 @inject NetworkDataTable<ActivityConditionalMultiStageTable, ActivityConditionalMultiStageTableData> StageTable
 @inject NetworkDataTable<ActivitySubmitFoodTable, ActivitySubmitFoodTableData> SubmitFoodTable
-@inject NetworkDataTable<RewardTable, RewardTableData> RewardTable
+@inject CommonTableService CommonTables
 @inject NetworkDataTable<ActivityTable, ActivityData> Activities
 
 @if (_isLoading)
@@ -95,13 +95,10 @@ else
         SubmitFoodTableData = await SubmitFoodTable.GetAllAsync();
         SubmitItemData = await SubmitItem.GetAllAsync();
         
-        var rewardTasks = StageTableData.stageList.Values
-            .Where(s => s.rewardId is { Length: > 0 })
-            .Select(async s => await RewardTable.GetValueAsync(s.rewardId));
-        var rewardList = await Task.WhenAll(rewardTasks);
-        
-        AllRewards = rewardList
-            .SelectMany(s => s.itemBundles)
+        var rewardDict = await CommonTables.GetRewardTableAsync();
+        AllRewards = StageTableData.stageList.Values
+            .Where(s => s.rewardId is { Length: > 0 } && rewardDict.ContainsKey(s.rewardId))
+            .SelectMany(s => rewardDict[s.rewardId].itemBundles)
             .GroupBy(s => s.id)
             .Select(p => new ItemStack(p.Key, p.Sum(i => i.count)));
 

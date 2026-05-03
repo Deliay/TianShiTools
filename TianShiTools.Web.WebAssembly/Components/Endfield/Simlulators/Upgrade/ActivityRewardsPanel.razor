@@ -1,6 +1,6 @@
 @inject NetworkDataTable<ActivityTable, ActivityData> Activities
 @inject NetworkDataTable<ActivityConditionalMultiStageTable, ActivityConditionalMultiStageTableData> StageTable
-@inject NetworkDataTable<RewardTable, RewardTableData> Rewards
+@inject CommonTableService CommonTables
 @inject NetworkDataTable<CheckInRewardTable, CheckInReward> CheckInRewards
 @inject NetworkDataTable<ActivityTagTable, ActivityTag> ActivityTags
 @inject NetworkDataTable<ActivityCharTrial, ActivityCharTrialData> ActivityCharTrial
@@ -49,6 +49,7 @@ else
 
     private Dictionary<string, ActivityData> _activitiesCache = [];
     private Dictionary<string, ActivityTag> _activityTagsCache = [];
+    private IReadOnlyDictionary<string, RewardTableData> _rewardDict = new Dictionary<string, RewardTableData>();
 
     protected override async Task OnInitializedAsync()
     {
@@ -57,6 +58,8 @@ else
         
         _activityTagsCache = (await ActivityTags.GetAllAsync())
             .ToDictionary(kv => kv.Key, kv => kv.Value);
+        
+        _rewardDict = await CommonTables.GetRewardTableAsync();
         
         ActivityIds = _activitiesCache.Values
             .OrderBy(p => p.type)
@@ -83,8 +86,8 @@ else
             var stageTable = await StageTable.GetValueAsync(activityId);
             foreach (var stage in stageTable.stageList.Values)
             {
-                if (stage.rewardId is not { Length: > 0 }) continue;
-                var reward = await Rewards.GetValueAsync(stage.rewardId);
+                if (stage.rewardId is not { Length: > 0 } || !_rewardDict.ContainsKey(stage.rewardId)) continue;
+                var reward = _rewardDict[stage.rewardId];
                 foreach (var rewardItemBundle in reward.itemBundles)
                 {
                     yield return rewardItemBundle;
@@ -98,7 +101,8 @@ else
             var checkInRewards = await CheckInRewards.GetValueAsync(activityId);
             foreach (var stage in checkInRewards.stageList)
             {
-                var reward = await Rewards.GetValueAsync(stage.rewardId);
+                if (!_rewardDict.ContainsKey(stage.rewardId)) continue;
+                var reward = _rewardDict[stage.rewardId];
                 foreach (var rewardItemBundle in reward.itemBundles)
                 {
                     yield return rewardItemBundle;
@@ -115,10 +119,13 @@ else
         var tailData = activityCharTrial.Values.FirstOrDefault(t => t.activityId == activityId);
         if (tailData.activityId is { Length: > 0 })
         {
-            var reward = await Rewards.GetValueAsync(tailData.rewardId);
-            foreach (var rewardItemBundle in reward.itemBundles)
+            if (_rewardDict.ContainsKey(tailData.rewardId))
             {
-                yield return rewardItemBundle;
+                var reward = _rewardDict[tailData.rewardId];
+                foreach (var rewardItemBundle in reward.itemBundles)
+                {
+                    yield return rewardItemBundle;
+                }
             }
             yield break;
         }
@@ -133,8 +140,9 @@ else
                          .SelectMany(gameData => gameData.gameList))
             {
                 if (!dungeons.TryGetValue(game.gameId, out var dungeon)) continue;
+                if (!_rewardDict.ContainsKey(dungeon.firstPassRewardId)) continue;
                     
-                var reward = await Rewards.GetValueAsync(dungeon.firstPassRewardId);
+                var reward = _rewardDict[dungeon.firstPassRewardId];
                 foreach (var rewardItemBundle in reward.itemBundles)
                 {
                     yield return rewardItemBundle;

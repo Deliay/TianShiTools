@@ -1,4 +1,4 @@
-@inject NetworkDataTable<RewardTable, RewardTableData> Rewards
+@inject CommonTableService CommonTables
 @inject KnownNetworkTextTable Texts
 @inject NetworkDataTable<CheckInRewardTable, CheckInReward> CheckInRewards
 
@@ -35,12 +35,10 @@ else
         _isLoading = true;
         CheckInReward = await CheckInRewards.GetValueAsync(ActivityId);
         
-        var rewardTasks = CheckInReward.stageList
-            .Select(async s => await Rewards.GetValueAsync(s.rewardId));
-        var rewardList = await Task.WhenAll(rewardTasks);
-        
-        AllRewards = rewardList
-            .SelectMany(i => i.itemBundles.Concat(i.probItemBundles))
+        var rewardDict = await CommonTables.GetRewardTableAsync();
+        AllRewards = CheckInReward.stageList
+            .Where(s => rewardDict.ContainsKey(s.rewardId))
+            .SelectMany(s => rewardDict[s.rewardId].itemBundles.Concat(rewardDict[s.rewardId].probItemBundles))
             .Merge();
         _isLoading = false;
     }

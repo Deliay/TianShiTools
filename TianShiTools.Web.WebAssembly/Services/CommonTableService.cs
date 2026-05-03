@@ -12,6 +12,7 @@ public class CommonTableService(
     NetworkDataTable<BattlePassTaskTable, BattlePassTaskTableData> bpTaskTable,
     NetworkDataTable<CharLevelUpTable, CharacterLevelUp> charLevelUpTable,
     NetworkDataTable<DisplayEnemyTypeTable, DisplayEnemyTypeData> enemyTypeTable,
+    NetworkDataTable<RewardTable, RewardTableData> rewardTable,
     IMemoryCache cache)
 {
     private static readonly string BattleTagsKey = "common_battletags";
@@ -21,6 +22,7 @@ public class CommonTableService(
     private static readonly string BpTaskTableKey = "common_BpTaskTable";
     private static readonly string CharLevelUpTableKey = "common_charLevelUpTable";
     private static readonly string EnemyTypeTableKey = "common_enemyTypeTable";
+    private static readonly string RewardTableKey = "common_rewardTable";
 
     private readonly MemoryCacheEntryOptions _cacheOptions = new()
     {
@@ -60,5 +62,10 @@ public class CommonTableService(
     public async ValueTask<IReadOnlyDictionary<string, DisplayEnemyTypeData>> GetEnemyTypeTableAsync()
     {
         return (await cache.GetOrCreateAsync(EnemyTypeTableKey, async _ => await enemyTypeTable.GetAllAsync(), _cacheOptions))!;
+    }
+
+    public async ValueTask<IReadOnlyDictionary<string, RewardTableData>> GetRewardTableAsync()
+    {
+        return (await cache.GetOrCreateAsync(RewardTableKey, async _ => await rewardTable.GetAllAsync(), _cacheOptions))!;
     }
 }
