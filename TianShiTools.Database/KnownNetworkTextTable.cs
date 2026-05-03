@@ -56,67 +56,18 @@ public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table)
     public I18nRef CurrentLevel => _values["ui_recycling_upgradepanel_currenlevel"];
     public I18nRef Level => _values["ui_wpn_exhibit_upgrade_popup_level"];
     public I18nRef Add => _values["virtual_mouse_hint_add"];
-
-    private static readonly IEnumerable<string> _keys =
-    [
-        "LUA_WEAPON_TYPE_1",
-        "LUA_WEAPON_TYPE_2",
-        "LUA_WEAPON_TYPE_3",
-        "LUA_WEAPON_TYPE_5",
-        "LUA_WEAPON_TYPE_6",
-        "ui_common_mail_mail_attach",
-        "LUA_EQUIP_FILTER_GROUP_TITLE_RARITY",
-        "LUA_WIKI_FILTER_GROUP_NAME_WEAPON_TYPE",
-        "ui_char_info_controller_profession",
-        "LUA_CHAR_INFO_OVERVIEW_ATTRIBUTE_TITLE",
-        "ui_common_filter_attribute_sub_attr",
-        "ui_char_info_full_attribute_main_attr",
-        "ui_weapon_exhibit_overview_all_weapon",
-        "ui_common_watch_char",
-        "ui_char_info_talent_eliterize",
-        "key_hint_char_open_detail",
-        "ui_common_watch_battle_pass",
-        "ui_common_watch_activity",
-        "ui_set_gamesetting_battle",
-        "ui_char_formation_char_upgrade",
-        "ui_wiki_name",
-        "ui_AdventurePanel_title_blackbox",
-        "LUA_CHAR_INFO_FULL_ATTRIBUTE_ATK_WEAPON",
-        "LUA_DEPOT_SORT_OPTION_WEAPON_LV",
-        "ui_wpn_gem_item_list_filter",
-        "LUA_WEP_RECOMMEND_LV_FORMAT",
-        "ui_wpn_exhibit_upgrade_popup_weapon_upgrade",
-        "ui_wpn_exhibit_preview_mat_required",
-        "ui_wpn_exhibit_break_popup_weapon_break",
-        "LUA_WEAPON_EXHIBIT_BREAKTHROUGH",
-        "LUA_WIKI_SKILL_LEVEL_FORMAT",
-        "ui_weapon_exhibit_document_basic_info",
-        "ui_wpn_skill_node_wpn_skill",
-        "LUA_COMMON_ITEM_TOAST_EXP_NAME",
-        "ui_domainshop_buy_cost",
-        "LUA_CHAR_INFO_TALENT_SKILL_NAME",
-        "LUA_RECOMMENDED_TIPS_PANEL_TITLE",
-        "LUA_RECOMMENDED_TIPS_PANEL_GROUP_NAME_1",
-        "LUA_RECOMMENDED_TIPS_PANEL_GROUP_NAME_2",
-        "LUA_RECOMMENDED_TIPS_PANEL_GROUP_NAME_3",
-        "ui_AdventureStagePanel_preview",
-        "ui_BattlePassAdvancedPlanBuyPanel_reward_total",
-        "ui_dungeon_reward_popup_reward_info",
-        "TIME_FORMAT_DAY",
-        "ui_char_info_cultivate",
-        "LUA_DEPOT_FILTER_GROUP_TITLE_SKILL_TYPE",
-        "ui_char_info_skill",
-        "ui_char_info_talent_fac_skill",
-        "ui_char_info_talent_char_talent",
-        "ui_char_upgrade_attribute_stage_up",
-        "ui_char_info_talent_equip_suit",
-        "ui_set_gamesetting_common",
-        "ui_recycling_upgradepanel_reward_upgraded",
-        "ui_recycling_upgradepanel_currenlevel",
-        "ui_wpn_exhibit_upgrade_popup_level",
-        "virtual_mouse_hint_add",
-    ];
-
+    public I18nRef Enemy => _values["ui_wiki_common_eny"];
+    public I18nRef EnemyAbility => _values["ui_dungeon_enemy_popup_info_list"];
+    public I18nRef Tools => _values["ui_fac_overlook_mode_button_storage"];
+    public I18nRef PoiseValue => _values["guide_text_training_11_mediaGuide_title_1"];
+    public I18nRef Duration => _values["ui_fac_settlement_defence_ending_buff_lasting"];
+    public I18nRef Critical => _values["LUA_STATS_NAME_CRITICALDAMAGE"];
+    public I18nRef AttackRange => _values["guide_title_place_battle_turret_2"];
+    public I18nRef Weight => _values["LUA_STATS_NAME_WEIGHT"];
+    public I18nRef Attack => _values["LUA_STATS_NAME_ATK"];
+    public I18nRef Attribute => _values["LUA_CHAR_INFO_OVERVIEW_ATTRIBUTE_TITLE"];
+    public I18nRef AttributeStats => _values["key_hint_char_pro_and_element"];
+    
     private IReadOnlyDictionary<string, I18nRef> _values = new Dictionary<string, I18nRef>();
 
     public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)

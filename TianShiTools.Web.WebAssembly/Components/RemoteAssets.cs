@@ -54,6 +54,26 @@ public static class RemoteAssets
     public const string EventIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/watch/watchnew/checkin_icon.png";
     public const string BattlePassIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/watch/watchnew/battle_pass_icon.png";
     public const string WikiIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/watch/watchnew/wiki_icon.png";
+    public const string UpgradePlanIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/interactoptionicon/btn_upgrade_plan_icon.png";
+    public const string VfsExplorerIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/puzzletrack/icon_puzzletrack_search.png";
+    public const string EnemyIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/monstericon/eny_0021_agmelee.png";
+    public const string I18nSearchIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/settings/icon_settings_language.png";
+    public const string ToolboxIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/factory/main/icon_equipmake_toolbox.png";
+
+    public static string GetEnemyIconUrl(string enemyId)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/monstericon/{enemyId}.png";
+    }
+
+    public static string GetEnemyBigIconUrl(string enemyId)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/monstericonbig/{enemyId}.png";
+    }
+
+    public static string GetWikiGroupIconUrl(string iconId)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/wiki/groupicon/{iconId}.png";
+    }
 
     public static string GetTalentTreeIcon(string talent)
     {

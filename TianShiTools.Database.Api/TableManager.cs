@@ -41,7 +41,7 @@ public class TableManager(GenericTableFactory genericFactory, IEnumerable<IDataT
             : genericFactory.TryGetValue(tableName, out var generic) ? generic
             : throw new FileNotFoundException();
 
-        return table.Keys.Zip(_tableMap[tableName].Values)
+        return table.Keys.Zip(table.Values)
             .ToDictionary(k => k.First,  v => v.Second);
     }
 }

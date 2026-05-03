@@ -18,6 +18,9 @@
                     <FluentNavLink Href="/data/weapons" Icon="@(new WeaponIcon())" IconColor="Color.Accent">
                         <I18NText TextRef="@Texts.Weapon"/>
                     </FluentNavLink>
+                    <FluentNavLink Href="/data/enemies" Icon="@(new EnemyIcon())" IconColor="Color.Accent">
+                        <I18NText TextRef="@Texts.Enemy"/>
+                    </FluentNavLink>
                     <FluentNavLink Href="/data/battle-pass" Icon="@(new BattlePassIcon())" IconColor="Color.Accent">
                         <I18NText TextRef="@Texts.BattlePass"/>
                     </FluentNavLink>
@@ -26,7 +29,23 @@
                     </FluentNavLink>
                 </ChildContent>
             </FluentNavGroup>
-            <FluentNavLink Href="vfsexplorer" Icon="@(new Icons.Regular.Size20.FolderZip())" IconColor="Color.Accent">VFS Explorer</FluentNavLink>
+            <FluentNavGroup Icon="@(new Icons.Regular.Size20.ChartMultiple())" Expanded="true">
+                <TitleTemplate>
+                    <I18NText TextRef="@Texts.Simulator"/>
+                </TitleTemplate>
+                <ChildContent>
+                    <FluentNavLink Href="/simulator/upgrade" Icon="@(new UpgradePlanButtonIcon())" IconColor="Color.Accent">
+                        <I18NText TextRef="@Texts.UpgradeResources"/>
+                    </FluentNavLink>
+                </ChildContent>
+            </FluentNavGroup>
+            <FluentNavGroup Icon="@(new ToolboxIcon())" Expanded="true">
+                <TitleTemplate><I18NText TextRef="Texts.Tools"/></TitleTemplate>
+                <ChildContent>
+                    <FluentNavLink Href="vfsexplorer" Icon="@(new VfsExplorerIcon())" IconColor="Color.Accent">VFS Explorer</FluentNavLink>
+                    <FluentNavLink Href="i18n-search" Icon="@(new I18nSearchIcon())" IconColor="Color.Accent">I18n Search</FluentNavLink>
+                </ChildContent>
+            </FluentNavGroup>
         </FluentNavMenu>
     </nav>
 </div>

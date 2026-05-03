@@ -77,9 +77,9 @@ public class VfsManifest
         return true;
     }
 
-    public IEnumerable<string> SearchFiles(string path)
+    public IEnumerable<string> SearchFiles(string path, string? suffix)
     {
-        return Files.Where(f => f.Contains(path));
+        return Files.Where(f => f.Contains(path) && (suffix is null || f.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)));
     } 
     
     public IEnumerable<string> Files => _assets.Keys;

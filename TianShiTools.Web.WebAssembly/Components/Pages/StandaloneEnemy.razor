@@ -1,0 +1,15 @@
+@page "/standalone/enemies/{enemyId}"
+@layout StandaloneLayout
+
+@if (string.IsNullOrEmpty(enemyId))
+{
+    <p>路由中缺少enemyId</p>
+}
+else
+{
+    <EnemyPanel EnemyId="@enemyId"/>
+}
+
+@code {
+    [Parameter] public string enemyId { get; set; } = "";
+}

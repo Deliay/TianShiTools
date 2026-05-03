@@ -4,7 +4,7 @@
 @code {
     [Parameter] public int Rarity { get; set; }
     private static readonly string[] RarityToStars = ["N/A", "★", "★★", "★★★", "★★★★", "★★★★★", "★★★★★★"];
-    private static readonly string[] RarityToColors = ["black", "black", "black", "#26bbfd", "#9452fa", "#ffbb03", "#ef5a00"];
+    private static readonly string[] RarityToColors = ["black", "black", "gray", "#26bbfd", "#9452fa", "#ffbb03", "#ef5a00"];
     private string StarStyle => $"font-size: 0.75em; color: {RarityToColors[Rarity]}";
 
 }

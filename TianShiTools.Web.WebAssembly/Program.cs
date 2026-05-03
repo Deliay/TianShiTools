@@ -20,6 +20,7 @@ builder.Services.AddSingleton<GameVersionService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddFluentUIComponents();
 builder.Services.AddSingleton<CommonTableService>();
+builder.Services.AddSingleton<UpgradeCalculatorService>();
 
 var app = builder.Build();
 

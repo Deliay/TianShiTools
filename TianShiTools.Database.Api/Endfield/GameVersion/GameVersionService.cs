@@ -76,6 +76,7 @@ public class GameVersionService(IMemoryCache cache)
         }, new MemoryCacheEntryOptions()
         {
             Priority = CacheItemPriority.NeverRemove,
+            AbsoluteExpiration = DateTimeOffset.MaxValue,
         }))!;
     }
 

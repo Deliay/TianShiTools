@@ -1,0 +1,224 @@
+@page "/i18n-search"
+@inject HttpClient HttpClient
+@inject NetworkExplorer NetworkExplorer
+
+<PageTitle>I18n Search</PageTitle>
+
+<div style="display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden;">
+    <div style="padding: 8px; border-bottom: 1px solid var(--color-neutral-border-rest);">
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
+            <FluentSearch Value="@_searchQuery"
+                          ValueChanged="OnSearchQueryChanged"
+                          Placeholder="输入正则表达式搜索 I18n 文本..."
+                          Style="width: 100%;"/>
+            <FluentAutocomplete TOption="string"
+                                TValue="string"
+                                AutoComplete="off"
+                                Label="选择表"
+                                Placeholder="点击选择要搜索的表"
+                                Width="100%"
+                                Items="@_availableTables"
+                                OnOptionsSearch="@OnTableSearch"
+                                OptionText="@(item => item)"
+                                SelectedOptionsChanged="@OnSelectedTablesChanged"
+                                SelectedOptions="@_selectedTables"
+                                MaximumOptionsSearch="1000"/>
+        </FluentStack>
+    </div>
+
+    @if (_isSearching)
+    {
+        <Loading Height="100%"/>
+    }
+    else if (_searchResults.Count > 0)
+    {
+        <div style="flex: 1; overflow: auto; padding: 8px;">
+            <FluentLabel Typo="Typography.Subject" Style="margin-bottom: 8px;">
+                搜索结果 (@_searchResults.Count 条记录，@_groupedResults.Count 个表)
+            </FluentLabel>
+            <FluentAccordion>
+                @foreach (var group in _groupedResults)
+                {
+                    var paginationState = _paginationStates[group.Key];
+                    <FluentAccordionItem Heading="@($"{group.Key} ({group.Value.Count})")">
+                        <FluentDataGrid TGridItem="I18nAnalysisResult"
+                                        Items="@group.Value.AsQueryable()"
+                                        RowSize="DataGridRowSize.Small"
+                                        Pagination="@paginationState"
+                                        MultiLine="true"
+                                        DisplayMode="DataGridDisplayMode.Table"
+                                        Virtualize="true">
+                            <PropertyColumn Property="@(x => x.Key)" Title="Key" Width="fit-content"/>
+                            <PropertyColumn Property="@(x => x.Path)" Title="Path" Width="2fr"/>
+                            <TemplateColumn Title="匹配片段" Width="2fr">
+                                @if (!string.IsNullOrEmpty(context.Snippet))
+                                {
+                                    <FluentHighlighter Text="@context.Snippet"
+                                                       HighlightedText="@_searchQuery"
+                                                       Delimiters=" ,;|" />
+                                }
+                                else
+                                {
+                                    <FluentLabel Typo="Typography.Body" Style="color: var(--color-neutral-content-soft);">-</FluentLabel>
+                                }
+                            </TemplateColumn>
+                        </FluentDataGrid>
+                        @if (group.Value.Count > PageSize)
+                        {
+                            <FluentPaginator State="@paginationState"
+                                             CurrentPageIndexChanged="@(async (index) => await paginationState.SetCurrentPageIndexAsync(index))"/>
+                        }
+                    </FluentAccordionItem>
+                }
+            </FluentAccordion>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(_searchQuery) && _searchResults.Count == 0)
+    {
+        <div
+            style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--color-neutral-content-soft);">
+            <FluentIcon Value="@(new Icons.Regular.Size48.Search())" Style="margin-bottom: 16px;"/>
+            <FluentLabel>未找到匹配 "@_searchQuery" 的结果</FluentLabel>
+        </div>
+    }
+    else
+    {
+        <div
+            style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--color-neutral-content-soft);">
+            <FluentIcon Value="@(new Icons.Regular.Size48.Translate())" Style="margin-bottom: 16px;"/>
+            <FluentLabel>输入正则表达式搜索 I18n 文本</FluentLabel>
+            <FluentLabel Typo="Typography.Body" Style="margin-top: 8px;">支持正则表达式，例如: "攻击.*伤害"</FluentLabel>
+        </div>
+    }
+</div>
+
+@code {
+    private const int PageSize = 50;
+    private string _searchQuery = "";
+    private List<I18nAnalysisResult> _searchResults = [];
+    private Dictionary<string, List<I18nAnalysisResult>> _groupedResults = [];
+    private Dictionary<string, PaginationState> _paginationStates = [];
+    private bool _isSearching = false;
+    private CancellationTokenSource? _searchCts;
+    private HashSet<string> _availableTables = [];
+    private IEnumerable<string> _selectedTables = [];
+
+    private static readonly string[] DefaultTables =
+    [
+        "TextTable",
+        "SkillPatchTable",
+        "WikiTutorialPageTable",
+        "WikiEntryDataTable",
+        "DungeonTable",
+        "HyperlinkTextTable"
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var paths = await HttpClient.GetFromJsonAsync<List<string>>("http://endfield-assets.fffdan.com/vfs/Table");
+            if (paths != null)
+            {
+                var tables = paths
+                    .Select(p => Path.GetFileNameWithoutExtension(p))
+                    .Where(n => !string.IsNullOrEmpty(n))
+                    .OrderBy(n => n)
+                    .ToHashSet();
+
+                _availableTables = [.. tables, "all"];
+                _selectedTables = DefaultTables.Where(tables.Contains);
+            }
+        }
+        catch
+        {
+            _availableTables = [.. DefaultTables, "all"];
+            _selectedTables = DefaultTables;
+        }
+    }
+
+    private Task OnTableSearch(OptionsSearchEventArgs<string> e)
+    {
+        e.Items = _availableTables.Where(t => t.Contains(e.Text, StringComparison.OrdinalIgnoreCase)).ToList();
+        return Task.CompletedTask;
+    }
+
+    private void OnSelectedTablesChanged(IEnumerable<string> selected)
+    {
+        var selectedList = selected?.ToList() ?? [];
+
+        if (selectedList.Contains("all"))
+        {
+            // 如果选中了 "all"，只保留 "all"
+            _selectedTables = ["all"];
+        }
+        else
+        {
+            _selectedTables = selectedList;
+        }
+    }
+
+    private async Task OnSearchQueryChanged(string value)
+    {
+        _searchQuery = value;
+
+        _searchCts?.Cancel();
+        _searchCts = new CancellationTokenSource();
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            _searchResults = [];
+            _groupedResults = [];
+            _paginationStates = [];
+            return;
+        }
+
+        if (!_selectedTables.Any())
+        {
+            _searchResults = [];
+            _groupedResults = [];
+            _paginationStates = [];
+            return;
+        }
+
+        try
+        {
+            _isSearching = true;
+            StateHasChanged();
+
+            await Task.Delay(300, _searchCts.Token);
+
+            HashSet<string> tables;
+            if (_selectedTables.Contains("all"))
+            {
+                tables = ["all"];
+            }
+            else
+            {
+                tables = new HashSet<string>(_selectedTables);
+            }
+
+            var results = await NetworkExplorer.SearchI18n(value, tables, _searchCts.Token);
+            _searchResults = results.ToList();
+            _groupedResults = _searchResults
+                .GroupBy(r => r.Table)
+                .ToDictionary(g => g.Key, g => g.ToList());
+            _paginationStates = _groupedResults
+                .ToDictionary(g => g.Key, g => new PaginationState { ItemsPerPage = PageSize });
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            _searchResults = [];
+            _groupedResults = [];
+            _paginationStates = [];
+        }
+        finally
+        {
+            _isSearching = false;
+        }
+    }
+
+}

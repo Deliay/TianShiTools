@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -47,6 +48,8 @@ public readonly record struct I18nRef(long id, string text)
 public interface II18N : IDataTableInFile
 {
     public string Locale { get; }
+    
+    public bool TryGetValue(long id, [NotNullWhen(true)]out string? value);
 }
 
 public class I18N : Dictionary<long, string>
@@ -112,3 +115,5 @@ public class I18N<T> : I18N, IDataTableInFile<I18N<T>>, II18N where T : ILocale
         return res;
     }
 }
+
+public record I18nAnalysisResult(string Table, string Key, string Path, string? Snippet = null);

@@ -1,9 +1,27 @@
+using TianShiTools.Database;
 using TianShiTools.Database.Endfield.Data;
 
 namespace TianShiTools.Web.WebAssembly.Components;
 
 public static class ItemExtensions
 {
+    extension(IAsyncEnumerable<ItemStack> items)
+    {
+        public IAsyncEnumerable<ItemStack> Merge()
+        {
+            return items.GroupBy(item => item.id)
+                .Select(g => new ItemStack(g.Key, g.Sum(i => i.count)));
+        }
+
+        public IAsyncEnumerable<ItemStack> SortByItemRarity(NetworkDataTable<ItemTable, ItemData> itemTable)
+        {
+            return items
+                .Select(async (i, ct) => (item: i, itemData: await itemTable.GetValueAsync(i.id, ct)))
+                .OrderByDescending(i => (i.itemData.rarity, i.itemData.type, i.item.count))
+                .Select(i => i.item);
+        }
+    }
+    
     extension(IEnumerable<ItemStack> items)
     {
         public IEnumerable<ItemStack> Merge()

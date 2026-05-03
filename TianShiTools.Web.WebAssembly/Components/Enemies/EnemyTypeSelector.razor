@@ -1,0 +1,52 @@
+@inject CommonTableService CommonTables
+@inject KnownNetworkTextTable Texts
+
+<FluentAutocomplete TOption="EnemyType"
+                    OnOptionsSearch="OnSearch"
+                    @bind-SelectedOptions:get="EnemyTypes"
+                    @bind-SelectedOptions:set="EnemyTypesChanged"
+                    Multiple="true"
+                    AutoComplete="off"
+                    KeepOpen="true"
+                    MaximumSelectedOptions="int.MaxValue"
+                    MaxAutoHeight="5rem"
+                    Embedded="true">
+    <LabelTemplate>
+        <I18NText TextRef="Texts.Enemy"/>
+    </LabelTemplate>
+    <SelectedOptionTemplate>
+        <FluentBadge>
+            <I18NText TextRef="@GetName((int)context)"/>
+        </FluentBadge>
+    </SelectedOptionTemplate>
+    <OptionTemplate>
+        <FluentBadge>
+            <I18NText TextRef="@GetName((int)context)"/>
+        </FluentBadge>
+    </OptionTemplate>
+</FluentAutocomplete>
+
+@code {
+    private IEnumerable<EnemyType> _availableTypes = [];
+    private IReadOnlyDictionary<string, DisplayEnemyTypeData> _enemyTypeTable = new Dictionary<string, DisplayEnemyTypeData>();
+    
+    [Parameter] public IEnumerable<EnemyType> EnemyTypes { get; set; } = [];
+    [Parameter] public EventCallback<IEnumerable<EnemyType>> EnemyTypesChanged { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _enemyTypeTable = await CommonTables.GetEnemyTypeTableAsync();
+        _availableTypes = _enemyTypeTable.Keys
+            .Select(int.Parse)
+            .Select(i => (EnemyType)i)
+            .Order();
+    }
+
+    private void OnSearch(OptionsSearchEventArgs<EnemyType> obj)
+    {
+        obj.Items = _availableTypes;
+    }
+
+    private I18nRef GetName(int type) =>
+        _enemyTypeTable.TryGetValue($"{type}", out var data) ? data.name : default;
+}

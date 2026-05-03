@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace TianShiTools.Database.Endfield.Data;
 
 
@@ -172,3 +174,285 @@ public readonly record struct ActivityGameEntranceSeriesMap(
     Dictionary<string, ActivityGameEntranceSeries> seriesMap);
 
 public class ActivityGameEntranceSeriesTable : DataTable<ActivityGameEntranceSeriesTable, ActivityGameEntranceSeriesMap>;
+
+public readonly record struct ActivityAchievementData(
+    string achievementId);
+
+public class ActivityAchievementDataTable : DataTable<ActivityAchievementDataTable, ActivityAchievementData>;
+
+public readonly record struct ActivityBannerData(
+    string bannerId,
+    int bannerType,
+    string corrSysId,
+    string image,
+    int index,
+    string jumpId);
+
+public class ActivityBannerTable : DataTable<ActivityBannerTable, ActivityBannerData>;
+
+public readonly record struct ActivityBenefitsStage(
+    string benefitId,
+    string bigRewardId,
+    I18nRef bigRewardStatement,
+    I18nRef desc,
+    string iconId,
+    string jumpId,
+    string[] rewardIdList,
+    int sortId,
+    I18nRef title);
+
+public readonly record struct ActivityBenefitsData(
+    ActivityBenefitsStage[] stageList);
+
+public class ActivityBenefitsTable : DataTable<ActivityBenefitsTable, ActivityBenefitsData>;
+
+public class ActivityConst : DataTable<ActivityConst, JsonElement>;
+
+public readonly record struct ActivityCleaningStageData(
+    string img);
+
+public class ActivityCleaningStageDataTable : DataTable<ActivityCleaningStageDataTable, ActivityCleaningStageData>;
+
+public readonly record struct ActivityConditionalMultiStageConditionData(
+    ActivityCondition[] conditionList);
+
+public class ActivityConditionalMultiStageConditionTable : DataTable<ActivityConditionalMultiStageConditionTable, ActivityConditionalMultiStageConditionData>;
+
+public readonly record struct ActivityConditionalMultiStageGlobalData(
+    string activityId,
+    string finaleMissionId,
+    string introMissionId,
+    I18nRef timeTipsDesc,
+    int type);
+
+public class ActivityConditionalMultiStageGlobalTable : DataTable<ActivityConditionalMultiStageGlobalTable, ActivityConditionalMultiStageGlobalData>;
+
+public readonly record struct ActivityConditionalMultiStageCompleteConditionData(
+    ActivityCondition[] conditionList);
+
+public class ActivityConditionalMultiStageCompleteConditionTable : DataTable<ActivityConditionalMultiStageCompleteConditionTable, ActivityConditionalMultiStageCompleteConditionData>;
+
+public readonly record struct ActivityConditionalMultiStageStageToActivityData(
+    string activityId,
+    I18nRef desc,
+    string rewardId,
+    string stageId);
+
+public class ActivityConditionalMultiStageStageToActivityTable : DataTable<ActivityConditionalMultiStageStageToActivityTable, ActivityConditionalMultiStageStageToActivityData>;
+
+public readonly record struct ActivityHighDifficultyData(
+    string bgNode);
+
+public class ActivityHighDifficultyTable : DataTable<ActivityHighDifficultyTable, ActivityHighDifficultyData>;
+
+public readonly record struct ActivityHighDifficultySpecialStageData(
+    string bgName);
+
+public class ActivityHighDifficultySpecialStageTable : DataTable<ActivityHighDifficultySpecialStageTable, ActivityHighDifficultySpecialStageData>;
+
+public readonly record struct ActivityLevelRewardStage(
+    string activityId,
+    ActivityCondition[] conditions,
+    string rewardId,
+    int stageId,
+    string stageStrId);
+
+public readonly record struct ActivityLevelRewardsData(
+    ActivityLevelRewardStage[] stageList);
+
+public class ActivityLevelRewardsTable : DataTable<ActivityLevelRewardsTable, ActivityLevelRewardsData>;
+
+public readonly record struct NpcRankInfo(
+    string headIcon,
+    I18nRef name,
+    string rankRelatedId,
+    double rankValue,
+    string topicId);
+
+public readonly record struct ActivityRankInfoData(
+    bool isIncremental,
+    Dictionary<string, NpcRankInfo> npcRankInfo,
+    string rankRelatedId,
+    int rankValueStyleType);
+
+public class ActivityRankInfoTable : DataTable<ActivityRankInfoTable, ActivityRankInfoData>;
+
+public readonly record struct ActivitySnapshotChallengeData(
+    string completeImg,
+    I18nRef completeStoryDesc,
+    string missionId,
+    string normalImg,
+    I18nRef normalStoryDesc,
+    string stageId);
+
+public class ActivitySnapshotChallengeTable : DataTable<ActivitySnapshotChallengeTable, ActivitySnapshotChallengeData>;
+
+public readonly record struct ActivitySnapshotChallengeMainData(
+    string activityId,
+    string mainPrefabName);
+
+public class ActivitySnapshotChallengeMainTable : DataTable<ActivitySnapshotChallengeMainTable, ActivitySnapshotChallengeMainData>;
+
+public readonly record struct ActivityGlobalEffectData(
+    string[] globalEffectIds);
+
+public class ActivityGlobalEffectTable : DataTable<ActivityGlobalEffectTable, ActivityGlobalEffectData>;
+
+public readonly record struct ActivityVersionGuideData(
+    string prefabName);
+
+public class ActivityVersionGuideTable : DataTable<ActivityVersionGuideTable, ActivityVersionGuideData>;
+
+public readonly record struct ActivityVersionGuideStageCondition(
+    string conditionId,
+    int progressToCompare);
+
+public readonly record struct ActivityVersionGuideStage(
+    string activityId,
+    ActivityVersionGuideStageCondition conditions,
+    I18nRef desc,
+    string mapJumpId,
+    string rewardId,
+    int sortId,
+    string stageId);
+
+public readonly record struct ActivityVersionGuideStageData(
+    ActivityVersionGuideStage[] stageList);
+
+public class ActivityVersionGuideStageTable : DataTable<ActivityVersionGuideStageTable, ActivityVersionGuideStageData>;
+
+public readonly record struct ActivityWeeklyTaskData(
+    string activityId,
+    I18nRef desc,
+    double displayFactor,
+    string jumpId,
+    int progressToCompare,
+    int score,
+    int sortId,
+    string taskId);
+
+public class ActivityWeeklyTaskTable : DataTable<ActivityWeeklyTaskTable, ActivityWeeklyTaskData>;
+
+public readonly record struct WeeklyTaskMileStone(
+    string rewardId,
+    int score);
+
+public readonly record struct ActivityWeeklyTaskMileStoneData(
+    Dictionary<string, WeeklyTaskMileStone> mileStones);
+
+public class ActivityWeeklyTaskMileStoneTable : DataTable<ActivityWeeklyTaskMileStoneTable, ActivityWeeklyTaskMileStoneData>;
+
+public readonly record struct ActivityDungeonStateData(
+    string activityStage,
+    int lv,
+    string showState);
+
+public class ActivityDungeonState : DataTable<ActivityDungeonState, ActivityDungeonStateData>;
+
+public readonly record struct ActivityWebData(
+    bool disableAudio,
+    string jumpId);
+
+public class ActivityWebTable : DataTable<ActivityWebTable, ActivityWebData>;
+
+public readonly record struct ActivityArknightsBirthMultiStageData(
+    string centerPanelId,
+    I18nRef desc,
+    bool isVisible,
+    string jumpId,
+    string popupPanelId,
+    string rewardItemId);
+
+public class ActivityArknightsBirthMultiStageTable : DataTable<ActivityArknightsBirthMultiStageTable, ActivityArknightsBirthMultiStageData>;
+
+public readonly record struct ActivityCharacterGuideLineData(
+    string bgNode);
+
+public class ActivityCharacterGuideLineTable : DataTable<ActivityCharacterGuideLineTable, ActivityCharacterGuideLineData>;
+
+public readonly record struct ActivityLimitedFormulaStageData(
+    I18nRef completeDesc,
+    string completeJumpId,
+    I18nRef completeTips,
+    I18nRef completeTitle,
+    I18nRef incompleteDesc,
+    string incompleteJumpId,
+    I18nRef incompleteTips);
+
+public readonly record struct ActivityLimitedFormulaShopLockData(
+    I18nRef lockToast,
+    int unlockTimeOffset);
+
+public readonly record struct ActivityLimitedFormulaData(
+    string activityId,
+    Dictionary<string, ActivityLimitedFormulaShopLockData> activityShopLockList,
+    Dictionary<string, ActivityLimitedFormulaStageData> activityStageList,
+    string endStageId,
+    string moneyId,
+    string shopGroupId,
+    string[] timeLimitFormula,
+    string[] timeLimitItem);
+
+public class ActivityLimitedFormulaTable : DataTable<ActivityLimitedFormulaTable, ActivityLimitedFormulaData>;
+
+public readonly record struct ActivityTradeItem(
+    string itemId,
+    int moneyCount);
+
+public readonly record struct ActivitySettlementData(
+    Dictionary<string, ActivityTradeItem> tradeList);
+
+public readonly record struct ActivityLimitedFormulaSettlementData(
+    Dictionary<string, ActivitySettlementData> settlementList);
+
+public class ActivityLimitedFormulaSettlementTable : DataTable<ActivityLimitedFormulaSettlementTable, ActivityLimitedFormulaSettlementData>;
+
+public readonly record struct ActivityCultivationRefundStageData(
+    string activityId,
+    string jumpId,
+    I18nRef name,
+    string rewardId,
+    int sortId,
+    string stageGroupId);
+
+public class ActivityCultivationRefundStageTable : DataTable<ActivityCultivationRefundStageTable, ActivityCultivationRefundStageData>;
+
+public readonly record struct ActivitySubmitTextData(
+    string activityName,
+    I18nRef foodLockedText,
+    I18nRef foodLockedToast,
+    I18nRef foodNoteLockedtText,
+    I18nRef foodNoteLockedtToast);
+
+public class ActivitySubmitTextTable : DataTable<ActivitySubmitTextTable, ActivitySubmitTextData>;
+
+public readonly record struct AdventureActivityData(
+    string bgImg,
+    string bgNodeColor,
+    string decoImg,
+    string id,
+    I18nRef name,
+    string[] rewardList,
+    string titleImg,
+    string type);
+
+public class AdventureActivityDataTable : DataTable<AdventureActivityDataTable, AdventureActivityData>;
+
+public readonly record struct DailyActivationRewardData(
+    int activation,
+    int id,
+    string rewardId);
+
+public class DailyActivationRewardTable : DataTable<DailyActivationRewardTable, DailyActivationRewardData>;
+
+public readonly record struct PsActivityTask(
+    string activityId,
+    string endMissionId,
+    string objectId,
+    string startMissionId);
+
+public readonly record struct PsActivityData(
+    PsActivityTask[] activityTasks,
+    string objectId);
+
+public class PsActivityTable : DataTable<PsActivityTable, PsActivityData>;

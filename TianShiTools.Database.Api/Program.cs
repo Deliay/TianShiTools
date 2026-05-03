@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using BydTools.Utils.Extensions;
 using BydTools.VFS;
 using Microsoft.AspNetCore.Diagnostics;
@@ -19,6 +20,7 @@ builder.Services.AddAssetBundle();
 builder.Services.AddAllDataTableFromVfs();
 builder.Services.AddGenericTable();
 builder.Services.AddSingleton<I18NTableList>();
+builder.Services.AddSingleton<I18nSearchService>();
 builder.Services.AddSingleton<GameVersionService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression();
@@ -115,6 +117,25 @@ app.MapGet("/table/{table}/{key}", ([FromRoute] string table, [FromRoute] string
 
 app.MapGet("/i18n", () => Results.JsonAsFile(i18N.TableNames, "i18n.json", $"{gameVersion}-i18n"));
 
+app.MapGet("/i18n/search/{searchTables}/{*criteria}", ([FromRoute] string criteria, [FromRoute] string searchTables) =>
+{
+    try
+    {
+        var tableSet = searchTables == "all" ? null : new HashSet<string>(searchTables.Split(','));
+        var tablesStr = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(tableSet ?? [])));
+        var etag = $"{gameVersion}-i18n-search-{Convert.ToBase64String(Encoding.UTF8.GetBytes(criteria))}-{tablesStr}";
+        var searchService = app.Services.GetRequiredService<I18nSearchService>();
+        var results = searchService.Search(criteria, tableSet);
+        return Results.JsonAsFile(results,
+            fileName: null,
+            etag: etag);
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(ex.Message);
+    }
+}).CacheOutput().AddResponseCacheHeader(cacheExpireTimes);
+
 app.MapGet("/i18n/{locale}/{key}", ([FromRoute] string locale, [FromRoute] string key) =>
 {
     if (!i18N.HasTable(locale)) return Results.NotFound();
@@ -163,10 +184,11 @@ app.MapGet("/vfs/Bundle/file/{*file}", ([FromRoute] string? file) =>
         entityTag: new EntityTagHeaderValue($"\"{gameVersion}-{assetInfo.Path}-{md5}\""));
 }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes);
 
-app.MapGet("/vfs/Bundle/search/{*query}", ([FromRoute] string? query) =>
+app.MapGet("/vfs/Bundle/search/{*query}", ([FromRoute] string? query, [FromQuery] string? suffix) =>
 vfsDir.Manifest is not { } manifest  || query is not { Length: > 0 }
     ? Results.NotFound()
-    : Results.JsonAsFile(manifest.SearchFiles(query).Take(50), null, $"vfs-search-{query}.json")); 
+    : Results.JsonAsFile(manifest.SearchFiles(query, suffix).Take(50), null, 
+        $"vfs-search-{Convert.ToBase64String(Encoding.UTF8.GetBytes(query))}-{Convert.ToBase64String(Encoding.UTF8.GetBytes(suffix ?? ""))}.json")); 
 
 app.MapGet("/vfs/extractable_types",
     () => Results.JsonAsFile(

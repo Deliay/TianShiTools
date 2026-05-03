@@ -58,4 +58,11 @@ public static partial class StringTemplateHelper
     
     public static Func<string, string> BlackboardFormatter(IEnumerable<AttributeBlackboard> blackboards)
         => str => FormatBlackboard(str, blackboards);
+
+    public static string FormatAttributeShow(AttributeShowConfig config, double value)
+    {
+        return FormatBlackboard(config.valueFormat, [
+            new AttributeBlackboard("value", value, $"{value}")
+        ]);
+    }
 }

@@ -1,0 +1,59 @@
+@inject KnownNetworkTextTable Texts
+
+<FluentCard MinimalStyle="true" Height="8rem" AreaRestricted="false">
+    <OperatorPersona CharacterId="@Plan.CharacterId">
+        <FluentStack Orientation="Orientation.Horizontal">
+            <FluentStack Width="fit-content;min-width:4rem" Orientation="Orientation.Vertical">
+                <FluentLabel Typo="Typography.Subject">
+                    <I18NText TextRef="@context.name"/>
+                </FluentLabel>
+                <FluentLabel Typo="Typography.Body">
+                    <I18NText TextRef="Texts.LevelDot"
+                              RenderFormatter="@StringTemplateHelper.NumberFormatter(Plan.TargetLevel)"/>
+                </FluentLabel>
+            </FluentStack>
+            <FluentDivider Orientation="Orientation.Vertical"/>
+            <FluentStack Orientation="Orientation.Vertical">
+                <FluentOverflow Style="width: 100%;">
+                    @foreach (var talent in Plan.WillUnlockedTalents.OrderBy(t => t))
+                    {
+                        <FluentOverflowItem>
+                            <TalentImage NodeId="@talent" CharacterId="@Plan.CharacterId"/>
+                        </FluentOverflowItem>
+                    }
+                </FluentOverflow>
+                <FluentOverflow Style="width: 100%;">
+                    @foreach (var (groupId, level) in Plan.SkillGroupLevels)
+                    {
+                        <FluentOverflowItem>
+                            <OperatorPanelSkill
+                                CharacterId="@Plan.CharacterId"
+                                SkillGroupId="@groupId"
+                                Level="@level"
+                                ShowDescription="false"
+                                ShowResourcePanel="false"
+                                ShowBandage="false"
+                                ShowSlider="false"/>
+                        </FluentOverflowItem>
+                    }
+                </FluentOverflow>
+            </FluentStack>
+            <FluentDivider Orientation="Orientation.Vertical"/>
+            <FluentStack Orientation="Orientation.Vertical" Style="height: 100%" Width="fit-content"
+                         VerticalAlignment="VerticalAlignment.Center">
+                <FluentIcon
+                    Value="@(new Icons.Regular.Size24.Edit())"
+                    OnClick="@(() => EditPlanClicked.InvokeAsync(Plan))"/>
+                <FluentIcon
+                    Value="@(new Icons.Regular.Size24.BinRecycle())"
+                    OnClick="(() => RemovePlanClicked.InvokeAsync(Plan))"/>
+            </FluentStack>
+        </FluentStack>
+    </OperatorPersona>
+</FluentCard>
+
+@code {
+    [Parameter] public required OperatorUpgradePlan Plan { get; set; }
+    [Parameter] public EventCallback<OperatorUpgradePlan> EditPlanClicked { get; set; }
+    [Parameter] public EventCallback<OperatorUpgradePlan> RemovePlanClicked { get; set; }
+}
