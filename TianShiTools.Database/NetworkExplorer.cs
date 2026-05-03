@@ -120,4 +120,14 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
                 .ToListAsync(cancellationToken);
         }, _options))!;
     }
+
+    public async ValueTask<IReadOnlySet<string>> GetTableNames(CancellationToken cancellationToken = default)
+    {
+        return (await cache.GetOrCreateAsync("table-names", async _ =>
+        {
+            return await client.GetFromJsonAsAsyncEnumerable<string>("/vfs/Table", cancellationToken)
+                .Select(Path.GetFileNameWithoutExtension)
+                .ToHashSetAsync(cancellationToken: cancellationToken);
+        }, _options))!;
+    }
 }

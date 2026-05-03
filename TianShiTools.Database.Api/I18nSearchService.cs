@@ -25,16 +25,16 @@ public class I18nSearchService(I18NTableList i18N, GenericTableFactory factory)
             throw new ArgumentException("Invalid regular expression pattern.");
         }
 
-        var matchedIds = SearchI18NTables(regex);
-        if (matchedIds.Count == 0)
+        var matchedIdsWithSnippets = SearchI18NTables(regex);
+        if (matchedIdsWithSnippets.Count == 0)
             return [];
 
-        return SearchDataTables(matchedIds, tables);
+        return SearchDataTables(matchedIdsWithSnippets, tables);
     }
 
-    private HashSet<long> SearchI18NTables(Regex regex)
+    private Dictionary<long, string> SearchI18NTables(Regex regex)
     {
-        var matchedIds = new HashSet<long>();
+        var matchedIdsWithSnippets = new Dictionary<long, string>();
         foreach (var locale in i18N.TableNames)
         {
             foreach (var key in i18N.GetTableKeys(locale))
@@ -42,14 +42,35 @@ public class I18nSearchService(I18NTableList i18N, GenericTableFactory factory)
                 var value = i18N.GetTableValue(locale, key);
                 if (value?.ToString() is { } text && regex.IsMatch(text))
                 {
-                    matchedIds.Add(long.Parse(key));
+                    var id = long.Parse(key);
+                    if (!matchedIdsWithSnippets.ContainsKey(id))
+                    {
+                        var snippet = ExtractSnippet(text, regex);
+                        matchedIdsWithSnippets[id] = snippet;
+                    }
                 }
             }
         }
-        return matchedIds;
+        return matchedIdsWithSnippets;
     }
 
-    private IEnumerable<I18nAnalysisResult> SearchDataTables(HashSet<long> targetIds, IReadOnlySet<string>? tables = null)
+    private static string ExtractSnippet(string text, Regex regex, int maxLength = 100)
+    {
+        var match = regex.Match(text);
+        if (!match.Success)
+            return text.Length > maxLength ? text[..maxLength] + "..." : text;
+
+        var start = Math.Max(0, match.Index - 30);
+        var end = Math.Min(text.Length, match.Index + match.Length + 30);
+        var snippet = text[start..end];
+
+        if (start > 0) snippet = "..." + snippet;
+        if (end < text.Length) snippet = snippet + "...";
+
+        return snippet;
+    }
+
+    private IEnumerable<I18nAnalysisResult> SearchDataTables(Dictionary<long, string> matchedIdsWithSnippets, IReadOnlySet<string>? tables = null)
     {
         var results = new List<I18nAnalysisResult>();
         var tableNames = tables?.Any() == true ? tables : factory.AllTableNames;
@@ -59,25 +80,25 @@ public class I18nSearchService(I18NTableList i18N, GenericTableFactory factory)
             if (!factory.TryExtractRawValue(tableName, out var rawJson))
                 continue;
 
-            SearchI18nRefsInJson(rawJson, tableName, targetIds, results);
+            SearchI18nRefsInJson(rawJson, tableName, matchedIdsWithSnippets, results);
         }
 
         return results;
     }
 
     private static void SearchI18nRefsInJson(string json, string tableName,
-        HashSet<long> targetIds, List<I18nAnalysisResult> results)
+        Dictionary<long, string> matchedIdsWithSnippets, List<I18nAnalysisResult> results)
     {
         using var doc = JsonDocument.Parse(json);
         foreach (var property in doc.RootElement.EnumerateObject())
         {
             SearchInElement(property.Value, $"$.{property.Name}",
-                tableName, property.Name, targetIds, results);
+                tableName, property.Name, matchedIdsWithSnippets, results);
         }
     }
 
     private static void SearchInElement(JsonElement element, string currentPath,
-        string tableName, string rowKey, HashSet<long> targetIds,
+        string tableName, string rowKey, Dictionary<long, string> matchedIdsWithSnippets,
         List<I18nAnalysisResult> results)
     {
         switch (element.ValueKind)
@@ -86,13 +107,14 @@ public class I18nSearchService(I18NTableList i18N, GenericTableFactory factory)
                 if (element.TryGetProperty("id", out var idProp) &&
                     idProp.ValueKind == JsonValueKind.Number)
                 {
-                    if (targetIds.Contains(idProp.GetInt64()))
-                        results.Add(new(tableName, rowKey, currentPath));
+                    var id = idProp.GetInt64();
+                    if (matchedIdsWithSnippets.TryGetValue(id, out var snippet))
+                        results.Add(new(tableName, rowKey, currentPath, snippet));
                 }
                 foreach (var prop in element.EnumerateObject())
                 {
                     SearchInElement(prop.Value, $"{currentPath}.{prop.Name}",
-                        tableName, rowKey, targetIds, results);
+                        tableName, rowKey, matchedIdsWithSnippets, results);
                 }
                 break;
 
@@ -100,7 +122,7 @@ public class I18nSearchService(I18NTableList i18N, GenericTableFactory factory)
                 for (int i = 0; i < element.GetArrayLength(); i++)
                 {
                     SearchInElement(element[i], $"{currentPath}[{i}]",
-                        tableName, rowKey, targetIds, results);
+                        tableName, rowKey, matchedIdsWithSnippets, results);
                 }
                 break;
         }
