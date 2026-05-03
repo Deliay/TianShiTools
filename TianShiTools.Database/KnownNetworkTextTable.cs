@@ -59,6 +59,14 @@ public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table)
     public I18nRef Enemy => _values["ui_wiki_common_eny"];
     public I18nRef EnemyAbility => _values["ui_dungeon_enemy_popup_info_list"];
     public I18nRef Tools => _values["ui_fac_overlook_mode_button_storage"];
+    public I18nRef PoiseValue => _values["guide_text_training_11_mediaGuide_title_1"];
+    public I18nRef Duration => _values["ui_fac_settlement_defence_ending_buff_lasting"];
+    public I18nRef Critical => _values["LUA_STATS_NAME_CRITICALDAMAGE"];
+    public I18nRef AttackRange => _values["guide_title_place_battle_turret_2"];
+    public I18nRef Weight => _values["LUA_STATS_NAME_WEIGHT"];
+    public I18nRef Attack => _values["LUA_STATS_NAME_ATK"];
+    public I18nRef Attribute => _values["LUA_CHAR_INFO_OVERVIEW_ATTRIBUTE_TITLE"];
+    public I18nRef AttributeStats => _values["key_hint_char_pro_and_element"];
     
     private IReadOnlyDictionary<string, I18nRef> _values = new Dictionary<string, I18nRef>();
 

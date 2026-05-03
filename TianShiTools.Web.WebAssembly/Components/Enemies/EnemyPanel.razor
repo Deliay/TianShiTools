@@ -9,6 +9,9 @@
 
 @if (_isLoaded)
 {
+    <PageTitle>
+        <I18NText TextRef="DisplayInfo.nickname"/>
+    </PageTitle>
     <FluentStack Orientation="Orientation.Vertical" Width="100%">
         @* Enemy 基础信息 *@
         <FluentStack>
@@ -93,11 +96,20 @@
                 </FluentSlider>
             </FluentStack>
             <FluentDataGrid TGridItem="EndfieldAttribute" Items="@LevelDependentDisplayAttrs"
-                            RowSize="DataGridRowSize.Small">
-                <TemplateColumn Title="属性" Width="10rem">
-                    @GetAttributeName(context.attrType)
+                            RowSize="DataGridRowSize.Small" DisplayMode="DataGridDisplayMode.Table">
+                <TemplateColumn Width="10rem">
+                    <HeaderCellTitleTemplate>
+                        <I18NText TextRef="Texts.Attribute"></I18NText>
+                    </HeaderCellTitleTemplate>
+                    <ChildContent>
+                        @GetAttributeName(context.attrType)
+                    </ChildContent>
                 </TemplateColumn>
-                <PropertyColumn Property="@((x) => FormatAttribute(x))" Title="值"/>
+                <PropertyColumn Property="@((x) => FormatAttribute(x))">
+                    <HeaderCellTitleTemplate>
+                        <I18NText TextRef="Texts.AttributeStats"/>
+                    </HeaderCellTitleTemplate>
+                </PropertyColumn>
             </FluentDataGrid>
 
             @* 等级无关属性 *@
@@ -105,7 +117,7 @@
             {
                 <FluentLabel Typo="Typography.H5" Style="margin-top: 1rem;">固定属性</FluentLabel>
                 <FluentDataGrid TGridItem="EndfieldAttribute" Items="@_levelIndependentDisplayAttrs"
-                                RowSize="DataGridRowSize.Small">
+                                RowSize="DataGridRowSize.Small" DisplayMode="DataGridDisplayMode.Table">
                     <TemplateColumn Title="属性" Width="10rem">
                         @GetAttributeName(context.attrType)
                     </TemplateColumn>
@@ -160,15 +172,53 @@ else
 
     private string FormatAttribute(EndfieldAttribute attribute)
     {
+        var value = attribute.attrType switch
+        {
+            AttributeType.PhysicalDmgResistScalar => _attrTemplate.physicalDmgResistScalar,
+            AttributeType.FireDmgResistScalar => _attrTemplate.fireDmgResistScalar,
+            AttributeType.PulseDmgResistScalar => _attrTemplate.pulseDmgResistScalar,
+            AttributeType.CrystDmgResistScalar => _attrTemplate.crystDmgResistScalar,
+            AttributeType.NaturalDmgResistScalar => _attrTemplate.naturalDmgResistScalar,
+            _ => attribute.attrValue,
+        };
+
         return _attrShowConfigs.TryGetValue(attribute.attrType, out var showConfig)
-            ? StringTemplateHelper.FormatAttributeShow(showConfig.list[0], attribute.attrValue)
-            : $"{attribute.attrValue}";
+            ? StringTemplateHelper.FormatAttributeShow(showConfig.list[0], value)
+            : $"{value}";
     }
 
     private RenderFragment GetAttributeName(AttributeType attribute)
     {
         if (attribute == AttributeType.Level)
             return @<I18NText TextRef="@Texts.Level"/>;
+        else if (attribute == AttributeType.MaxPoise)
+            return @<I18NText TextRef="@Texts.PoiseValue"/>;
+        else if (attribute == AttributeType.PoiseRecTime)
+            return @<span>
+                       <I18NText TextRef="Texts.PoiseValue"/>
+                       <I18NText TextRef="Texts.Duration"/>
+                   </span>;
+        else if (attribute == AttributeType.BreakingAttackDamageTakenScalar)
+            return @<span>
+                       <I18NText TextRef="Texts.PoiseValue"/>
+                       <I18NText TextRef="Texts.Critical"/>
+                   </span>;
+        else if (attribute == AttributeType.NormalAttackRange)
+            return @<I18NText TextRef="Texts.AttackRange"/>;
+        else if (attribute == AttributeType.Weight)
+            return @<I18NText TextRef="Texts.Weight"/>;
+        else if (attribute == AttributeType.AttackRate)
+            return @<span>
+                       <I18NText TextRef="Texts.Attack"/>
+                       频率(Rate)
+                   </span>;
+        else if (attribute == AttributeType.Hatred)
+        {
+            return @<span>
+                       仇恨(Hatred)
+                   </span>;
+        }
+
 
         if (_attrShowConfigs.TryGetValue(attribute, out var config))
         {
@@ -229,3 +279,4 @@ else
     }
 
 }
+

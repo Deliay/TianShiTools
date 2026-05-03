@@ -188,7 +188,7 @@ app.MapGet("/vfs/Bundle/search/{*query}", ([FromRoute] string? query, [FromQuery
 vfsDir.Manifest is not { } manifest  || query is not { Length: > 0 }
     ? Results.NotFound()
     : Results.JsonAsFile(manifest.SearchFiles(query, suffix).Take(50), null, 
-        $"vfs-search-{Convert.ToBase64String(Encoding.UTF8.GetBytes(query))}-{Convert.ToBase64String(Encoding.UTF8.GetBytes(suffix))}.json")); 
+        $"vfs-search-{Convert.ToBase64String(Encoding.UTF8.GetBytes(query))}-{Convert.ToBase64String(Encoding.UTF8.GetBytes(suffix ?? ""))}.json")); 
 
 app.MapGet("/vfs/extractable_types",
     () => Results.JsonAsFile(
