@@ -57,6 +57,7 @@ public static class RemoteAssets
     public const string UpgradePlanIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/interactoptionicon/btn_upgrade_plan_icon.png";
     public const string VfsExplorerIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/puzzletrack/icon_puzzletrack_search.png";
     public const string EnemyIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/monstericon/eny_0021_agmelee.png";
+    public const string I18nSearchIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/settings/icon_settings_language.png";
 
     public static string GetEnemyIconUrl(string enemyId)
     {
