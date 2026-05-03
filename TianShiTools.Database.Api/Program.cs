@@ -117,13 +117,13 @@ app.MapGet("/table/{table}/{key}", ([FromRoute] string table, [FromRoute] string
 
 app.MapGet("/i18n", () => Results.JsonAsFile(i18N.TableNames, "i18n.json", $"{gameVersion}-i18n"));
 
-app.MapGet("/i18n/analysis/{searchTables}/{*criteria}", ([FromRoute] string criteria, [FromRoute] string searchTables) =>
+app.MapGet("/i18n/search/{searchTables}/{*criteria}", ([FromRoute] string criteria, [FromRoute] string searchTables) =>
 {
     try
     {
         var tableSet = searchTables == "all" ? null : new HashSet<string>(searchTables.Split(','));
         var tablesStr = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(tableSet ?? [])));
-        var etag = $"{gameVersion}-i18n-analysis-{Convert.ToBase64String(Encoding.UTF8.GetBytes(criteria))}-{tablesStr}";
+        var etag = $"{gameVersion}-i18n-search-{Convert.ToBase64String(Encoding.UTF8.GetBytes(criteria))}-{tablesStr}";
         var searchService = app.Services.GetRequiredService<I18nSearchService>();
         var results = searchService.Search(criteria, tableSet);
         return Results.JsonAsFile(results,
