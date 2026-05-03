@@ -6,10 +6,25 @@
 
 <div style="display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden;">
     <div style="padding: 8px; border-bottom: 1px solid var(--color-neutral-border-rest);">
-        <FluentSearch Value="@_searchQuery"
-                      ValueChanged="OnSearchQueryChanged"
-                      Placeholder="Search files..."
-                      Style="width: 100%;" />
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
+            <FluentSearch Value="@_searchQuery"
+                          ValueChanged="OnSearchQueryChanged"
+                          Placeholder="Search files..."
+                          Style="width: 100%;" />
+            <FluentAutocomplete TOption="string"
+                                TValue="string"
+                                AutoComplete="off"
+                                Label="后缀"
+                                Placeholder="输入或选择文件后缀"
+                                Width="100%"
+                                Items="@_suffixOptions"
+                                OnOptionsSearch="@OnSuffixSearch"
+                                OptionText="@(item => item)"
+                                SelectedOptionsChanged="@OnSuffixChanged"
+                                SelectedOptions="@_selectedSuffix"
+                                MaximumSelectedOptions="1"
+                                MaximumOptionsSearch="100" />
+        </FluentStack>
     </div>
 
     @if (_isSearching)
@@ -67,6 +82,21 @@
     private string? _searchTextForFileList;
     private string? _expandToFolder;
     private CancellationTokenSource? _searchCts;
+    
+    private readonly List<string> _suffixOptions = [".png"];
+    private IEnumerable<string> _selectedSuffix = [];
+    private string? _currentSuffix;
+
+    private void OnSuffixSearch(OptionsSearchEventArgs<string> e)
+    {
+        e.Items = _suffixOptions.Where(x => x.Contains(e.Text, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void OnSuffixChanged(IEnumerable<string> selected)
+    {
+        _selectedSuffix = selected;
+        _currentSuffix = selected.FirstOrDefault();
+    }
 
     private async Task OnSearchQueryChanged(string value)
     {
@@ -86,7 +116,7 @@
         {
             _isSearching = true;
             await Task.Delay(300, _searchCts.Token);
-            var results = await NetworkExplorer.SearchAsync(value, _searchCts.Token);
+            var results = await NetworkExplorer.SearchAsync(value, _currentSuffix, _searchCts.Token);
             _searchResults = results.ToList();
         }
         catch (OperationCanceledException)
