@@ -46,8 +46,7 @@
                                         RowSize="DataGridRowSize.Small"
                                         Pagination="@paginationState"
                                         MultiLine="true"
-                                        DisplayMode="DataGridDisplayMode.Table"
-                                        Virtualize="true">
+                                        DisplayMode="DataGridDisplayMode.Table">
                             <PropertyColumn Property="@(x => x.Key)" Title="Key" Width="fit-content"/>
                             <PropertyColumn Property="@(x => x.Path)" Title="Path" Width="2fr"/>
                             <TemplateColumn Title="匹配片段" Width="2fr">
