@@ -1,0 +1,151 @@
+@page "/i18n-search"
+@inject NetworkExplorer NetworkExplorer
+
+<PageTitle>I18n Search</PageTitle>
+
+<div style="display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden;">
+    <div style="padding: 8px; border-bottom: 1px solid var(--color-neutral-border-rest);">
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="8">
+            <FluentSearch Value="@_searchQuery"
+                          ValueChanged="OnSearchQueryChanged"
+                          Placeholder="输入正则表达式搜索 I18n 文本..."
+                          Style="width: 100%;" />
+            <FluentSelect Label="选择表"
+                          Placeholder="选择要搜索的表"
+                          Items="@_availableTables"
+                          TOption="string"
+                          TValue="string"
+                          @bind-SelectedItems="@_selectedTables"
+                          Multiple="true"
+                          Height="200px"
+                          Style="width: 100%;" />
+        </FluentStack>
+    </div>
+
+    @if (_isSearching)
+    {
+        <Loading Height="100%" />
+    }
+    else if (_searchResults.Count > 0)
+    {
+        <div style="flex: 1; overflow: auto; padding: 8px;">
+            <FluentLabel Typo="Typography.Subject" Style="margin-bottom: 8px;">
+                搜索结果 (@_searchResults.Count 条记录，@_groupedResults.Count 个表)
+            </FluentLabel>
+            <FluentAccordion>
+                @foreach (var group in _groupedResults)
+                {
+                    <FluentAccordionItem Heading="@($"{group.Key} ({group.Value.Count})")">
+                        <FluentDataGrid TGridItem="I18nAnalysisResult"
+                                        Items="@group.Value.AsQueryable()"
+                                        RowSize="DataGridRowSize.Small">
+                            <PropertyColumn Property="@(x => x.Key)" Title="Key" Width="1fr" />
+                            <PropertyColumn Property="@(x => x.Path)" Title="Path" Width="2fr" />
+                        </FluentDataGrid>
+                    </FluentAccordionItem>
+                }
+            </FluentAccordion>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(_searchQuery) && _searchResults.Count == 0)
+    {
+        <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--color-neutral-content-soft);">
+            <FluentIcon Value="@(new Icons.Regular.Size48.Search())" Style="margin-bottom: 16px;" />
+            <FluentLabel>未找到匹配 "@_searchQuery" 的结果</FluentLabel>
+        </div>
+    }
+    else
+    {
+        <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--color-neutral-content-soft);">
+            <FluentIcon Value="@(new Icons.Regular.Size48.Translate())" Style="margin-bottom: 16px;" />
+            <FluentLabel>输入正则表达式搜索 I18n 文本</FluentLabel>
+            <FluentLabel Typo="Typography.Body" Style="margin-top: 8px;">支持正则表达式，例如: "攻击.*伤害"</FluentLabel>
+        </div>
+    }
+</div>
+
+@code {
+    private string _searchQuery = "";
+    private List<I18nAnalysisResult> _searchResults = [];
+    private Dictionary<string, List<I18nAnalysisResult>> _groupedResults = [];
+    private bool _isSearching = false;
+    private CancellationTokenSource? _searchCts;
+    private IEnumerable<string> _availableTables = [];
+    private IEnumerable<string> _selectedTables = [];
+
+    private static readonly string[] DefaultTables = [
+        "TextTable",
+        "SkillPatchTable",
+        "WikiTutorialPageTable",
+        "WikiEntryDataTable",
+        "DungeonTable",
+        "HyperlinkTextTable"
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var tables = await NetworkExplorer.GetI18nTableNames();
+            _availableTables = ["all", .. tables];
+            _selectedTables = DefaultTables.Where(t => tables.Contains(t));
+        }
+        catch
+        {
+            _availableTables = ["all", .. DefaultTables];
+            _selectedTables = DefaultTables;
+        }
+    }
+
+    private async Task OnSearchQueryChanged(string value)
+    {
+        _searchQuery = value;
+
+        _searchCts?.Cancel();
+        _searchCts = new CancellationTokenSource();
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            _searchResults = [];
+            _groupedResults = [];
+            return;
+        }
+
+        if (!_selectedTables.Any())
+        {
+            _searchResults = [];
+            _groupedResults = [];
+            return;
+        }
+
+        try
+        {
+            _isSearching = true;
+            StateHasChanged();
+
+            await Task.Delay(300, _searchCts.Token);
+
+            var tables = _selectedTables.Contains("all")
+                ? new HashSet<string>(_availableTables.Where(t => t != "all"))
+                : new HashSet<string>(_selectedTables);
+
+            var results = await NetworkExplorer.SearchI18n(value, tables, _searchCts.Token);
+            _searchResults = results.ToList();
+            _groupedResults = _searchResults
+                .GroupBy(r => r.Table)
+                .ToDictionary(g => g.Key, g => g.ToList());
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            _searchResults = [];
+            _groupedResults = [];
+        }
+        finally
+        {
+            _isSearching = false;
+        }
+    }
+}

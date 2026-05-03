@@ -115,3 +115,5 @@ public class I18N<T> : I18N, IDataTableInFile<I18N<T>>, II18N where T : ILocale
         return res;
     }
 }
+
+public record I18nAnalysisResult(string Table, string Key, string Path);

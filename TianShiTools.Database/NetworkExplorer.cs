@@ -1,5 +1,8 @@
 using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
+using TianShiTools.Database.Endfield.Data;
 
 namespace TianShiTools.Database;
 
@@ -13,6 +16,12 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
     private Dictionary<string, List<string>> _trees = [];
     private Dictionary<string, List<string>> _files = [];
 
+    private static MemoryCacheEntryOptions _options = new()
+    {
+        Priority = CacheItemPriority.NeverRemove,
+        AbsoluteExpiration = DateTimeOffset.MaxValue,
+    };
+    
     /// <summary>
     /// 异步获取指定目录的目录树结构 （每一项都是全量路径）
     /// </summary>
@@ -28,7 +37,7 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
                 .ToListAsync(cancellationToken: cancellationToken);
 
             return list;
-        }))!;
+        }, _options))!;
     }
 
     /// <summary>
@@ -46,7 +55,7 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
                 .ToListAsync(cancellationToken: cancellationToken);
 
             return list;
-        }))!;
+        }, _options))!;
     }
 
     public async ValueTask<HashSet<string>> GetExtractableTypes(CancellationToken cancellationToken = default)
@@ -58,7 +67,7 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
                 .ToHashSetAsync(cancellationToken: cancellationToken);
 
             return list;
-        }))!;
+        }, _options))!;
     }
 
     public async ValueTask<IEnumerable<string>> SearchAsync(string query, CancellationToken cancellationToken = default)
@@ -70,7 +79,7 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
                 .ToListAsync(cancellationToken: cancellationToken);
 
             return list;
-        }))!;
+        }, _options))!;
     }
     
     /// <summary>
@@ -85,9 +94,30 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
 
     public async ValueTask<string> GetGameVersion(CancellationToken cancellationToken = default)
     {
-        return (await cache.GetOrCreateAsync("game-version", async _ =>
+        return (await cache.GetOrCreateAsync("game-version",
+            async _ => await client.GetStringAsync("/version", cancellationToken), _options))!;
+    }
+
+    public async ValueTask<IEnumerable<I18nAnalysisResult>> SearchI18n(string regex, HashSet<string> tables,
+        CancellationToken cancellationToken = default)
+    {
+        if (tables.Count == 0) throw new ArgumentNullException(nameof(tables));
+        var tablesStr = string.Join(',', tables ?? []);
+
+        return (await cache.GetOrCreateAsync($"i18n-search-{regex}-{tablesStr}", async _ =>
         {
-            return await client.GetStringAsync("/version", cancellationToken);
-        }))!;
+            var url = $"/i18n/search/{tablesStr}/{regex}";
+            return await client.GetFromJsonAsAsyncEnumerable<I18nAnalysisResult>(url, cancellationToken)
+                .ToListAsync(cancellationToken);
+        }, _options))!;
+    }
+
+    public async ValueTask<IEnumerable<string>> GetI18nTableNames(CancellationToken cancellationToken = default)
+    {
+        return (await cache.GetOrCreateAsync("i18n-table-names", async _ =>
+        {
+            return await client.GetFromJsonAsAsyncEnumerable<string>("/i18n", cancellationToken)
+                .ToListAsync(cancellationToken);
+        }, _options))!;
     }
 }
