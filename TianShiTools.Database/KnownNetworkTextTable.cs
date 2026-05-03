@@ -68,6 +68,11 @@ public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table)
     public I18nRef Attribute => _values["LUA_CHAR_INFO_OVERVIEW_ATTRIBUTE_TITLE"];
     public I18nRef AttributeStats => _values["key_hint_char_pro_and_element"];
     
+    public I18nRef ComboSkill => _values["LUA_CHAR_INFO_COMBO_SKILL_NAME"];
+    public I18nRef UltimateSkill =>  _values["LUA_CHAR_INFO_ULTIMATE_SKILL_NAME"];
+    public I18nRef NormalSkill => _values["LUA_CHAR_INFO_NORMAL_SKILL_NAME"];
+    public I18nRef NormalAttack => _values["LUA_CHAR_INFO_NORMAL_ATTACK_NAME"];
+    
     private IReadOnlyDictionary<string, I18nRef> _values = new Dictionary<string, I18nRef>();
 
     public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
