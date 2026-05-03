@@ -20,7 +20,8 @@
                                 Items="@_availableTables"
                                 OnOptionsSearch="@OnTableSearch"
                                 OptionText="@(item => item)"
-                                @bind-SelectedOptions="@_selectedTables"
+                                SelectedOptionsChanged="@OnSelectedTablesChanged"
+                                SelectedOptions="@_selectedTables"
                                 MaximumOptionsSearch="1000"/>
         </FluentStack>
     </div>
@@ -43,19 +44,22 @@
                         <FluentDataGrid TGridItem="I18nAnalysisResult"
                                         Items="@group.Value.AsQueryable()"
                                         RowSize="DataGridRowSize.Small"
-                                        Pagination="@paginationState">
-                            <PropertyColumn Property="@(x => x.Key)" Title="Key" Width="150px"/>
+                                        Pagination="@paginationState"
+                                        MultiLine="true">
+                            <PropertyColumn Property="@(x => x.Key)" Title="Key" Width="fit-content"/>
+                            <PropertyColumn Property="@(x => x.Path)" Title="Path" Width="2fr"/>
                             <TemplateColumn Title="匹配片段" Width="2fr">
                                 @if (!string.IsNullOrEmpty(context.Snippet))
                                 {
-                                    <FluentLabel Typo="Typography.Body">@context.Snippet</FluentLabel>
+                                    <FluentHighlighter Text="@context.Snippet"
+                                                       HighlightedText="@_searchQuery"
+                                                       Delimiters=" ,;|" />
                                 }
                                 else
                                 {
                                     <FluentLabel Typo="Typography.Body" Style="color: var(--color-neutral-content-soft);">-</FluentLabel>
                                 }
                             </TemplateColumn>
-                            <PropertyColumn Property="@(x => x.Path)" Title="Path" Width="2fr"/>
                         </FluentDataGrid>
                         @if (group.Value.Count > PageSize)
                         {
@@ -94,7 +98,7 @@
     private Dictionary<string, PaginationState> _paginationStates = [];
     private bool _isSearching = false;
     private CancellationTokenSource? _searchCts;
-    private IReadOnlySet<string> _availableTables = new HashSet<string>();
+    private HashSet<string> _availableTables = [];
     private IEnumerable<string> _selectedTables = [];
 
     private static readonly string[] DefaultTables =
@@ -114,18 +118,19 @@
             var paths = await HttpClient.GetFromJsonAsync<List<string>>("http://endfield-assets.fffdan.com/vfs/Table");
             if (paths != null)
             {
-                _availableTables = paths
+                var tables = paths
                     .Select(p => Path.GetFileNameWithoutExtension(p))
                     .Where(n => !string.IsNullOrEmpty(n))
                     .OrderBy(n => n)
                     .ToHashSet();
 
-                _selectedTables = DefaultTables.Where(t => _availableTables.Contains(t));
+                _availableTables = [.. tables, "all"];
+                _selectedTables = DefaultTables.Where(tables.Contains);
             }
         }
         catch
         {
-            _availableTables = new HashSet<string>(DefaultTables);
+            _availableTables = [.. DefaultTables, "all"];
             _selectedTables = DefaultTables;
         }
     }
@@ -134,6 +139,21 @@
     {
         e.Items = _availableTables;
         return Task.CompletedTask;
+    }
+
+    private void OnSelectedTablesChanged(IEnumerable<string> selected)
+    {
+        var selectedList = selected?.ToList() ?? [];
+
+        if (selectedList.Contains("all"))
+        {
+            // 如果选中了 "all"，只保留 "all"
+            _selectedTables = ["all"];
+        }
+        else
+        {
+            _selectedTables = selectedList;
+        }
     }
 
     private async Task OnSearchQueryChanged(string value)
@@ -166,7 +186,15 @@
 
             await Task.Delay(300, _searchCts.Token);
 
-            var tables = new HashSet<string>(_selectedTables);
+            HashSet<string> tables;
+            if (_selectedTables.Contains("all"))
+            {
+                tables = ["all"];
+            }
+            else
+            {
+                tables = new HashSet<string>(_selectedTables);
+            }
 
             var results = await NetworkExplorer.SearchI18n(value, tables, _searchCts.Token);
             _searchResults = results.ToList();

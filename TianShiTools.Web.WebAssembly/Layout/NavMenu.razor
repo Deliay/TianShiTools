@@ -39,8 +39,13 @@
                     </FluentNavLink>
                 </ChildContent>
             </FluentNavGroup>
-            <FluentNavLink Href="vfsexplorer" Icon="@(new VfsExplorerIcon())" IconColor="Color.Accent">VFS Explorer</FluentNavLink>
-            <FluentNavLink Href="i18n-search" Icon="@(new Icons.Regular.Size20.Translate())" IconColor="Color.Accent">I18n Search</FluentNavLink>
+            <FluentNavGroup Icon="@(new Icons.Regular.Size20.Wrench())" Expanded="true">
+                <TitleTemplate><I18NText TextRef="Texts.Tools"/></TitleTemplate>
+                <ChildContent>
+                    <FluentNavLink Href="vfsexplorer" Icon="@(new VfsExplorerIcon())" IconColor="Color.Accent">VFS Explorer</FluentNavLink>
+                    <FluentNavLink Href="i18n-search" Icon="@(new Icons.Regular.Size20.Translate())" IconColor="Color.Accent">I18n Search</FluentNavLink>
+                </ChildContent>
+            </FluentNavGroup>
         </FluentNavMenu>
     </nav>
 </div>
