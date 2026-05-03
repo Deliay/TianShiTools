@@ -188,7 +188,16 @@ else
 
         return _attrShowConfigs.TryGetValue(attribute.attrType, out var showConfig)
             ? StringTemplateHelper.FormatAttributeShow(showConfig.list[0], value)
-            : $"{value}";
+            : FormatNotShownAttribute(attribute);
+    }
+
+    private string FormatNotShownAttribute(EndfieldAttribute attribute)
+    {
+        return attribute.attrType switch
+        {
+            AttributeType.BreakingAttackDamageTakenScalar => $"{attribute.attrValue:P}",
+            _ => $"{attribute.attrValue}",
+        };
     }
 
     private RenderFragment GetAttributeName(AttributeType attribute)

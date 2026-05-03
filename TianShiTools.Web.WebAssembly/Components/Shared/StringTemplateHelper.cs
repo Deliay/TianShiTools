@@ -64,6 +64,6 @@ public static partial class StringTemplateHelper
         var formattedValue = FormatBlackboard(config.valueFormat, [
             new AttributeBlackboard("value", value, $"{value}")
         ]);
-        return config.showPercent ? $"{formattedValue}%" : formattedValue;
+        return !config.showPercent || formattedValue.EndsWith("%") ? formattedValue : $"{formattedValue}%";
     }
 }
