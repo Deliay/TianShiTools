@@ -121,7 +121,11 @@
                     <TemplateColumn Title="属性" Width="10rem">
                         @GetAttributeName(context.attrType)
                     </TemplateColumn>
-                    <PropertyColumn Property="@((x) => FormatAttribute(x))" Title="值"/>
+                    <PropertyColumn Property="@((x) => FormatAttribute(x))">
+                        <HeaderCellTitleTemplate>
+                            <I18NText TextRef="Texts.AttributeStats"/>
+                        </HeaderCellTitleTemplate>
+                    </PropertyColumn>
                 </FluentDataGrid>
             }
         }
@@ -184,7 +188,16 @@ else
 
         return _attrShowConfigs.TryGetValue(attribute.attrType, out var showConfig)
             ? StringTemplateHelper.FormatAttributeShow(showConfig.list[0], value)
-            : $"{value}";
+            : FormatNotShownAttribute(attribute);
+    }
+
+    private string FormatNotShownAttribute(EndfieldAttribute attribute)
+    {
+        return attribute.attrType switch
+        {
+            AttributeType.BreakingAttackDamageTakenScalar => $"{attribute.attrValue:P}",
+            _ => $"{attribute.attrValue}",
+        };
     }
 
     private RenderFragment GetAttributeName(AttributeType attribute)
