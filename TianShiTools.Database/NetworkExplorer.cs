@@ -70,11 +70,12 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
         }, _options))!;
     }
 
-    public async ValueTask<IEnumerable<string>> SearchAsync(string query, CancellationToken cancellationToken = default)
+    public async ValueTask<IEnumerable<string>> SearchAsync(string query, string? suffix = null, CancellationToken cancellationToken = default)
     {
-        return (await cache.GetOrCreateAsync($"search_{query}", async _ =>
+        return (await cache.GetOrCreateAsync($"search_{query}_{suffix}", async _ =>
         {
-            var list = await client.GetFromJsonAsAsyncEnumerable<string>($"vfs/Bundle/search/{query}", cancellationToken)
+            var q = suffix is null ? "" : $"?suffix={suffix}";
+            var list = await client.GetFromJsonAsAsyncEnumerable<string>($"vfs/Bundle/search/{query}{q}", cancellationToken)
                 .Cast<string>()
                 .ToListAsync(cancellationToken: cancellationToken);
 
