@@ -13,10 +13,11 @@ public static class ItemExtensions
                 .Select(g => new ItemStack(g.Key, g.Sum(i => i.count)));
         }
 
-        public IAsyncEnumerable<ItemStack> SortByItemRarity(NetworkDataTable<ItemTable, ItemData> itemTable)
+        public IAsyncEnumerable<ItemStack> SortByItemRarity(IReadOnlyDictionary<string, ItemData> itemDict)
         {
             return items
-                .Select(async (i, ct) => (item: i, itemData: await itemTable.GetValueAsync(i.id, ct)))
+                .Where(i => itemDict.ContainsKey(i.id))
+                .Select(i => (item: i, itemData: itemDict[i.id]))
                 .OrderByDescending(i => (i.itemData.rarity, i.itemData.type, i.item.count))
                 .Select(i => i.item);
         }

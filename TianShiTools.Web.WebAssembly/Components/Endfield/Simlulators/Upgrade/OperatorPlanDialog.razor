@@ -3,6 +3,7 @@
 @inject NetworkDataTable<CharGrowthTable, CharacterGrowth> Growths
 @implements IDialogContentComponent<OperatorUpgradePlan?>
 
+
 <FluentDialogHeader>
     <FluentStack VerticalAlignment="VerticalAlignment.Center">
         <FluentLabel Typo="Typography.Header">
@@ -64,7 +65,7 @@
     [Parameter] public OperatorUpgradePlan? Content { get; set; }
     [Parameter] public IEnumerable<string>? SelectedOperatorIds { get; set; }
     [CascadingParameter] public required FluentDialog Dialog { get; set; }
-
+    
     protected override async Task OnParametersSetAsync()
     {
         OperatorSelected = Content?.CharacterId is not null;

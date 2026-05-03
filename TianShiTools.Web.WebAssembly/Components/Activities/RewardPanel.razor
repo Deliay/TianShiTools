@@ -1,4 +1,4 @@
-@inject NetworkDataTable<RewardTable, RewardTableData> RewardTable
+@inject CommonTableService CommonTables
 
 @if (_isLoading)
 {
@@ -35,12 +35,17 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _isLoading = true;
+        var rewardDict = await CommonTables.GetRewardTableAsync();
         var allRewards = RewardIds.Where(rewardId => rewardId is { Length: > 0 });
-        var rewardTasks = allRewards.Select(async rewardId => await RewardTable.GetValueAsync(rewardId!));
-        var rewardList = await Task.WhenAll(rewardTasks);
-
-        _fixedReward = rewardList.SelectMany(r => r.itemBundles).ToList();
-        _probReward = rewardList.SelectMany(r => r.probItemBundles).ToList();
+        
+        _fixedReward = allRewards
+            .Where(id => rewardDict.ContainsKey(id!))
+            .SelectMany(id => rewardDict[id!].itemBundles)
+            .ToList();
+        _probReward = allRewards
+            .Where(id => rewardDict.ContainsKey(id!))
+            .SelectMany(id => rewardDict[id!].probItemBundles)
+            .ToList();
         _isLoading = false;
     }
 }

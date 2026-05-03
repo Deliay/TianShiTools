@@ -12,6 +12,8 @@ public class CommonTableService(
     NetworkDataTable<BattlePassTaskTable, BattlePassTaskTableData> bpTaskTable,
     NetworkDataTable<CharLevelUpTable, CharacterLevelUp> charLevelUpTable,
     NetworkDataTable<DisplayEnemyTypeTable, DisplayEnemyTypeData> enemyTypeTable,
+    NetworkDataTable<RewardTable, RewardTableData> rewardTable,
+    NetworkDataTable<ItemTable, ItemData> itemTable,
     IMemoryCache cache)
 {
     private static readonly string BattleTagsKey = "common_battletags";
@@ -21,6 +23,9 @@ public class CommonTableService(
     private static readonly string BpTaskTableKey = "common_BpTaskTable";
     private static readonly string CharLevelUpTableKey = "common_charLevelUpTable";
     private static readonly string EnemyTypeTableKey = "common_enemyTypeTable";
+    private static readonly string RewardTableKey = "common_rewardTable";
+    private static readonly string ItemTableKey = "common_itemTable";
+    private static readonly string ItemBriefTableKey = "common_itemBriefTable";
 
     private readonly MemoryCacheEntryOptions _cacheOptions = new()
     {
@@ -60,5 +65,24 @@ public class CommonTableService(
     public async ValueTask<IReadOnlyDictionary<string, DisplayEnemyTypeData>> GetEnemyTypeTableAsync()
     {
         return (await cache.GetOrCreateAsync(EnemyTypeTableKey, async _ => await enemyTypeTable.GetAllAsync(), _cacheOptions))!;
+    }
+
+    public async ValueTask<IReadOnlyDictionary<string, RewardTableData>> GetRewardTableAsync()
+    {
+        return (await cache.GetOrCreateAsync(RewardTableKey, async _ => await rewardTable.GetAllAsync(), _cacheOptions))!;
+    }
+
+    public async ValueTask<IReadOnlyDictionary<string, ItemData>> GetItemTableAsync()
+    {
+        return (await cache.GetOrCreateAsync(ItemTableKey, async _ => await itemTable.GetAllAsync(), _cacheOptions))!;
+    }
+
+    public async ValueTask<IReadOnlyDictionary<string, ItemData>> GetItemBriefTableAsync()
+    {
+        return (await cache.GetOrCreateAsync(ItemBriefTableKey, async _ =>
+        {
+            var items = await itemTable.GetBriefAllAsync();
+            return items.ToDictionary(i => i.id);
+        }, _cacheOptions))!;
     }
 }

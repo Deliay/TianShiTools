@@ -1,5 +1,5 @@
 @inject NetworkDataTable<UsableItemChestTable, UsableItemChestTableData> ItemChests
-@inject NetworkDataTable<RewardTable, RewardTableData> RewardTable
+@inject CommonTableService CommonTables
 
 @if (_isLoading)
 {
@@ -33,9 +33,10 @@ else
         var chest = await ItemChests.GetValueAsync(Data.weaponBoxId);
         if (chest.rewardIdList is { Count: > 0 })
         {
-            var rewardTasks = chest.rewardIdList.Select(async rewardId => await RewardTable.GetValueAsync(rewardId));
-            var rewards = await Task.WhenAll(rewardTasks);
-            items.AddRange(rewards.SelectMany(r => r.itemBundles));
+            var rewardDict = await CommonTables.GetRewardTableAsync();
+            items.AddRange(chest.rewardIdList
+                .Where(rewardId => rewardDict.ContainsKey(rewardId))
+                .SelectMany(rewardId => rewardDict[rewardId].itemBundles));
         }
         
         WeaponItems = items;
