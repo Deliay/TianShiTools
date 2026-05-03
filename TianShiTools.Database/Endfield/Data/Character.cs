@@ -176,7 +176,7 @@ public readonly record struct CharacterSkillGroup(
     string icon,
     I18nRef name,
     string skillGroupId,
-    int skillGroupType,
+    SkillGroupType skillGroupType,
     string[] skillIdList);
 
 public readonly record struct CharacterSkillLevelUp(

@@ -1,0 +1,17 @@
+@inject KnownNetworkTextTable Texts
+
+<I18NText TextRef="@SkillGroupI18N"/>
+
+@code {
+    [Parameter] public required SkillGroupType SkillGroupType { get; set; }
+
+    private I18nRef SkillGroupI18N => (SkillGroupType switch
+    {
+        SkillGroupType.ComboSkill => Texts.ComboSkill,
+        SkillGroupType.NormalSkill => Texts.NormalSkill,
+        SkillGroupType.UltimateSkill => Texts.UltimateSkill,
+        SkillGroupType.NormalAttack => Texts.NormalAttack,
+        _ => throw new ArgumentOutOfRangeException(nameof(SkillGroupType)),
+    });
+
+}
