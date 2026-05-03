@@ -121,7 +121,11 @@
                     <TemplateColumn Title="属性" Width="10rem">
                         @GetAttributeName(context.attrType)
                     </TemplateColumn>
-                    <PropertyColumn Property="@((x) => FormatAttribute(x))" Title="值"/>
+                    <PropertyColumn Property="@((x) => FormatAttribute(x))">
+                        <HeaderCellTitleTemplate>
+                            <I18NText TextRef="Texts.AttributeStats"/>
+                        </HeaderCellTitleTemplate>
+                    </PropertyColumn>
                 </FluentDataGrid>
             }
         }

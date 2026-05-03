@@ -61,8 +61,9 @@ public static partial class StringTemplateHelper
 
     public static string FormatAttributeShow(AttributeShowConfig config, double value)
     {
-        return FormatBlackboard(config.valueFormat, [
+        var formattedValue = FormatBlackboard(config.valueFormat, [
             new AttributeBlackboard("value", value, $"{value}")
         ]);
+        return config.showPercent ? $"{formattedValue}%" : formattedValue;
     }
 }
