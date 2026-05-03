@@ -1,4 +1,5 @@
 @page "/simulator/upgrade"
+@using System.Diagnostics.CodeAnalysis
 @inject KnownNetworkTextTable Texts
 @inject IDialogService DialogService
 @inject UpgradeCalculatorService UpgradeCalculatorService
@@ -77,6 +78,7 @@
     private IEnumerable<ItemStack> _remainingNeededItems => _currentItems.Merge().Subtract(_activityItems.Merge());
     private IEnumerable<ItemStack> _remainingActivityItems => _activityItems.Merge().Subtract(_currentItems.Merge());
 
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors, typeof(RenderFragmentDialog))]
     private async Task UpdateItems()
     {
         _currentItems = await UpgradeCalculatorService.GetAllResourcesAsync(_plans);
