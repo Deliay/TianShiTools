@@ -72,7 +72,7 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
 
     public async ValueTask<IEnumerable<string>> SearchAsync(string query, string? suffix = null, CancellationToken cancellationToken = default)
     {
-        return (await cache.GetOrCreateAsync($"search_v2_{query}_{suffix}", async _ =>
+        return (await cache.GetOrCreateAsync($"search_{query}_{suffix}", async _ =>
         {
             var q = suffix is null ? "" : $"?suffix={suffix}";
             var list = await client.GetFromJsonAsAsyncEnumerable<string>($"vfs/Bundle/search/{query}{q}", cancellationToken)
@@ -105,7 +105,7 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
         if (tables.Count == 0) throw new ArgumentNullException(nameof(tables));
         var tablesStr = string.Join(',', tables ?? []);
 
-        return (await cache.GetOrCreateAsync($"i18n-search-{regex}-{tablesStr}", async _ =>
+        return (await cache.GetOrCreateAsync($"i18n-search-v2-{regex}-{tablesStr}", async _ =>
         {
             var url = $"/i18n/search/{tablesStr}/{regex}";
             return await client.GetFromJsonAsAsyncEnumerable<I18nAnalysisResult>(url, cancellationToken)
