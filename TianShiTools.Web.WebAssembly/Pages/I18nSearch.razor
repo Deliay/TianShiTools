@@ -48,7 +48,7 @@
                                         DisplayMode="DataGridDisplayMode.Table">
                             <PropertyColumn Property="@(x => x.Path)" Title="Path" Width="2fr"/>
                             <TemplateColumn Title="文案" Width="2fr">
-                                @if (context.Id > 0)
+                                @if (context.Id != 0)
                                 {
                                     <I18NText TextRef="@(new I18nRef(context.Id, string.Empty))"></I18NText>
                                 }
