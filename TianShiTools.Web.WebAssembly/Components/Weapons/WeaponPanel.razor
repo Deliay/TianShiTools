@@ -62,7 +62,7 @@ else
     {
         _isLoaded = false;
         await InvokeAsync(StateHasChanged);
-        var items = await CommonTables.GetItemBriefTableAsync();
+        var items = await CommonTables.GetItemTableAsync();
         _item = items[WeaponId];
         _weapon = await WeaponTable.GetValueAsync(WeaponId);
         _isLoaded = true;
