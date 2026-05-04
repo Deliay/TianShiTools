@@ -17,7 +17,6 @@
                                 Label="选择表"
                                 Placeholder="点击选择要搜索的表"
                                 Width="100%"
-                                Items="@_availableTables"
                                 OnOptionsSearch="@OnTableSearch"
                                 OptionText="@(item => item)"
                                 SelectedOptionsChanged="@OnSelectedTablesChanged"
@@ -101,12 +100,19 @@
 
     private static readonly string[] DefaultTables =
     [
-        "TextTable",
-        "SkillPatchTable",
+        nameof(WikiEntryDataTable),
+        nameof(WikiGroupTable),
         "WikiTutorialPageTable",
-        "WikiEntryDataTable",
-        "DungeonTable",
-        "HyperlinkTextTable"
+        nameof(TextTable),
+        nameof(SkillPatchTable),
+        nameof(DungeonTable),
+        nameof(HyperlinkTextTable),
+        nameof(ItemTable),
+        nameof(CharacterTable),
+        nameof(WeaponBasicTable),
+        nameof(EquipTable),
+        nameof(GemTable),
+        nameof(GemTagIdTable),
     ];
 
     protected override async Task OnInitializedAsync()
