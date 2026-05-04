@@ -105,7 +105,7 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
         if (tables.Count == 0) throw new ArgumentNullException(nameof(tables));
         var tablesStr = string.Join(',', tables ?? []);
 
-        return (await cache.GetOrCreateAsync($"i18n-search-{regex}-{tablesStr}", async _ =>
+        return (await cache.GetOrCreateAsync($"i18n-search-v2-{regex}-{tablesStr}", async _ =>
         {
             var url = $"/i18n/search/{tablesStr}/{regex}";
             return await client.GetFromJsonAsAsyncEnumerable<I18nAnalysisResult>(url, cancellationToken)
