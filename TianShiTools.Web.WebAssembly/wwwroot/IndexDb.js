@@ -96,5 +96,3 @@ globalThis.zidb = {
     getAllKeys,
     clear,
 }
-
-console.log('zidb initialized');
