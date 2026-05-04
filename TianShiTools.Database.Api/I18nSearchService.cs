@@ -90,7 +90,7 @@ public class I18nSearchService(I18NTableList i18N, GenericTableFactory factory)
                 {
                     var id = idProp.GetInt64();
                     if (matchedIds.TryGetValue(id, out var targetId))
-                        results.Add(new I18nAnalysisResult(tableName, rowKey, currentPath, targetId));
+                        results.Add(new I18nAnalysisResult(tableName, currentPath, targetId));
                 }
                 foreach (var prop in element.EnumerateObject())
                 {

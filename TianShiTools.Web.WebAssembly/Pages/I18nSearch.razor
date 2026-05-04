@@ -47,18 +47,15 @@
                                         Pagination="@paginationState"
                                         MultiLine="true"
                                         DisplayMode="DataGridDisplayMode.Table">
-                            <PropertyColumn Property="@(x => x.Key)" Title="Key" Width="fit-content"/>
                             <PropertyColumn Property="@(x => x.Path)" Title="Path" Width="2fr"/>
-                            <TemplateColumn Title="匹配片段" Width="2fr">
-                                @if (!string.IsNullOrEmpty(context.Snippet))
+                            <TemplateColumn Title="文案" Width="2fr">
+                                @if (context.Id > 0)
                                 {
-                                    <FluentHighlighter Text="@context.Snippet"
-                                                       HighlightedText="@_searchQuery"
-                                                       Delimiters=" ,;|" />
+                                    <I18NText TextRef="@(new I18nRef(context.Id, string.Empty))"></I18NText>
                                 }
                                 else
                                 {
-                                    <FluentLabel Typo="Typography.Body" Style="color: var(--color-neutral-content-soft);">-</FluentLabel>
+                                    <span>-</span>
                                 }
                             </TemplateColumn>
                         </FluentDataGrid>
@@ -75,7 +72,7 @@
     else if (!string.IsNullOrEmpty(_searchQuery) && _searchResults.Count == 0)
     {
         <div
-            style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--color-neutral-content-soft);">
+            style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; ">
             <FluentIcon Value="@(new Icons.Regular.Size48.Search())" Style="margin-bottom: 16px;"/>
             <FluentLabel>未找到匹配 "@_searchQuery" 的结果</FluentLabel>
         </div>
@@ -83,7 +80,7 @@
     else
     {
         <div
-            style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--color-neutral-content-soft);">
+            style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; ">
             <FluentIcon Value="@(new Icons.Regular.Size48.Translate())" Style="margin-bottom: 16px;"/>
             <FluentLabel>输入正则表达式搜索 I18n 文本</FluentLabel>
             <FluentLabel Typo="Typography.Body" Style="margin-top: 8px;">支持正则表达式，例如: "攻击.*伤害"</FluentLabel>
