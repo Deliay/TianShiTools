@@ -51,7 +51,7 @@
     }
     else if (!string.IsNullOrEmpty(_searchQuery) && _searchResults.Count == 0)
     {
-        <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--color-neutral-content-soft);">
+        <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; ">
             <FluentIcon Value="@(new Icons.Regular.Size48.Search())" Style="margin-bottom: 16px;" />
             <FluentLabel>No results found for "@_searchQuery"</FluentLabel>
         </div>

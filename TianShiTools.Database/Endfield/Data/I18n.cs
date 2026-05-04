@@ -116,4 +116,4 @@ public class I18N<T> : I18N, IDataTableInFile<I18N<T>>, II18N where T : ILocale
     }
 }
 
-public record I18nAnalysisResult(string Table, string Key, string Path, string? Snippet = null);
+public record I18nAnalysisResult(string Table, string Path, long Id);

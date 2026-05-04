@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.Net.Http.Headers;
 
@@ -12,6 +13,15 @@ public static class ResultsExtensions
             return Results.Stream(
                 (stream) => JsonSerializer.SerializeAsync(stream, data), 
                 "application/json",
+                fileName,
+                lastModified: DateTimeOffset.MinValue,
+                entityTag: etag is { Length: > 0 } ? EntityTagHeaderValue.Parse($"\"{etag}\"") : null);
+        }
+        
+        public static IResult TextAsFile(string data, string? fileName, string? etag = null)
+        {
+            return Results.Bytes(
+                Encoding.UTF8.GetBytes(data),
                 fileName,
                 lastModified: DateTimeOffset.MinValue,
                 entityTag: etag is { Length: > 0 } ? EntityTagHeaderValue.Parse($"\"{etag}\"") : null);
