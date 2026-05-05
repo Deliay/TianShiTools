@@ -16,7 +16,7 @@
                 <FluentLabel Typo="Typography.Subject">
                     @if (Link.iconPath is { Length: > 0 })
                     {
-                        <img alt="@Link.id" src="@(RemoteAssets.GetHyperlinkIcon(Link.iconPath))"/>
+                        <img alt="@Link.id" src="@(RemoteAssets.GetUISprite(Link.iconPath))"/>
                     }
                     <RichTextRender ShowTips="RealShowTips" Text="@LinkName"></RichTextRender>
                 </FluentLabel>
