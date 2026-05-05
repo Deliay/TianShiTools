@@ -56,18 +56,17 @@ builder.Services.AddExceptionHandler(cfg => cfg.ExceptionHandler = async req =>
 });
 builder.Services.AddOutputCache(cfg =>
 {
-    cfg.DefaultExpirationTimeSpan = TimeSpan.FromDays(30);
-    cfg.AddBasePolicy(b => b.Expire(TimeSpan.FromDays(30)).Cache());
+    cfg.DefaultExpirationTimeSpan = TimeSpan.FromHours(6);
+    cfg.AddBasePolicy(b => b.Expire(TimeSpan.FromHours(6)).Cache());
 });
 builder.Services.AddResponseCaching();
 
 var app = builder.Build();
 
-const int cacheExpireTimes = (int)TimeSpan.SecondsPerHour * 3;
+const int cacheExpireTimes = (int)TimeSpan.SecondsPerHour * 6;
 
 var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
 var tables = app.Services.GetRequiredService<TableManager>();
-var i18N = () => tables.I18nTables;
 var bootstrapper = app.Services.GetRequiredService<VfsBootstrapService>();
 var extractableTypes = ExtractContext.Extensions;
 var extractableTypesStr = string.Join(",", ExtractContext.Extensions);
@@ -82,7 +81,7 @@ app.UseExceptionHandler();
 app.UseCors();
 
 app.MapGet("/version", () => Results.TextAsFile(bootstrapper.CurrentVersion, "version.txt", $"{bootstrapper.CurrentVersion}-version"))
-    .CacheOutput()
+    .CacheOutput(cfg => cfg.Expire(TimeSpan.FromHours(2)))
     .AddResponseCacheHeader(cacheExpireTimes)
     .WithName("游戏版本")
     .WithDescription("获取API对应的明日方舟终末地游戏版本")
@@ -145,7 +144,7 @@ app.MapGet("/table/{table}/{key}", ([FromRoute] string table, [FromRoute] string
     .WithDescription("获取指定数据表中指定键的单条记录数据")
     .WithTags("DataTable");
 
-app.MapGet("/i18n", () => Results.JsonAsFile(i18N().TableNames, "i18n.json", $"{bootstrapper.CurrentVersion}-i18n"))
+app.MapGet("/i18n", () => Results.JsonAsFile(I18N().TableNames, "i18n.json", $"{bootstrapper.CurrentVersion}-i18n"))
     .WithName("国际化语言列表")
     .WithDescription("获取所有可用的国际化语言列表")
     .WithTags("I18n");
@@ -174,8 +173,8 @@ app.MapGet("/i18n/search/{searchTables}/{*criteria}", ([FromRoute] string criter
 
 app.MapGet("/i18n/{locale}/{key}", ([FromRoute] string locale, [FromRoute] string key) =>
 {
-    if (!i18N().HasTable(locale)) return Results.NotFound();
-    var data = i18N().GetTableValue(locale, key);
+    if (!I18N().HasTable(locale)) return Results.NotFound();
+    var data = I18N().GetTableValue(locale, key);
     return data is null
         ? Results.NotFound()
         : Results.File(Encoding.UTF8.GetBytes($"{data}"),
@@ -264,3 +263,5 @@ app.MapGet("/vfs/{blockType}", ([FromRoute] string blockType) =>
     .WithTags("Assets");
 
 app.Run();
+return;
+I18NTableList I18N() => tables.I18nTables;
