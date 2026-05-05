@@ -218,9 +218,10 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _isLoaded = false;
+        var stableCharacterId = Character.GetStableCharacterId(_currentTalentPageId);
         await InvokeAsync(StateHasChanged);
         _character = await Characters.GetValueAsync(CharacterId);
-        _tags = await CharTags.GetValueAsync(CharacterId);
+        _tags = await CharTags.GetValueAsync(stableCharacterId);
         _growth = await Growths.GetValueAsync(CharacterId);
         _wpnRecommend = await WpnRecommendations.GetValueAsync(CharacterId);
         _prof = await Professions.GetValueAsync($"{(int)Character.profession}");

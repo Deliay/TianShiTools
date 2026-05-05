@@ -1,3 +1,4 @@
+using System.Text.Json;
 using TianShiTools.Database.Endfield.Data;
 
 namespace TianShiTools.Database.Api.Endfield;
@@ -6,46 +7,46 @@ public static class DataTableBrief
 {
     private static object ExtractCharacterBrief(object obj)
     {
-        var character = (Character)obj;
+        var character = (JsonElement)obj;
 
         return new
         {
-            character.charId,
-            character.name,
-            character.rarity,
-            character.charTypeId,
-            character.profession,
-            character.weaponType,
-            character.sortOrder,
-            character.mainAttrType,
-            character.subAttrType,
+            charId = character.GetProperty("charId"),
+            name = character.GetProperty("name"),
+            rarity = character.GetProperty("rarity"),
+            charTypeId = character.GetProperty("charTypeId"),
+            profession = character.GetProperty("profession"),
+            weaponType = character.GetProperty("weaponType"),
+            sortOrder = character.GetProperty("sortOrder"),
+            mainAttrType = character.GetProperty("mainAttrType"),
+            subAttrType = character.GetProperty("subAttrType"),
         };
     }
     private static object ExtractWeaponBrief(object obj)
     {
-        var character = (WeaponBasicData)obj;
+        var character = (JsonElement)obj;
 
         return new
         {
-            character.weaponId,
-            character.rarity,
-            character.weaponType,
+            weaponId = character.GetProperty("weaponId"),
+            rarity = character.GetProperty("rarity"),
+            weaponType = character.GetProperty("weaponType"),
         };
     }
     private static object ExtractItemBrief(object obj)
     {
-        var character = (ItemData)obj;
+        var character = (JsonElement)obj;
 
         return new
         {
-            character.id,
-            character.iconId,
-            character.name,
-            character.rarity,
-            character.showingType,
-            character.type,
-            character.sortId1,
-            character.sortId2,
+            id = character.GetProperty("id"),
+            iconId = character.GetProperty("iconId"),
+            name = character.GetProperty("name"),
+            rarity = character.GetProperty("rarity"),
+            showingType = character.GetProperty("showingType"),
+            type = character.GetProperty("type"),
+            sortId1 = character.GetProperty("sortId1"),
+            sortId2 = character.GetProperty("sortId2"),
         };
     }
     
