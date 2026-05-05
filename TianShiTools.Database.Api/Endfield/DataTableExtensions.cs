@@ -10,7 +10,7 @@ public static partial class DataTableExtensions
 {
     private static object LoadDataTable(Type type, IServiceProvider sp, string? targetFileName = null)
     {
-        var logger = sp.GetRequiredService<ILogger<IDataTableInFile>>();
+        var logger = sp.GetRequiredService<ILogger<VfsDirectory>>();
         var vfsDir = sp.GetRequiredService<VfsDirectory>();
         var vfsBlock = vfsDir[EVFSBlockType.Table];
         var fileName = $"Data/TableCfg/{targetFileName ?? type.Name}.bytes";
@@ -62,5 +62,5 @@ public static partial class DataTableExtensions
     }
 
     [LoggerMessage(LogLevel.Information, "Starting loading spark buffer: {fileName}")]
-    static partial void LogStartingLoadingSparkBufferFilename(ILogger<IDataTableInFile> logger, string fileName);
+    static partial void LogStartingLoadingSparkBufferFilename(ILogger<VfsDirectory> logger, string fileName);
 }
