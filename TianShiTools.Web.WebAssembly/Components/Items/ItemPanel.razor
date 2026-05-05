@@ -53,7 +53,7 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _isLoaded = false;
-        var items = await CommonTables.GetItemBriefTableAsync();
+        var items = await CommonTables.GetItemTableAsync();
         _item = items[ItemId];
         _isLoaded = true;
     }

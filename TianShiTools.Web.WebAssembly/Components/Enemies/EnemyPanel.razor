@@ -1,4 +1,3 @@
-@inject NetworkDataTable<EnemyTable, EnemyData> EnemyTable
 @inject NetworkDataTable<EnemyTemplateDisplayInfoTable, EnemyTemplateDisplayInfo> EnemyDisplayInfoTable
 @inject NetworkDataTable<EnemyAbilityDescTable, EnemyAbilityDesc> AbilityDescTable
 @inject CommonTableService CommonTables
@@ -248,7 +247,8 @@ else
         await InvokeAsync(StateHasChanged);
 
         _enemyTypeTable = await CommonTables.GetEnemyTypeTableAsync();
-        _enemy = await EnemyTable.GetValueAsync(EnemyId);
+        var enemies = await CommonTables.GetEnemyAsync();
+        _enemy = enemies[EnemyId];
         _displayInfo = await EnemyDisplayInfoTable.GetValueAsync(EnemyId);
         _enemyTypeName = _enemyTypeTable.TryGetValue($"{_displayInfo.displayType}", out var typeData) ? typeData.name : default;
 

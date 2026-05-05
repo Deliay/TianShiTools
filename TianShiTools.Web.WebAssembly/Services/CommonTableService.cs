@@ -14,6 +14,9 @@ public class CommonTableService(
     NetworkDataTable<DisplayEnemyTypeTable, DisplayEnemyTypeData> enemyTypeTable,
     NetworkDataTable<RewardTable, RewardTableData> rewardTable,
     NetworkDataTable<ItemTable, ItemData> itemTable,
+    NetworkDataTable<CharacterTable, Character> characterTable,
+    NetworkDataTable<WeaponBasicTable, WeaponBasicData> weaponTable,
+    NetworkDataTable<EnemyTable, EnemyData> enemyTable,
     IMemoryCache cache)
 {
     private static readonly string BattleTagsKey = "common_battletags";
@@ -25,7 +28,9 @@ public class CommonTableService(
     private static readonly string EnemyTypeTableKey = "common_enemyTypeTable";
     private static readonly string RewardTableKey = "common_rewardTable";
     private static readonly string ItemTableKey = "common_itemTable";
-    private static readonly string ItemBriefTableKey = "common_itemBriefTable";
+    private static readonly string CharacterTableKey = "common_characterTable";
+    private static readonly string WeaponTableKey = "common_weaponTable";
+    private static readonly string EnemyTableKey = "common_enemyTable";
 
     private readonly MemoryCacheEntryOptions _cacheOptions = new()
     {
@@ -77,12 +82,13 @@ public class CommonTableService(
         return (await cache.GetOrCreateAsync(ItemTableKey, async _ => await itemTable.GetAllAsync(), _cacheOptions))!;
     }
 
-    public async ValueTask<IReadOnlyDictionary<string, ItemData>> GetItemBriefTableAsync()
+    public async ValueTask<IReadOnlyDictionary<string, WeaponBasicData>> GetWeaponAsync()
     {
-        return (await cache.GetOrCreateAsync(ItemBriefTableKey, async _ =>
-        {
-            var items = await itemTable.GetBriefAllAsync();
-            return items.ToDictionary(i => i.id);
-        }, _cacheOptions))!;
+        return (await cache.GetOrCreateAsync(WeaponTableKey, async _ => await weaponTable.GetAllAsync(), _cacheOptions))!;
+    }
+
+    public async ValueTask<IReadOnlyDictionary<string, EnemyData>> GetEnemyAsync()
+    {
+        return (await cache.GetOrCreateAsync(EnemyTableKey, async _ => await enemyTable.GetAllAsync(), _cacheOptions))!;
     }
 }

@@ -60,7 +60,7 @@ else
             .ToDictionary(kv => kv.Key, kv => kv.Value);
         
         _rewardDict = await CommonTables.GetRewardTableAsync();
-        _itemDict = await CommonTables.GetItemBriefTableAsync();
+        _itemDict = await CommonTables.GetItemTableAsync();
         
         ActivityIds = _activitiesCache.Values
             .OrderBy(p => p.type)

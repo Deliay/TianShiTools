@@ -7,7 +7,6 @@ namespace TianShiTools.Web.WebAssembly.Services;
 public class UpgradeCalculatorService(
     NetworkDataTable<CharGrowthTable, CharacterGrowth> growths,
     CommonTableService commonTableService,
-    NetworkDataTable<WeaponBasicTable, WeaponBasicData> weapons,
     NetworkDataTable<WeaponUpgradeTemplateSumTable, WeaponUpgradeTemplateSumData> weaponUpgradeSumTable,
     NetworkDataTable<WeaponBreakThroughTemplateTable, WeaponBreakthroughTemplateData> weaponBreakthroughTable)
 {
@@ -39,7 +38,8 @@ public class UpgradeCalculatorService(
 
     public async ValueTask<IEnumerable<ItemStack>> GetWeaponResourcesAsync(WeaponUpgradePlan plan)
     {
-        var weapon = await weapons.GetValueAsync(plan.WeaponId);
+        var weapons = await commonTableService.GetWeaponAsync();
+        var weapon = weapons[plan.WeaponId];
         var exp = await weaponUpgradeSumTable.GetValueAsync(weapon.levelTemplateId);
         var breakthrough = await weaponBreakthroughTable.GetValueAsync(weapon.breakthroughTemplateId);
         var breakthroughItems = breakthrough.list.Where(i => i.breakthroughShowLv <= plan.TargetBreakthrough)
@@ -68,7 +68,7 @@ public class UpgradeCalculatorService(
     
     public async Task<IEnumerable<ItemStack>> GetAllResourcesAsync(IEnumerable<IUpgradePlans> plans)
     {
-        var itemDict = await commonTableService.GetItemBriefTableAsync();
+        var itemDict = await commonTableService.GetItemTableAsync();
         return await GetAllResourcesCoreAsync(plans)
             .SelectMany(i => i)
             .Merge()

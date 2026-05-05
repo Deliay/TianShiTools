@@ -1,6 +1,5 @@
 @inject KnownNetworkTextTable Texts
 @inject CommonTableService CommonTables
-@inject NetworkDataTable<WeaponBasicTable, WeaponBasicData> Weapons
 
 <FluentCard MinimalStyle="true" Height="8rem" AreaRestricted="false">
     <FluentStack Orientation="Orientation.Horizontal">
@@ -46,9 +45,10 @@
     
     protected override async Task OnParametersSetAsync()
     {
-        var items = await CommonTables.GetItemBriefTableAsync();
+        var items = await CommonTables.GetItemTableAsync();
         var item = items[Plan.WeaponId];
         _itemName = item.name;
-        _weapon = await Weapons.GetValueAsync(Plan.WeaponId);
+        var weapons = await CommonTables.GetWeaponAsync();
+        _weapon = weapons[Plan.WeaponId];
     }
 }

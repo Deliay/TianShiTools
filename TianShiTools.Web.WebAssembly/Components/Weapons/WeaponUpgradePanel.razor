@@ -2,7 +2,6 @@
 @inject NetworkDataTable<WeaponUpgradeTemplateTable, WeaponUpgradeTemplateList> UpgradeTable
 @inject CommonTableService CommonTables
 @inject KnownNetworkTextTable Texts
-@inject NetworkDataTable<WeaponBasicTable, WeaponBasicData> WeaponTable
 
 @if (_isLoaded)
 {
@@ -59,9 +58,9 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _isLoaded = false;
-        var items = await CommonTables.GetItemBriefTableAsync();
+        var items = await CommonTables.GetItemTableAsync();
         _item = items[WeaponId];
-        _weapon = await WeaponTable.GetValueAsync(WeaponId);
+        _weapon = (await CommonTables.GetWeaponAsync())[WeaponId];
         _templateData = await UpgradeTable.GetValueAsync(_weapon.levelTemplateId);
         _sumData = await UpgradeSumTable.GetValueAsync(_weapon.levelTemplateId);
         _isLoaded = true;
