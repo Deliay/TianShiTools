@@ -90,7 +90,7 @@ public static class RemoteAssets
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/spaceship/spaceshipskillicon/{iconName}.png";
     }
 
-    public static string GetHyperlinkIcon(string path)
+    public static string GetUISprite(string path)
     {
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/{path.ToLower()}.png";
     }

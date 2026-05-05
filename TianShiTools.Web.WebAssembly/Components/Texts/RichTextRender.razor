@@ -43,12 +43,13 @@
             {
                 var scale = args.GetValueOrDefault("scale", "1");
                 var image = args["image"];
-                builder.AddContent(op(), @<img alt="" src="@(RemoteAssets.GetHyperlinkIcon(image))"
+                builder.AddContent(op(), @<img alt="" src="@(RemoteAssets.GetUISprite(image))"
                                                style="width: 1rem; transform: scale(@scale)"/>);
             }
         },
         { "b", (match, builder, op, args) => { builder.OpenElement(op(), "b"); } },
         { "br", (match, builder, op, args) => { builder.AddContent(op(), @<br>); } },
+        { "align", (match, builder, op, args) => { builder.OpenElement(op(), "span"); } },
     };
 
     private static readonly ImmutableHashSet<string> OrphanTags =
@@ -82,7 +83,7 @@
         }
     }
 
-    private RenderFragment RenderGenericBAHyperLink(Match match, RenderFragment children)
+    private RenderFragment RenderGenericBaHyperLink(Match match, RenderFragment children)
     {
         var mode = match.Groups[2].Value;
         var tag = match.Groups[3].Value;
@@ -98,7 +99,7 @@
         var opIndex = 0;
         HandleOpenTags(style.preDef[0], builder, Op);
 
-        builder.AddContent(Op(), RenderGenericBAHyperLink(match, children));
+        builder.AddContent(Op(), RenderGenericBaHyperLink(match, children));
 
         HandleCloseTags(style.postDef[0], builder);
 
@@ -106,11 +107,23 @@
         int Op() => opIndex++;
     };
 
+    private static bool IsSpecialImageTag(Match match)
+    {
+        return match.Value.StartsWith("<image>");
+    }
+
+    private static bool IsImageTag(Match match)
+    {
+        return match.Value.StartsWith("<image");
+    }
+
     private static bool IsOrphanTag(Match match)
     {
         if (match.Groups[5].Success) return true;
-        
+
         var args = GetArgDict(match.Groups[3].Value);
+        if (IsImageTag(match) && IsSpecialImageTag(match)) return false;
+
         return OrphanTags.Contains(args.First().Key);
     }
 
@@ -121,6 +134,7 @@
             builder.AddContent(0, @<br/>);
             return;
         }
+
         var opIndex = 0;
         var args = GetArgDict(match.Groups[3].Value);
         var (type, _) = args.First();
@@ -136,6 +150,7 @@
         var args = GetArgDict(match.Groups[3].Value);
         var (type, _) = args.First();
 
+        if (IsImageTag(match) && IsSpecialImageTag(match)) return;
         if (!TagRenderer.TryGetValue(type, out var converter)) return;
 
         converter(match, builder, Op, args);
@@ -160,7 +175,7 @@
 
         if (tag.StartsWith("ba."))
         {
-            return @<span>@RenderGenericBAHyperLink(match, children)</span>;
+            return @<span>@RenderGenericBaHyperLink(match, children)</span>;
         }
 
         return @<span>@RenderPlainTag(match, children)</span>;
@@ -211,7 +226,21 @@
 
         var rest = Text[lastIndex..];
 
-        if (rest is { Length: > 0 }) yield return (r) => r.AddContent(0, (MarkupString)RenderFormatter(rest));
+        if (rest is { Length: > 0 })
+        {
+            if (unenclosedTag.TryPeek(out var peekTag))
+            {
+                var (tag, contents) = peekTag;
+                if (tag.Value.StartsWith("image"))
+                {
+                    yield return (r) => r.AddContent(0, @<img alt="" src="@(RemoteAssets.GetUISprite(rest))"/>);
+                }
+            }
+            else
+            {
+                yield return (r) => r.AddContent(0, (MarkupString)RenderFormatter(rest));
+            }
+        }
 
         yield break;
 
