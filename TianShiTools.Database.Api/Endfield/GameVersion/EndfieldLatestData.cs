@@ -54,4 +54,21 @@ public readonly record struct EndfieldNetworkConfig(
     string launcherurl);
 
 public readonly record struct EndfieldGameConfig(bool enableHotUpdate);
-    
+
+public readonly record struct IndexFile(
+    int index,
+    string name,
+    string hash,
+    int size,
+    int type,
+    string md5,
+    string? urlPath,
+    int manifest
+);
+public readonly record struct VfsIndex(
+    bool isInitial,
+    List<IndexFile> files,
+    object? types,
+    string version,
+    string rebootVersion
+);

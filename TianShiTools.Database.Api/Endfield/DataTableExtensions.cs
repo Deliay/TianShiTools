@@ -10,7 +10,7 @@ public static partial class DataTableExtensions
 {
     private static object LoadDataTable(Type type, IServiceProvider sp, string? targetFileName = null)
     {
-        var logger = sp.GetRequiredService<ILogger<IDataTableInFile>>();
+        var logger = sp.GetRequiredService<ILogger<VfsDirectory>>();
         var vfsDir = sp.GetRequiredService<VfsDirectory>();
         var vfsBlock = vfsDir[EVFSBlockType.Table];
         var fileName = $"Data/TableCfg/{targetFileName ?? type.Name}.bytes";
@@ -26,8 +26,15 @@ public static partial class DataTableExtensions
 
     extension(IServiceCollection services)
     {
-        public IServiceCollection AddAllDataTableFromVfs()
+
+        public IServiceCollection AddDataTableManager()
         {
+            return services.AddSingleton<TableManager>();
+        }
+
+        public IServiceCollection AddDataTables()
+        {
+            services.AddLogging();
             foreach (var type in EndfieldDataExtensions.GetAllDataTableTypes())
             {
                 services.AddSingleton(type, sp => LoadDataTable(type, sp));
@@ -47,27 +54,14 @@ public static partial class DataTableExtensions
                 services.AddSingleton(typeof(II18N), sp => sp.GetRequiredService(type));
             }
 
-            return services;
-        }
+            services
+                .AddSingleton<GenericTableFactory>();
+            services.AddSingleton<I18NTableList>();
 
-        public IServiceCollection AddGenericTable()
-        {
-            return services
-                .AddSingleton<GenericTableFactory>()
-                .AddSingleton<TableManager>();
+            return services;
         }
     }
 
     [LoggerMessage(LogLevel.Information, "Starting loading spark buffer: {fileName}")]
-    static partial void LogStartingLoadingSparkBufferFilename(ILogger<IDataTableInFile> logger, string fileName);
-
-    extension(IServiceProvider services)
-    {
-        public void InitializeAllDataTables()
-        {
-            foreach (var _ in services.GetServices<IDataTableInFile>())
-            {
-            }
-        }
-    }
+    static partial void LogStartingLoadingSparkBufferFilename(ILogger<VfsDirectory> logger, string fileName);
 }

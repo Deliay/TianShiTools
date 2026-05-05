@@ -55,6 +55,9 @@ public readonly record struct Character(
 
     public string RealCharacterId => charId == "chr_9000_endmin" ? "chr_0003_endminf" : charId;
 
+    public static string GetStableCharacterId(string charId) =>
+        charId == "chr_9000_endmin" ? "chr_0003_endminf" : charId;
+
     public string GetIconRoundAvatar()
     {
         return $"icon_round_{RealCharacterId}.webp";

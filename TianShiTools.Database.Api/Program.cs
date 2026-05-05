@@ -13,6 +13,7 @@ using TianShiTools.Database.Api;
 using TianShiTools.Database.Api.Endfield;
 using TianShiTools.Database.Api.Endfield.GameVersion;
 using TianShiTools.Database.Api.Http;
+using VfsBootstrapService = TianShiTools.Database.Api.Endfield.VfsBoostrapService;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -32,11 +33,10 @@ builder.Services.AddOpenApi(options =>
 });
 builder.Services.AddOutputCache();
 builder.Services.AddAssetBundle();
-builder.Services.AddAllDataTableFromVfs();
-builder.Services.AddGenericTable();
-builder.Services.AddSingleton<I18NTableList>();
+builder.Services.AddDataTableManager();
 builder.Services.AddSingleton<I18nSearchService>();
 builder.Services.AddSingleton<GameVersionService>();
+builder.Services.AddSingleton<VfsBootstrapService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression();
 builder.Services.AddCors((cfg) =>
@@ -56,16 +56,22 @@ builder.Services.AddExceptionHandler(cfg => cfg.ExceptionHandler = async req =>
 });
 builder.Services.AddOutputCache(cfg =>
 {
-    cfg.DefaultExpirationTimeSpan = TimeSpan.FromDays(30);
-    cfg.AddBasePolicy(b => b.Expire(TimeSpan.FromDays(30)).Cache());
+    cfg.DefaultExpirationTimeSpan = TimeSpan.FromHours(6);
+    cfg.AddBasePolicy(b => b.Expire(TimeSpan.FromHours(6)).Cache());
 });
 builder.Services.AddResponseCaching();
 
 var app = builder.Build();
 
-const int cacheExpireTimes = (int)TimeSpan.SecondsPerHour * 3;
-app.Services.InitializeVfsManager();
-app.Services.InitializeAllDataTables();
+const int cacheExpireTimes = (int)TimeSpan.SecondsPerHour * 6;
+
+var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
+var tables = app.Services.GetRequiredService<TableManager>();
+var bootstrapper = app.Services.GetRequiredService<VfsBootstrapService>();
+var extractableTypes = ExtractContext.Extensions;
+var extractableTypesStr = string.Join(",", ExtractContext.Extensions);
+
+await bootstrapper.PrepareAsync();
 app.UseResponseCompression();
 app.UseOutputCache();
 app.UseResponseCaching();
@@ -74,16 +80,8 @@ app.MapScalarApiReference().CacheOutput();
 app.UseExceptionHandler();
 app.UseCors();
 
-var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
-var tables = app.Services.GetRequiredService<TableManager>();
-var i18N = app.Services.GetRequiredService<I18NTableList>();
-var versions = app.Services.GetRequiredService<GameVersionService>();
-var gameVersion = await versions.GetGameVersionAsync();
-var extractableTypes = ExtractContext.Extensions;
-var extractableTypesStr = string.Join(",", ExtractContext.Extensions);
-
-app.MapGet("/version", () => Results.TextAsFile(gameVersion, "version.txt", $"{gameVersion}-version"))
-    .CacheOutput()
+app.MapGet("/version", () => Results.TextAsFile(bootstrapper.CurrentVersion, "version.txt", $"{bootstrapper.CurrentVersion}-version"))
+    .CacheOutput(cfg => cfg.Expire(TimeSpan.FromHours(2)))
     .AddResponseCacheHeader(cacheExpireTimes)
     .WithName("游戏版本")
     .WithDescription("获取API对应的明日方舟终末地游戏版本")
@@ -91,7 +89,7 @@ app.MapGet("/version", () => Results.TextAsFile(gameVersion, "version.txt", $"{g
 
 app.MapGet("/table", () => Results.JsonAsFile(tables.TableNames, 
         fileName: "tables.json", 
-        etag: $"{gameVersion}-tables"))
+        etag: $"{bootstrapper.CurrentVersion}-tables"))
     .CacheOutput()
     .AddResponseCacheHeader(cacheExpireTimes)
     .WithName("数据表列表")
@@ -104,7 +102,7 @@ app.MapGet("/table/{table}", ([FromRoute] string table) =>
     var data = tables.GetTableKeys(table);
     return Results.JsonAsFile(data, 
         fileName: $"{table}_keys.json", 
-        etag: $"{gameVersion}-{table}");
+        etag: $"{bootstrapper.CurrentVersion}-{table}");
 }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("数据表键列表")
     .WithDescription("获取指定数据表的所有键值列表")
@@ -116,7 +114,7 @@ app.MapGet("/table/{table}/brief", ([FromRoute] string table) =>
     
     return Results.JsonAsFile(tables.TableBriefItems(table),
         fileName: $"{table}_brief.json",
-        etag: $"{gameVersion}-{table}-brief");
+        etag: $"{bootstrapper.CurrentVersion}-{table}-brief");
 }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("数据表摘要")
     .WithDescription("获取指定数据表的摘要信息，仅部分表支持，如果返回404则是不支持")
@@ -128,7 +126,7 @@ app.MapGet("/table/{table}/all", ([FromRoute] string table) =>
     
     return Results.JsonAsFile(tables.GetTableAllData(table),
         fileName: $"{table}.json",
-        etag: $"{gameVersion}-{table}-all");
+        etag: $"{bootstrapper.CurrentVersion}-{table}-all");
 }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("数据表完整数据")
     .WithDescription("获取指定数据表的完整数据")
@@ -140,13 +138,13 @@ app.MapGet("/table/{table}/{key}", ([FromRoute] string table, [FromRoute] string
     var data = tables.GetTableValue(table, key);
     return Results.JsonAsFile(data, 
         fileName: $"{table}_{key}.json", 
-        etag: $"{gameVersion}-{table}-{key}");
+        etag: $"{bootstrapper.CurrentVersion}-{table}-{key}");
 }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("数据表单条记录")
     .WithDescription("获取指定数据表中指定键的单条记录数据")
     .WithTags("DataTable");
 
-app.MapGet("/i18n", () => Results.JsonAsFile(i18N.TableNames, "i18n.json", $"{gameVersion}-i18n"))
+app.MapGet("/i18n", () => Results.JsonAsFile(I18N().TableNames, "i18n.json", $"{bootstrapper.CurrentVersion}-i18n"))
     .WithName("国际化语言列表")
     .WithDescription("获取所有可用的国际化语言列表")
     .WithTags("I18n");
@@ -157,7 +155,7 @@ app.MapGet("/i18n/search/{searchTables}/{*criteria}", ([FromRoute] string criter
     {
         var tableSet = searchTables == "all" ? null : new HashSet<string>(searchTables.Split(','));
         var tablesStr = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(tableSet ?? [])));
-        var etag = $"{gameVersion}-i18n-search-{Convert.ToBase64String(Encoding.UTF8.GetBytes(criteria))}-{tablesStr}";
+        var etag = $"{bootstrapper.CurrentVersion}-i18n-search-{Convert.ToBase64String(Encoding.UTF8.GetBytes(criteria))}-{tablesStr}";
         var searchService = app.Services.GetRequiredService<I18nSearchService>();
         var results = searchService.Search(criteria, tableSet);
         return Results.JsonAsFile(results,
@@ -175,21 +173,21 @@ app.MapGet("/i18n/search/{searchTables}/{*criteria}", ([FromRoute] string criter
 
 app.MapGet("/i18n/{locale}/{key}", ([FromRoute] string locale, [FromRoute] string key) =>
 {
-    if (!i18N.HasTable(locale)) return Results.NotFound();
-    var data = i18N.GetTableValue(locale, key);
+    if (!I18N().HasTable(locale)) return Results.NotFound();
+    var data = I18N().GetTableValue(locale, key);
     return data is null
         ? Results.NotFound()
         : Results.File(Encoding.UTF8.GetBytes($"{data}"),
             contentType: "text/plain",
             lastModified: DateTimeOffset.MinValue,
-            entityTag: new EntityTagHeaderValue($"\"{gameVersion}-{locale}-{key}\""));
+            entityTag: new EntityTagHeaderValue($"\"{bootstrapper.CurrentVersion}-{locale}-{key}\""));
 }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("国际化文本查询")
     .WithDescription("根据语言和键值获取对应的国际化文本")
     .WithTags("I18n");
 
 app.MapGet("/vfs", () 
-        => Results.JsonAsFile(vfsDir.BlockTypes, $"vfs.json", $"{gameVersion}-vfs"))
+        => Results.JsonAsFile(vfsDir.BlockTypes, $"vfs.json", $"{bootstrapper.CurrentVersion}-vfs"))
     .CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("VFS块类型列表")
     .WithDescription("获取虚拟文件系统中所有可用的块类型")
@@ -199,7 +197,7 @@ app.MapGet("/vfs/Bundle/tree/{*folder}", ([FromRoute] string? folder) => vfsDir.
     ? Results.NotFound()
     : Results.JsonAsFile(manifest.GetFolders(folder ?? ""),
         fileName: $"vfs_tree_{(folder ?? "").Replace('/', '_')}.json",
-        etag: $"{gameVersion}-tree-{folder}")).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
+        etag: $"{bootstrapper.CurrentVersion}-tree-{folder}")).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("Bundle目录树")
     .WithDescription("获取指定目录下的Bundle文件夹结构")
     .WithTags("Assets");
@@ -208,7 +206,7 @@ app.MapGet("/vfs/Bundle/files/{*folder}", ([FromRoute] string? folder) => vfsDir
     ? Results.NotFound()
     : Results.JsonAsFile(manifest.GetFiles(folder), 
         fileName: $"vfs_files_{(folder ?? "").Replace('/', '_')}.json",
-        etag: $"{gameVersion}-files-{folder}")).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
+        etag: $"{bootstrapper.CurrentVersion}-files-{folder}")).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("Bundle文件列表")
     .WithDescription("获取指定目录下的所有Bundle文件列表")
     .WithTags("Assets");
@@ -230,7 +228,7 @@ app.MapGet("/vfs/Bundle/file/{*file}", ([FromRoute] string? file) =>
         bundleFileInfo.Extract(bundleBlock, assetInfo), 
         mineType, 
         fileDownloadName: $"{fileName}",
-        entityTag: new EntityTagHeaderValue($"\"{gameVersion}-{assetInfo.Path}-{md5}\""));
+        entityTag: new EntityTagHeaderValue($"\"{bootstrapper.CurrentVersion}-{assetInfo.Path}-{md5}\""));
 }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("Bundle文件提取")
     .WithDescription("从Bundle中提取指定的单个文件")
@@ -247,7 +245,7 @@ vfsDir.Manifest is not { } manifest  || query is not { Length: > 0 }
 
 app.MapGet("/vfs/extractable_types",
     () => Results.JsonAsFile(
-        extractableTypes, "extractable_types.json", $"{gameVersion}-{extractableTypesStr}"))
+        extractableTypes, "extractable_types.json", $"{bootstrapper.CurrentVersion}-{extractableTypesStr}"))
     .CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("可提取文件类型")
     .WithDescription("获取所有支持提取的文件类型列表")
@@ -259,9 +257,11 @@ app.MapGet("/vfs/{blockType}", ([FromRoute] string blockType) =>
         ? Results.NotFound() 
         : Results.JsonAsFile(vfsBlockType.Files,
             fileName: $"vfs_bundle_{(blockType)}.json",
-            etag: $"{gameVersion}-{blockType}")).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
+            etag: $"{bootstrapper.CurrentVersion}-{blockType}")).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("VFS块文件列表")
     .WithDescription("获取指定VFS块类型下的所有文件列表")
     .WithTags("Assets");
 
 app.Run();
+return;
+I18NTableList I18N() => tables.I18nTables;

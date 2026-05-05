@@ -1,8 +1,9 @@
 using System.Text;
+using System.Text.Json;
 
 namespace TianShiTools.Database.Api.Endfield.GameVersion;
 
-public class IndexJsonContentDecrypter
+public static class IndexJsonContentDecrypter
 {
     private const string LegacyMasterKey = "Assets/Beyond/DynamicAssets/";
     private const string IndexMasterKey = "Assets/Beyond/DynamicAssets/Gameplay/UI/Fonts/";
@@ -16,7 +17,7 @@ public class IndexJsonContentDecrypter
     /// <summary>
     /// Decrypts encrypted index JSON bytes into first-stage plain bytes.
     /// </summary>
-    public static byte[] DecryptFirstStage(byte[] encryptedJsonData)
+    private static byte[] DecryptFirstStage(byte[] encryptedJsonData)
     {
         if (encryptedJsonData is not { Length: > 0 })
             throw new ArgumentNullException(nameof(encryptedJsonData));
@@ -30,7 +31,7 @@ public class IndexJsonContentDecrypter
         {
             decoded = Convert.FromBase64String(base64Text);
         }
-        catch (FormatException ex)
+        catch (FormatException)
         {
             decoded = encryptedJsonData;
         }
@@ -48,7 +49,7 @@ public class IndexJsonContentDecrypter
     /// <summary>
     /// Attempts to decode first-stage bytes as strict UTF-8 JSON text.
     /// </summary>
-    public static bool TryDecodeUtf8Json(byte[] firstStageBytes, out string jsonText)
+    private static bool TryDecodeUtf8Json(byte[] firstStageBytes, out string jsonText)
     {
         jsonText = string.Empty;
         if (firstStageBytes is not { Length: > 0 })
@@ -90,5 +91,16 @@ public class IndexJsonContentDecrypter
 
         var first = bytes[i];
         return first is (byte)'{' or (byte)'[';
+    }
+
+    public static async ValueTask<VfsIndex> Parse(Stream stream, CancellationToken cancellationToken = default)
+    {
+        using var ms = new MemoryStream();
+        await stream.CopyToAsync(ms, cancellationToken);
+        var data = ms.ToArray();
+
+        return TryDecodeUtf8Json(DecryptFirstStage(data), out var text) 
+            ? JsonSerializer.Deserialize<VfsIndex>(text) 
+            : throw new Exception("Failed to parse index JSON");
     }
 }

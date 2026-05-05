@@ -220,7 +220,7 @@ else
         _isLoaded = false;
         await InvokeAsync(StateHasChanged);
         _character = await Characters.GetValueAsync(CharacterId);
-        _tags = await CharTags.GetValueAsync(CharacterId);
+        _tags = await CharTags.GetValueAsync(_character.RealCharacterId);
         _growth = await Growths.GetValueAsync(CharacterId);
         _wpnRecommend = await WpnRecommendations.GetValueAsync(CharacterId);
         _prof = await Professions.GetValueAsync($"{(int)Character.profession}");

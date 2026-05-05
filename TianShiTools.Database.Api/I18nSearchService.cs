@@ -6,7 +6,7 @@ using TianShiTools.Database.Endfield.Data;
 namespace TianShiTools.Database.Api;
 
 
-public class I18nSearchService(I18NTableList i18N, GenericTableFactory factory)
+public class I18nSearchService(TableManager table)
 {
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(5);
 
@@ -32,11 +32,11 @@ public class I18nSearchService(I18NTableList i18N, GenericTableFactory factory)
     private HashSet<long> SearchI18NTables(Regex regex)
     {
         var matchedIds = new HashSet<long>();
-        foreach (var locale in i18N.TableNames)
+        foreach (var locale in table.I18nTables.TableNames)
         {
-            foreach (var key in i18N.GetTableKeys(locale))
+            foreach (var key in table.I18nTables.GetTableKeys(locale))
             {
-                var value = i18N.GetTableValue(locale, key);
+                var value = table.I18nTables.GetTableValue(locale, key);
                 if (value?.ToString() is not { } text || !regex.IsMatch(text)) continue;
                 
                 var id = long.Parse(key);
@@ -54,27 +54,26 @@ public class I18nSearchService(I18NTableList i18N, GenericTableFactory factory)
     private IEnumerable<I18nAnalysisResult> SearchDataTables(HashSet<long> matchedIds, IReadOnlySet<string>? tables = null)
     {
         var results = new List<I18nAnalysisResult>();
-        var tableNames = tables?.Any() == true ? tables : factory.AllTableNames;
+        var tableNames = tables?.Any() == true ? tables : table.TableNames;
 
         foreach (var tableName in tableNames)
         {
-            if (!factory.TryExtractRawValue(tableName, out var rawJson))
+            if (!table.GenericFactory.TryGetGenericValue(tableName, out var genericTable))
                 continue;
 
-            SearchI18NRefsInJson(rawJson, tableName, matchedIds, results);
+            SearchI18NRefsInJson(genericTable, tableName, matchedIds, results);
         }
 
         return results;
     }
 
-    private static void SearchI18NRefsInJson(string json, string tableName,
+    private static void SearchI18NRefsInJson(GenericTable dataTable, string tableName,
         HashSet<long> matchedIds, List<I18nAnalysisResult> results)
     {
-        using var doc = JsonDocument.Parse(json);
-        foreach (var property in doc.RootElement.EnumerateObject())
+        foreach (var (key, value) in dataTable.AsEnumerable())
         {
-            SearchInElement(property.Value, $"$.{property.Name}",
-                tableName, property.Name, matchedIds, results);
+            SearchInElement(value, $"$.{key}",
+                tableName, key, matchedIds, results);
         }
     }
 

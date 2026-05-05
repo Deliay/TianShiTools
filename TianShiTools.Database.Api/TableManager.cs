@@ -1,44 +1,72 @@
+using System.Text.Json;
+using Microsoft.Extensions.Caching.Memory;
+using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.Database.Api.Endfield;
 
 namespace TianShiTools.Database.Api;
 
-public class TableManager(GenericTableFactory genericFactory, IEnumerable<IDataTableInFile> dataTables)
+public class TableManager(VfsDirectory vfs)
 {
-    private readonly Dictionary<string, IDataTableInFile> _tableMap = dataTables
-        .ToDictionary(t => t.GetType().Name, t => t);
+    private IServiceProvider? _serviceProvider;
+
+    public GenericTableFactory GenericFactory => _serviceProvider!.GetRequiredService<GenericTableFactory>();
     
-    public IEnumerable<string> TableNames => _tableMap.Keys;
+    public void Initialize()
+    {
+        if (_serviceProvider is not null)
+        {
+            _serviceProvider = null;
+            GC.Collect();
+        }
+        
+        IServiceCollection services = new ServiceCollection();
+        
+        services.AddDataTables();
+        services.AddSingleton(vfs);
+        services.AddMemoryCache();
+        
+        _serviceProvider = services.BuildServiceProvider();
+    }
+
+    public IEnumerable<T> ResolveTable<T>()
+    {
+        return _serviceProvider!.GetServices<T>();
+    }
+    
+    public I18NTableList I18nTables => _serviceProvider!.GetRequiredService<I18NTableList>();
+    
+    public IEnumerable<string> TableNames => GenericFactory.AllTableNames;
 
     public IEnumerable<object> GetTableValues(string tableName)
     {
-        if (_tableMap.TryGetValue(tableName, out var table)) return table.Values;
-        if (genericFactory.TryGetValue(tableName, out var generic)) return generic.Values;
+        if (GenericFactory.TryGetValue(tableName, out var generic)) return generic.Values;
         throw new FileNotFoundException();
     }
     
+    public GenericTable GetGenericTable(string tableName)
+        => GenericFactory.TryGetGenericValue(tableName, out var generic) ? generic : throw new ArgumentOutOfRangeException(nameof(tableName));
+    
     public IEnumerable<string> GetTableKeys(string tableName)
     {
-        if (_tableMap.TryGetValue(tableName, out var table)) return table.Keys;
-        if (genericFactory.TryGetValue(tableName, out var generic)) return generic.Keys;
+        if (GenericFactory.TryGetValue(tableName, out var generic)) return generic.Keys;
         return [];
     }
 
     public bool HasTable(string tableName)
     {
-        return _tableMap.ContainsKey(tableName) || genericFactory.ContainsKey(tableName);
+        return GenericFactory.ContainsKey(tableName);
     }
 
     public object? GetTableValue(string tableName, string key)
     {
-        if (_tableMap.TryGetValue(tableName, out var table)) return table.GetTableValue(key);
-        if (genericFactory.TryGetValue(tableName, out var generic)) return generic.GetTableValue(key);
+        if (GenericFactory.TryGetValue(tableName, out var generic)) return generic.GetTableValue(key);
         return null;
     }
-    
+
     public Dictionary<string, object> GetTableAllData(string tableName)
     {
-        var table = _tableMap.TryGetValue(tableName, out var value) ? value 
-            : genericFactory.TryGetValue(tableName, out var generic) ? generic
+        var table = GenericFactory.TryGetValue(tableName, out var generic) 
+            ? generic
             : throw new FileNotFoundException();
 
         return table.Keys.Zip(table.Values)
