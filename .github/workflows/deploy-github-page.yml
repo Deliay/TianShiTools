@@ -34,9 +34,12 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Set release date
+        run: echo "RELEASE_DATE=$(date --rfc-3339=date)" >> ${GITHUB_ENV}
+
       - name: Build Project
         env:
-          suffix: "${{github.ref_name}}"
+          suffix: "${{github.ref_name}}-${{env.RELEASE_DATE}}"
         run: dotnet publish -c Release
         working-directory: ./TianShiTools.Web.WebAssembly
 
