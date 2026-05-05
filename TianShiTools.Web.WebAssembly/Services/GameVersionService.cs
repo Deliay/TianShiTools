@@ -15,7 +15,7 @@ public class GameVersionService(
 
         if (storedVersion != currentVersion)
         {
-            await js.InvokeVoidAsync("window.zidb.clear");
+            await js.InvokeVoidAsync("globalThis.zidb.clear");
             await storage.SetStoredGameVersionAsync(currentVersion);
         }
     }

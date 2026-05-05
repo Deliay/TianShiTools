@@ -1,6 +1,7 @@
-@inject CommonTableService CommonTables
 @inject NetworkDataTable<ItemTable, ItemData> Items
 @inject NetworkDataTable<UsableItemChestTable, UsableItemChestTableData> ItemChests
+@inject NetworkDataTable<SystemJumpTable, SystemJumpTableData> JumpTable
+
 <FluentOverlay Visible="ShowTips" OnClose="OnCloseCallback" Transparent="false" PreventScroll="true" FullScreen="true">
     @if (_isLoaded)
     {
@@ -92,11 +93,6 @@
     private IReadOnlyDictionary<string, SystemJumpTableData> _jumpMap = new Dictionary<string, SystemJumpTableData>();
     private UsableItemChestTableData _itemChests;
 
-    protected override async Task OnInitializedAsync()
-    {
-        _jumpMap = await CommonTables.GetJumpTableAsync();
-    }
-
     protected override async Task OnParametersSetAsync()
     {
         _isLoaded = false;
@@ -105,6 +101,9 @@
         {
             _itemChests = await ItemChests.GetValueAsync(ItemId);
         }
+        _jumpMap = await _item.obtainWayIds.ToAsyncEnumerable()
+            .Select(async (id, ct) => await JumpTable.GetValueAsync(id, ct))
+            .ToDictionaryAsync(i => i.id, i => i);
 
         _isLoaded = true;
         await InvokeAsync(StateHasChanged);

@@ -21,7 +21,7 @@ public class IndexedDbNetworkStorage(IJSRuntime js, NetworkExplorer explorer) : 
     public async ValueTask<T?> GetAsync<T>(string key, CancellationToken cancellationToken = default)
     {
         var prefixedKey = await GetPrefixAsync(cancellationToken) + "/" + key;
-        var json = await js.InvokeAsync<string?>("window.zidb.getItem", prefixedKey);
+        var json = await js.InvokeAsync<string?>("globalThis.zidb.getItem", prefixedKey);
         if (json is null) return default;
         return JsonSerializer.Deserialize<T>(json);
     }
@@ -29,7 +29,7 @@ public class IndexedDbNetworkStorage(IJSRuntime js, NetworkExplorer explorer) : 
     public async ValueTask<HashSet<string>> GetKeysAsync(string category, CancellationToken cancellationToken = default)
     {
         var prefix = await GetPrefixAsync(cancellationToken) + "/" + category + "/";
-        var keys = await js.InvokeAsync<string[]>("window.zidb.getAllKeys", prefix);
+        var keys = await js.InvokeAsync<string[]>("globalThis.zidb.getAllKeys", prefix);
         var result = new HashSet<string>();
         foreach (var key in keys)
         {
@@ -45,25 +45,25 @@ public class IndexedDbNetworkStorage(IJSRuntime js, NetworkExplorer explorer) : 
     {
         var prefixedKey = await GetPrefixAsync(cancellationToken) + "/" + key;
         var json = JsonSerializer.Serialize(value);
-        await js.InvokeVoidAsync("window.zidb.setItem", prefixedKey, json);
+        await js.InvokeVoidAsync("globalThis.zidb.setItem", prefixedKey, json);
     }
 
     public async ValueTask<bool> ContainsKeyAsync(string key, CancellationToken cancellationToken = default)
     {
         var prefixedKey = await GetPrefixAsync(cancellationToken) + "/" + key;
-        var result = await js.InvokeAsync<string?>("window.zidb.getItem", prefixedKey);
+        var result = await js.InvokeAsync<string?>("globalThis.zidb.getItem", prefixedKey);
         return result is not null;
     }
 
     public async ValueTask<string?> GetStoredGameVersionAsync()
     {
-        var json = await js.InvokeAsync<string?>("window.zidb.getItem", "_game_version");
+        var json = await js.InvokeAsync<string?>("globalThis.zidb.getItem", "_game_version");
         return json is null ? null : JsonSerializer.Deserialize<string>(json);
     }
 
     public async ValueTask SetStoredGameVersionAsync(string version)
     {
         var json = JsonSerializer.Serialize(version);
-        await js.InvokeVoidAsync("window.zidb.setItem", "_game_version", json);
+        await js.InvokeVoidAsync("globalThis.zidb.setItem", "_game_version", json);
     }
 }

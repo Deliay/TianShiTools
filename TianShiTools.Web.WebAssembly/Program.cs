@@ -1,3 +1,4 @@
+using BlazorWorker.Core;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -18,8 +19,8 @@ builder.Services.AddSingleton<GameVersionService>();
 
 builder.Services.AddMemoryCache();
 builder.Services.AddFluentUIComponents();
-builder.Services.AddSingleton<CommonTableService>();
 builder.Services.AddSingleton<UpgradeCalculatorService>();
+builder.Services.AddWorkerFactory();
 
 var app = builder.Build();
 

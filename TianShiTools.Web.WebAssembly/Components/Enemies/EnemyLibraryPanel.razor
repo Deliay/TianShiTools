@@ -1,5 +1,4 @@
 @inject NetworkDataTable<WikiGroupTable, WikiGroupList> WikiGroupTable
-@inject CommonTableService CommonTables
 @inject KnownNetworkTextTable Texts
 
 <FluentStack Orientation="Orientation.Vertical">
@@ -28,10 +27,8 @@
     protected override async Task OnInitializedAsync()
     {
         // 默认选中所有 Enemy 类型
-        var allTypes = await CommonTables.GetEnemyTypeTableAsync();
-        EnemyTypes = allTypes.Keys
-            .Select(int.Parse)
-            .Select(i => (EnemyType)i)
+        EnemyTypes = Enum.GetValues<EnemyType>()
+            .Select(i => i)
             .Order();
         
         // 默认选中所有 Wiki 分组

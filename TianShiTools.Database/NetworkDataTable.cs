@@ -1,4 +1,3 @@
-using System.ComponentModel.Design;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -164,6 +163,22 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
         }
     }
 
+    public async ValueTask PreCache(CancellationToken cancellationToken = default)
+    {
+        var cacheKey = "pre-cache-" + GetTableName();
+        if (await storage.ContainsKeyAsync(cacheKey, cancellationToken)) return;
+        
+        var items = await GetAllAsync(cancellationToken);
+
+        await storage.PutAsync(cacheKey, items, cancellationToken);
+        foreach (var keyValuePair in items)
+        {
+            var pathKey = GetTableKeyPath(keyValuePair.Key);
+            await storage.PutAsync(pathKey, keyValuePair.Value, cancellationToken);
+        }
+        await storage.PutAsync(cacheKey, true, cancellationToken);
+    }
+
     public async ValueTask<IReadOnlyDictionary<string, TData>> GetAllAsync(
         CancellationToken cancellationToken = default)
     {
@@ -180,10 +195,7 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
             return (await cache.GetOrCreateAsync(cacheKey, async (_) =>
             {
                 var result = await client.GetFromJsonAsync<Dictionary<string, TData>>($"table/{TableName}/all", cancellationToken);
-                if (result is not null)
-                {
-                    await storage.PutAsync(cacheKey, result, cancellationToken);
-                }
+                await storage.PutAsync(cacheKey, result, cancellationToken);
                 return result;
             }, _cacheOptions))!;
         }

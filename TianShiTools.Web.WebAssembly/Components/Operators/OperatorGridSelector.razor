@@ -1,5 +1,5 @@
 @inject NetworkDataTable<CharacterTable, Character> CharacterTable
-@inject CommonTableService CommonTable
+@inject NetworkDataTable<CharProfessionTable, CharProfession> ProfessionTable
 
 <GroupedList
     TItem="Character"
@@ -56,7 +56,7 @@
             .Where(d => SubAttrTypes is null || SubAttrTypes.Contains(d.subAttrType))
             .Where(d => ExcludedCharacterIds is null || !ExcludedCharacterIds.Contains(d.charId));
 
-        _professions = await CommonTable.GetCharProfessionTableAsync(); 
+        _professions = await ProfessionTable.GetAllAsync(); 
     }
 
     private static string CardStyle(in Character data) 

@@ -4,7 +4,7 @@ using TianShiTools.Database.Endfield.Data;
 
 namespace TianShiTools.Web.WebAssembly.Services;
 
-public class CommonTableService(
+public class CommonTableServicedeprecated(
     NetworkDataTable<CharBattleTagTable, I18nRef> battleTagsTable,
     NetworkDataTable<SystemJumpTable, SystemJumpTableData> jumpTableTable,
     NetworkDataTable<CharProfessionTable, CharProfession> professionTable,
@@ -14,7 +14,6 @@ public class CommonTableService(
     NetworkDataTable<DisplayEnemyTypeTable, DisplayEnemyTypeData> enemyTypeTable,
     NetworkDataTable<RewardTable, RewardTableData> rewardTable,
     NetworkDataTable<ItemTable, ItemData> itemTable,
-    NetworkDataTable<CharacterTable, Character> characterTable,
     NetworkDataTable<WeaponBasicTable, WeaponBasicData> weaponTable,
     NetworkDataTable<EnemyTable, EnemyData> enemyTable,
     IMemoryCache cache)
@@ -28,8 +27,8 @@ public class CommonTableService(
     private static readonly string EnemyTypeTableKey = "common_enemyTypeTable";
     private static readonly string RewardTableKey = "common_rewardTable";
     private static readonly string ItemTableKey = "common_itemTable";
-    private static readonly string CharacterTableKey = "common_characterTable";
     private static readonly string WeaponTableKey = "common_weaponTable";
+    private static readonly string WeaponBriefTableKey = "common_weaponBriefTable";
     private static readonly string EnemyTableKey = "common_enemyTable";
 
     private readonly MemoryCacheEntryOptions _cacheOptions = new()
@@ -86,6 +85,11 @@ public class CommonTableService(
     public async ValueTask<IReadOnlyDictionary<string, WeaponBasicData>> GetWeaponAsync()
     {
         return (await cache.GetOrCreateAsync(WeaponTableKey, async _ => await weaponTable.GetAllAsync(), _cacheOptions))!;
+    }
+
+    public async ValueTask<IEnumerable<WeaponBasicData>> GetWeaponBriefAsync()
+    {
+        return (await cache.GetOrCreateAsync(WeaponBriefTableKey, async _ => await weaponTable.GetBriefAllAsync(), _cacheOptions))!;
     }
 
     public async ValueTask<IReadOnlyDictionary<string, EnemyData>> GetEnemyAsync()

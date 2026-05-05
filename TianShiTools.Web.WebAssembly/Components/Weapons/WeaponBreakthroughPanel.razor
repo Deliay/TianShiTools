@@ -1,6 +1,6 @@
 @inject NetworkDataTable<WeaponBreakThroughTemplateTable, WeaponBreakthroughTemplateData> BreakthroughTable
-@inject CommonTableService CommonTables
 @inject KnownNetworkTextTable Texts
+@inject NetworkDataTable<WeaponBasicTable, WeaponBasicData> WeaponTable
 
 @if (_isLoaded)
 {
@@ -59,8 +59,7 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _isLoaded = false;
-        var weapons = await CommonTables.GetWeaponAsync();
-        _weapon = weapons[WeaponId];
+        _weapon = await WeaponTable.GetValueAsync(WeaponId);
         _breakthrough = await BreakthroughTable.GetValueAsync(_weapon.breakthroughTemplateId);
         _isLoaded = true;
     }

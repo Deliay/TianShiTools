@@ -1,5 +1,5 @@
 @inject KnownNetworkTextTable Texts
-@inject CommonTableService CommonTable
+@inject NetworkDataTable<CharProfessionTable, CharProfession> Professions
 
 <FluentAutocomplete TOption="ProfessionType"
                     OnOptionsSearch="OnSearch"
@@ -41,7 +41,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _profTable = await CommonTable.GetCharProfessionTableAsync();
+        _profTable = await Professions.GetAllAsync();
     }
 
     private void OnSearch(OptionsSearchEventArgs<ProfessionType> obj)

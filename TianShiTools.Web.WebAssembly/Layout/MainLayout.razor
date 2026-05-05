@@ -1,10 +1,9 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 
 <FluentLayout>
     <FluentDesignTheme Mode="DesignThemeModes.Dark"></FluentDesignTheme>
-    <FluentHeader>
+    <FluentHeader Style="width: 100%">
         天师工具箱
-        <FluentSpacer/>
     </FluentHeader>
     <FluentStack Class="main" Orientation="Orientation.Horizontal" Width="100%">
         <NavMenu />
@@ -24,6 +23,7 @@
     <FluentFooter>
         <a href="https://blog.fffdan.com" target="_blank">天师工具箱</a>
         <span>@(AssemblyHelper.GetAssemblyVersion())</span>
+        <BackgroundDataLoader />
         <FluentSpacer />
         <a href="mailto:admin@remiliascarlet.com" target="_blank">联系我(admin@remiliascarlet.com)</a>
         <a href="https://learn.microsoft.com/zh-cn/aspnet/core/blazor/?view=aspnetcore-10.0" target="_blank">Powered by ASP.NET Core Blazor</a>

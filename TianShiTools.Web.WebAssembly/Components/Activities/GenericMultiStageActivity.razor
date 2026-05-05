@@ -1,6 +1,6 @@
 @inject NetworkDataTable<ActivityConditionalMultiStageTable, ActivityConditionalMultiStageTableData> StageTable
-@inject CommonTableService CommonTables
 @inject KnownNetworkTextTable Texts
+@inject NetworkDataTable<RewardTable, RewardTableData> RewardTable
 
 @if (_isLoading)
 {
@@ -39,11 +39,10 @@ else if (HasStage)
         {
             StageList = await StageTable.GetValueAsync(ActivityId);
             
-            var rewardDict = await CommonTables.GetRewardTableAsync();
-            AllRewards = StageList.stageList.Values
-                .Where(r => r.rewardId is { Length: > 0 } && rewardDict.ContainsKey(r.rewardId))
-                .SelectMany(r => rewardDict[r.rewardId].itemBundles.Concat(rewardDict[r.rewardId].probItemBundles))
-                .Merge();
+            AllRewards = await StageList.stageList.Values
+                .Select(r => r.rewardId)
+                .ToMergedItemStacks(RewardTable)
+                .ToListAsync();
         }
         _isLoading = false;
     }

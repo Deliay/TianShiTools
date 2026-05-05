@@ -5,6 +5,50 @@ namespace TianShiTools.Web.WebAssembly.Components;
 
 public static class ItemExtensions
 {
+    extension(IEnumerable<string> rewardIds)
+    {
+        public IAsyncEnumerable<ItemStack> ToMergedItemStacks(NetworkDataTable<RewardTable, RewardTableData> table)
+        {
+            return rewardIds.ToAsyncEnumerable()
+                .SelectMany(async (id, ct) =>
+                {
+                    var reward = await table.GetValueAsync(id, ct);
+                    return reward.itemBundles.Concat(reward.probItemBundles);
+                })
+                .Merge();
+        }
+        public ValueTask<(IEnumerable<ItemStack> fixedItems, IEnumerable<ItemStack> probItems)> ToItemStacks(NetworkDataTable<RewardTable, RewardTableData> table)
+        {
+            return rewardIds.ToAsyncEnumerable()
+                .Select(async (id, ct) =>
+                {
+                    var reward = await table.GetValueAsync(id, ct);
+                    return (fixedItems: reward.itemBundles.AsEnumerable(), probItems: reward.probItemBundles.AsEnumerable());
+                })
+                .AggregateAsync((a, b) => (a.Item1.Concat(b.Item1), a.Item2.Concat(b.Item2)));
+        }
+        public IAsyncEnumerable<ItemStack> ToFixedItemStacks(NetworkDataTable<RewardTable, RewardTableData> table)
+        {
+            return rewardIds.ToAsyncEnumerable()
+                .SelectMany(async (id, ct) =>
+                {
+                    var reward = await table.GetValueAsync(id, ct);
+                    return reward.itemBundles.AsEnumerable();
+                })
+                .Merge();
+        }
+        public IAsyncEnumerable<ItemStack> ToProbItemStacks(NetworkDataTable<RewardTable, RewardTableData> table)
+        {
+            return rewardIds.ToAsyncEnumerable()
+                .SelectMany(async (id, ct) =>
+                {
+                    var reward = await table.GetValueAsync(id, ct);
+                    return reward.probItemBundles.AsEnumerable();
+                })
+                .Merge();
+        }
+    }
+    
     extension(IAsyncEnumerable<ItemStack> items)
     {
         public IAsyncEnumerable<ItemStack> Merge()
@@ -13,11 +57,10 @@ public static class ItemExtensions
                 .Select(g => new ItemStack(g.Key, g.Sum(i => i.count)));
         }
 
-        public IAsyncEnumerable<ItemStack> SortByItemRarity(IReadOnlyDictionary<string, ItemData> itemDict)
+        public IAsyncEnumerable<ItemStack> SortByItemRarity(NetworkDataTable<ItemTable, ItemData> table)
         {
             return items
-                .Where(i => itemDict.ContainsKey(i.id))
-                .Select(i => (item: i, itemData: itemDict[i.id]))
+                .Select(async (i, ct) => (item: i, itemData: await table.GetValueAsync(i.id, ct)))
                 .OrderByDescending(i => (i.itemData.rarity, i.itemData.type, i.item.count))
                 .Select(i => i.item);
         }

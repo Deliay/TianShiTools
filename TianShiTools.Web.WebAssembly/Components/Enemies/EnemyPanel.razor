@@ -1,9 +1,10 @@
 @inject NetworkDataTable<EnemyTemplateDisplayInfoTable, EnemyTemplateDisplayInfo> EnemyDisplayInfoTable
 @inject NetworkDataTable<EnemyAbilityDescTable, EnemyAbilityDesc> AbilityDescTable
-@inject CommonTableService CommonTables
 @inject NetworkDataTable<EnemyTagTable, EnemyTagData> EnemyTagTable
 @inject NetworkDataTable<EnemyAttributeTemplateTable, EnemyAttributeTemplateData> EnemyAttrTemplateTable
 @inject NetworkDataTable<AttributeShowConfigTable, AttributeShowConfigList> AttrShowTable
+@inject NetworkDataTable<DisplayEnemyTypeTable, DisplayEnemyTypeData> EnemyTypeTable
+@inject NetworkDataTable<EnemyTable, EnemyData> EnemyTable
 @inject KnownNetworkTextTable Texts
 
 @if (_isLoaded)
@@ -144,7 +145,6 @@ else
     private I18nRef _enemyTypeName;
     private Dictionary<string, EnemyTagData> _enemyTagMap = [];
     private List<EnemyAbilityDesc> _abilityDescs = [];
-    private IReadOnlyDictionary<string, DisplayEnemyTypeData> _enemyTypeTable = new Dictionary<string, DisplayEnemyTypeData>();
 
     private EnemyAttributeTemplateData _attrTemplate;
     private int _selectedLevel = 1;
@@ -155,7 +155,6 @@ else
     private IQueryable<EndfieldAttribute> _levelIndependentDisplayAttrs = Array.Empty<EndfieldAttribute>().AsQueryable();
     private Dictionary<AttributeType, AttributeShowConfigList> _attrShowConfigs = [];
 
-    private EnemyData Enemy => _enemy;
     private EnemyTemplateDisplayInfo DisplayInfo => _displayInfo;
     private Dictionary<string, EnemyTagData> EnemyTagMap => _enemyTagMap;
     private List<EnemyAbilityDesc> AbilityDescs => _abilityDescs;
@@ -246,11 +245,9 @@ else
         _isLoaded = false;
         await InvokeAsync(StateHasChanged);
 
-        _enemyTypeTable = await CommonTables.GetEnemyTypeTableAsync();
-        var enemies = await CommonTables.GetEnemyAsync();
-        _enemy = enemies[EnemyId];
+        _enemy = await EnemyTable.GetValueAsync(EnemyId);
         _displayInfo = await EnemyDisplayInfoTable.GetValueAsync(EnemyId);
-        _enemyTypeName = _enemyTypeTable.TryGetValue($"{_displayInfo.displayType}", out var typeData) ? typeData.name : default;
+        _enemyTypeName = (await EnemyTypeTable.GetValueAsync($"{_displayInfo.displayType}")).name;
 
         // 获取 Enemy 标签
         _enemyTagMap = await _displayInfo.tags.ToAsyncEnumerable()

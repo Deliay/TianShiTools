@@ -1,5 +1,5 @@
 @inject NetworkDataTable<SkillPatchTable, SkillData> Skills
-@inject CommonTableService CommonTables
+@inject NetworkDataTable<WeaponBasicTable, WeaponBasicData> WeaponTable
 @inject KnownNetworkTextTable Texts
 
 @if (_weapon != null && _isLoaded)
@@ -53,8 +53,7 @@
     {
         _isLoaded = false;
         await InvokeAsync(StateHasChanged);
-        var weapons = await CommonTables.GetWeaponAsync();
-        _weapon = weapons[WeaponId];
+        _weapon = await WeaponTable.GetValueAsync(WeaponId);
         _skillPatchDataMap = await Weapon.weaponSkillList.ToAsyncEnumerable()
             .Select(async (skill, ct) => (skill, await Skills.GetValueAsync(skill, ct)))
             .ToDictionaryAsync(kv => kv.skill, kv => kv.Item2);

@@ -6,13 +6,15 @@ namespace TianShiTools.Web.WebAssembly.Services;
 
 public class UpgradeCalculatorService(
     NetworkDataTable<CharGrowthTable, CharacterGrowth> growths,
-    CommonTableService commonTableService,
+    NetworkDataTable<CharLevelUpTable, CharacterLevelUp> charLevelUp,
     NetworkDataTable<WeaponUpgradeTemplateSumTable, WeaponUpgradeTemplateSumData> weaponUpgradeSumTable,
+    NetworkDataTable<WeaponBasicTable, WeaponBasicData> weaponTable,
+    NetworkDataTable<ItemTable, ItemData> itemTable,
     NetworkDataTable<WeaponBreakThroughTemplateTable, WeaponBreakthroughTemplateData> weaponBreakthroughTable)
 {
     public async ValueTask<IEnumerable<ItemStack>> GetOperatorResourcesAsync(OperatorUpgradePlan plan)
     {
-        var charLevelUpTable = await commonTableService.GetCharLevelUpTableKeyAsync();
+        var charLevelUpTable = await charLevelUp.GetAllAsync();
         var growth = await growths.GetValueAsync(plan.CharacterId);
         var skills = growth.skillLevelUp
             .Where(r => plan.SkillGroupLevels.ContainsKey(r.skillGroupId) && plan.SkillGroupLevels[r.skillGroupId] >= r.level)
@@ -38,8 +40,7 @@ public class UpgradeCalculatorService(
 
     public async ValueTask<IEnumerable<ItemStack>> GetWeaponResourcesAsync(WeaponUpgradePlan plan)
     {
-        var weapons = await commonTableService.GetWeaponAsync();
-        var weapon = weapons[plan.WeaponId];
+        var weapon = await weaponTable.GetValueAsync(plan.WeaponId);
         var exp = await weaponUpgradeSumTable.GetValueAsync(weapon.levelTemplateId);
         var breakthrough = await weaponBreakthroughTable.GetValueAsync(weapon.breakthroughTemplateId);
         var breakthroughItems = breakthrough.list.Where(i => i.breakthroughShowLv <= plan.TargetBreakthrough)
@@ -68,10 +69,9 @@ public class UpgradeCalculatorService(
     
     public async Task<IEnumerable<ItemStack>> GetAllResourcesAsync(IEnumerable<IUpgradePlans> plans)
     {
-        var itemDict = await commonTableService.GetItemBriefTableAsync();
         return await GetAllResourcesCoreAsync(plans)
             .SelectMany(i => i)
             .Merge()
-            .SortByItemRarity(itemDict).ToListAsync();
+            .SortByItemRarity(itemTable).ToListAsync();
     }
 }
