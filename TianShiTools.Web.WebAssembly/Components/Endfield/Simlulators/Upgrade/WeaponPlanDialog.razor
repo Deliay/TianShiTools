@@ -1,4 +1,5 @@
 @inject KnownNetworkTextTable Texts
+@inject NetworkDataTable<ItemTable, ItemData> Items
 @inject CommonTableService CommonTables
 @implements IDialogContentComponent<WeaponUpgradePlan?>
 
@@ -72,8 +73,7 @@
         
         if (Content is not null)
         {
-            var items = await CommonTables.GetItemTableAsync();
-            var item = items[Content.WeaponId];
+            var item = await Items.GetValueAsync(Content.WeaponId);
             _weaponName = item.name;
         }
     }

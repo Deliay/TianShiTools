@@ -1,3 +1,4 @@
+@inject NetworkDataTable<ItemTable, ItemData> Items
 @inject CommonTableService CommonTables
 @inject KnownNetworkTextTable Texts
 
@@ -61,8 +62,7 @@ else
     {
         _isLoaded = false;
         await InvokeAsync(StateHasChanged);
-        var items = await CommonTables.GetItemTableAsync();
-        _item = items[WeaponId];
+        _item = await Items.GetValueAsync(WeaponId);
         var weapons = await CommonTables.GetWeaponAsync();
         _weapon = weapons[WeaponId];
         _isLoaded = true;

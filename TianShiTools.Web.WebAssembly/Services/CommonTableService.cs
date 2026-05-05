@@ -77,9 +77,10 @@ public class CommonTableService(
         return (await cache.GetOrCreateAsync(RewardTableKey, async _ => await rewardTable.GetAllAsync(), _cacheOptions))!;
     }
 
-    public async ValueTask<IReadOnlyDictionary<string, ItemData>> GetItemTableAsync()
+    public async ValueTask<IReadOnlyDictionary<string, ItemData>> GetItemBriefTableAsync()
     {
-        return (await cache.GetOrCreateAsync(ItemTableKey, async _ => await itemTable.GetAllAsync(), _cacheOptions))!;
+        return (await cache.GetOrCreateAsync(ItemTableKey, async _ => (await itemTable.GetBriefAllAsync())
+            .ToDictionary(k => k.id, k => k), _cacheOptions))!;
     }
 
     public async ValueTask<IReadOnlyDictionary<string, WeaponBasicData>> GetWeaponAsync()

@@ -1,4 +1,5 @@
 @inject CommonTableService CommonTables
+@inject NetworkDataTable<ItemTable, ItemData> Items
 @inject NetworkDataTable<UsableItemChestTable, UsableItemChestTableData> ItemChests
 <FluentOverlay Visible="ShowTips" OnClose="OnCloseCallback" Transparent="false" PreventScroll="true" FullScreen="true">
     @if (_isLoaded)
@@ -99,7 +100,7 @@
     protected override async Task OnParametersSetAsync()
     {
         _isLoaded = false;
-        _item = (await CommonTables.GetItemTableAsync())[ItemId];
+        _item = await Items.GetValueAsync(ItemId);
         if (await ItemChests.ContainsKeyAsync(ItemId))
         {
             _itemChests = await ItemChests.GetValueAsync(ItemId);

@@ -68,7 +68,7 @@ public class UpgradeCalculatorService(
     
     public async Task<IEnumerable<ItemStack>> GetAllResourcesAsync(IEnumerable<IUpgradePlans> plans)
     {
-        var itemDict = await commonTableService.GetItemTableAsync();
+        var itemDict = await commonTableService.GetItemBriefTableAsync();
         return await GetAllResourcesCoreAsync(plans)
             .SelectMany(i => i)
             .Merge()

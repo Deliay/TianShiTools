@@ -1,5 +1,6 @@
 @inject NetworkDataTable<ActivityTable, ActivityData> Activities
 @inject NetworkDataTable<ActivityConditionalMultiStageTable, ActivityConditionalMultiStageTableData> StageTable
+@inject NetworkDataTable<ItemTable, ItemData> Items
 @inject CommonTableService CommonTables
 @inject NetworkDataTable<CheckInRewardTable, CheckInReward> CheckInRewards
 @inject NetworkDataTable<ActivityTagTable, ActivityTag> ActivityTags
@@ -60,7 +61,7 @@ else
             .ToDictionary(kv => kv.Key, kv => kv.Value);
         
         _rewardDict = await CommonTables.GetRewardTableAsync();
-        _itemDict = await CommonTables.GetItemTableAsync();
+        _itemDict = await Items.GetAllAsync();
         
         ActivityIds = _activitiesCache.Values
             .OrderBy(p => p.type)
