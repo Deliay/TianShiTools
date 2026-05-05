@@ -34,6 +34,7 @@ public static partial class DataTableExtensions
 
         public IServiceCollection AddDataTables()
         {
+            services.AddLogging();
             foreach (var type in EndfieldDataExtensions.GetAllDataTableTypes())
             {
                 services.AddSingleton(type, sp => LoadDataTable(type, sp));
