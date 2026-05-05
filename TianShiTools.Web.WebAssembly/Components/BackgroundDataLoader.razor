@@ -1,0 +1,39 @@
+@using TianShiTools.Web.WebAssembly.Worker
+@inject IWorkerFactory WorkerFactory
+
+@if (_showLoading)
+{
+    <div style="display: flex;">
+        <FluentProgressRing Width="1em"/>
+        <span>@_currentLoadingName</span>
+    </div>
+}
+
+
+@code {
+    private string _currentLoadingName = "";
+    private bool _showLoading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var thisRef = this;
+        var worker = await WorkerFactory.CreateAsync();
+        var service = await worker.CreateBackgroundServiceUsingFactoryAsync<BackgroundLoaderContainer, BackgroundLoader>(
+            factory => factory.Resolve<BackgroundLoader>(),
+            options =>
+            {
+                options.SetEnv("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1");
+            });
+        _showLoading = true;
+        worker.IncomingMessage += async (sender, s) =>
+        {
+            thisRef._currentLoadingName = s;
+            await thisRef.InvokeAsync(StateHasChanged);
+        };
+        await service.RunAsync(s => s.PreCacheCommonTable());
+        _showLoading = false;
+        StateHasChanged();
+    }
+
+
+}

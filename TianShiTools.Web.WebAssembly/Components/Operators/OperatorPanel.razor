@@ -7,7 +7,7 @@
 @inject NetworkDataTable<BlocDataTable, BlocData> Blocs
 @inject NetworkDataTable<CharGrowthTable, CharacterGrowth> Growths
 @inject NetworkDataTable<CharWpnRecommendTable, CharWpnRecommend> WpnRecommendations
-@inject CommonTableService CommonTables
+@inject NetworkDataTable<CharBattleTagTable, I18nRef> BattleTagsTable
 
 @if (_isLoaded)
 {
@@ -230,7 +230,10 @@ else
         var subAttr = await AttributeShowTable.GetValueAsync($"{(int)Character.subAttrType}");
         _subAttr = subAttr.list.First(i => !i.name.IsEmpty).name;
 
-        _battleTagMap = new Dictionary<string, I18nRef>(await CommonTables.GetBattleTagsAsync());
+        
+        _battleTagMap = await _character.charBattleTagIds.ToAsyncEnumerable()
+            .Select(async (t, ct) => (key: t, value: await BattleTagsTable.GetValueAsync(t, ct)))
+            .ToDictionaryAsync(k => k.key, v => v.value);
 
         if (Tags.blocId is { Length: > 0 })
         {

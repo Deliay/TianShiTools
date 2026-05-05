@@ -1,6 +1,6 @@
-@inject NetworkDataTable<WeaponBasicTable, WeaponBasicData> WeaponTable
-@inject CommonTableService CommonTables
+@inject NetworkDataTable<ItemTable, ItemData> Items
 @inject KnownNetworkTextTable Texts
+@inject NetworkDataTable<WeaponBasicTable, WeaponBasicData> WeaponTable
 
 @if (_isLoaded)
 {
@@ -58,7 +58,9 @@ else
     protected override async Task OnInitializedAsync()
     {
         _weapons = await WeaponTable.GetBriefAllAsync();
-        _items = await CommonTables.GetItemBriefTableAsync();
+        _items = await _weapons.ToAsyncEnumerable()
+            .Select(async (w, ct) => await Items.GetValueAsync(w.weaponId, ct))
+            .ToDictionaryAsync(k => k.id, v => v);
         _isLoaded = true;
     }
 

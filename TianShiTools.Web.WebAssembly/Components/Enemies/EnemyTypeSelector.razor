@@ -1,4 +1,3 @@
-@inject CommonTableService CommonTables
 @inject KnownNetworkTextTable Texts
 
 <FluentAutocomplete TOption="EnemyType"
@@ -35,10 +34,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _enemyTypeTable = await CommonTables.GetEnemyTypeTableAsync();
-        _availableTypes = _enemyTypeTable.Keys
-            .Select(int.Parse)
-            .Select(i => (EnemyType)i)
+        _availableTypes = Enum.GetValues<EnemyType>()
             .Order();
     }
 

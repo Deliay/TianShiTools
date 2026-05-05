@@ -1,6 +1,5 @@
 @inject KnownNetworkTextTable Texts
-@inject NetworkDataTable<WeaponBasicTable, WeaponBasicData> Weapons
-@inject CommonTableService CommonTables
+@inject NetworkDataTable<ItemTable, ItemData> Items
 @implements IDialogContentComponent<WeaponUpgradePlan?>
 
 <FluentDialogHeader>
@@ -73,8 +72,7 @@
         
         if (Content is not null)
         {
-            var items = await CommonTables.GetItemBriefTableAsync();
-            var item = items[Content.WeaponId];
+            var item = await Items.GetValueAsync(Content.WeaponId);
             _weaponName = item.name;
         }
     }

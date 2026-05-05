@@ -22,6 +22,8 @@
     <PackageReference Include="Microsoft.DotNet.HotReload.WebAssembly.Browser" />
     <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" />
     <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components.Icons" />
+    <PackageReference Include="Tewr.BlazorWorker.BackgroundService" />
+    <PackageReference Include="Tewr.BlazorWorker.Extensions.JSRuntime" />
   </ItemGroup>
 
   <ItemGroup>
