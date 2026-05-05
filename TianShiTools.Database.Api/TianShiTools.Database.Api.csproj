@@ -8,6 +8,7 @@
 
     <ItemGroup>
         <PackageReference Include="CommunityToolkit.Aspire.Minio.Client" />
+        <PackageReference Include="Cronos" />
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
         <PackageReference Include="Scalar.AspNetCore" />
     </ItemGroup>

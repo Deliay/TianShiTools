@@ -18,6 +18,15 @@ public class GenericTableFactory(VfsDirectory vfs, IMemoryCache cache)
     
     public bool TryGetValue(string tableName, [NotNullWhen(true)]out IDataTableInFile? table)
     {
+        var result = TryGetGenericValue(tableName, out var genericTable);
+        table = genericTable;
+
+        return result;
+    }
+
+    
+    public bool TryGetGenericValue(string tableName, [NotNullWhen(true)]out GenericTable? table)
+    {
         var block = vfs[EVFSBlockType.Table];
         var result = block.TryGetFile($"Data/TableCfg/{tableName}.bytes", out var vfsFile);
         if (result)
@@ -35,28 +44,6 @@ public class GenericTableFactory(VfsDirectory vfs, IMemoryCache cache)
             }, _cacheEntryOptions);
         }
 
-        return result;
-    }
-
-    public bool TryExtractRawValue(string tableName, [NotNullWhen(true)]out string? table)
-    {
-        var block = vfs[EVFSBlockType.Table];
-        var result = block.TryGetFile($"Data/TableCfg/{tableName}.bytes", out var vfsFile);
-
-        if (result)
-        {
-            table = cache.GetOrCreate($"generic_table_raw_{tableName}", (_) =>
-            {
-                using var rawStream = block.OpenVfsFulfilledStream(vfsFile);
-                using var br = new BinaryReader(rawStream);
-                return SparkBufferDumper.Decrypt(br);
-            }, _cacheEntryOptions);
-
-        }
-        else
-        {
-            table = null;
-        }
         return result;
     }
 

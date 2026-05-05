@@ -1,0 +1,233 @@
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using Cronos;
+using TianShiTools.AssetBundle.Vfs;
+using TianShiTools.Database.Api.Endfield.GameVersion;
+
+namespace TianShiTools.Database.Api.Endfield;
+
+public partial class VfsBoostrapService(
+    GameVersionService versionService, 
+    VfsDirectory vfs,
+    TableManager table,
+    ILogger<VfsBoostrapService> logger)
+{
+    private static readonly CronExpression CronExpr = CronExpression.Parse("0 */2 * * *");
+
+    private static readonly HttpClient Client = new();
+
+    public static DateTimeOffset NextCheckUpdate => CronExpr.GetNextOccurrence(DateTimeOffset.UtcNow, TimeZoneInfo.Utc)
+                                          ?? throw new InvalidOperationException("Cron expression is invalid");
+
+    public string CurrentVersion { get; private set; } = "";
+
+    private static readonly SemaphoreSlim Semaphore = new(1);
+
+    
+    private static readonly Dictionary<string, IndexFile> _streamAssetsIndexes = [];
+
+    private static bool TryLookupInStreamAssetsIndexes(string name, out IndexFile index)
+    {
+        return _streamAssetsIndexes.TryGetValue(name, out index);
+    }
+
+    private static void IndexIndexFile(VfsIndex index)
+    {
+        foreach (var indexFile in index.files)
+        {
+            _streamAssetsIndexes.Add(indexFile.name, indexFile);
+        }
+    }
+    
+    private static async Task InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        _streamAssetsIndexes.Clear();
+        var path = Path.Combine(Environment.EndfieldDirectory, "StreamingAssets");
+        var initialStream = File.OpenRead(Path.Combine(path, "index_initial.json"));
+        var initial = await IndexJsonContentDecrypter.Parse(initialStream, cancellationToken);
+        IndexIndexFile(initial);
+        var mainStream = File.OpenRead(Path.Combine(path, "index_main.json"));
+        var main = await IndexJsonContentDecrypter.Parse(mainStream, cancellationToken);
+        IndexIndexFile(main);
+    }
+
+    private static Func<string, Task<Stream>> GetDownloader(string path)
+    {
+        return (file) => Client.GetStreamAsync($"{path}/{file}");
+    }
+
+    private static async Task<bool> ChecksumCoreAsync(string md5, string filePath, CancellationToken cancellationToken = default)
+    {
+        
+        await using var fileStream = File.OpenRead(filePath);
+        var currentMd5Raw = await MD5.HashDataAsync(fileStream, cancellationToken);
+        var currentMd5 = Convert.ToHexStringLower(currentMd5Raw);
+
+        return currentMd5 == md5;
+    }
+
+    private static async Task<bool> ChecksumAsync(IndexFile file, CancellationToken cancellationToken = default)
+    {
+        var persistentPath = Path.Combine(Environment.EndfieldDirectory, "Persistent", file.name);
+        var streamingAssetsPath = Path.Combine(Environment.EndfieldDirectory, "StreamingAssets", file.name);
+        var existsInPersistent = File.Exists(persistentPath);
+        var existsInStreaming = File.Exists(streamingAssetsPath);
+        // 如果文件StreamingAssets有，则看最新Persistent  hash和原始hash，相同则没有改变
+        if (existsInStreaming && TryLookupInStreamAssetsIndexes(file.name, out var srcFile))
+        {
+            if (file.md5 == srcFile.md5) return true;
+            // 已经不同了则对比Persistent中的hash
+        }
+        // 其他情况都进行一次hash比对，或者是文件不存在，返回false
+        return existsInPersistent && await ChecksumCoreAsync(file.md5, persistentPath, cancellationToken);
+    }
+
+    private static async Task DownloadAsync(Func<string, Task<Stream>> downloader, IndexFile file, CancellationToken cancellationToken = default)
+    {
+        var downloadStream = await downloader(file.name);
+        var targetFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}");
+        var targetOldFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}.old");
+        var targetDownloadPath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}.download");
+        {
+            await using var fileStream = File.OpenWrite(targetDownloadPath);
+            await downloadStream.CopyToAsync(fileStream, cancellationToken);
+        }
+        
+        if (File.Exists(targetOldFilePath)) File.Delete(targetOldFilePath);
+        if (File.Exists(targetFilePath)) File.Move(targetFilePath, targetOldFilePath);
+        File.Move(targetDownloadPath, targetFilePath);
+    }
+
+    private async Task UpdateResource(EndfieldLatestResource endfieldLatestResource,
+        CancellationToken cancellationToken = default)
+    {
+        LogUpdatingResourceTypeToVersionVer(endfieldLatestResource.name, endfieldLatestResource.version);
+        var downloader = GetDownloader(endfieldLatestResource.path);
+        var indexStream = await downloader($"index_{endfieldLatestResource.name}.json");
+        var index = await IndexJsonContentDecrypter.Parse(indexStream, cancellationToken);
+        
+        LogLoadedFilecountInVersionVer(index.files.Count, index.version);
+
+        foreach (var file in index.files.AsParallel().WithDegreeOfParallelism(Math.Min(Environment.ProcessorCount, 4)))
+        {
+            if (await ChecksumAsync(file, cancellationToken))
+            {
+                LogFileFileIsUpToDate(file.name);
+                continue;
+            }
+            
+            LogDownloadingFile(file.name);
+            await DownloadAsync(downloader, file, cancellationToken);
+            
+            if (await ChecksumAsync(file, cancellationToken))
+            {
+                LogDownloadedAndVerifiedFile(file.name);
+            }
+            else
+            {
+                throw new InvalidOperationException("Downloaded file checksum failed!");
+            }
+        }
+    }
+    
+    private async Task CheckUpdateAsync(CancellationToken cancellationToken = default)
+    {
+        await Semaphore.WaitAsync(cancellationToken);
+        try
+        {
+            var endfieldLatestData = await versionService.GetGameLatestDataAsync(cancellationToken);
+            var extraConfig = await versionService.GetExtraConfigCoreAsync(endfieldLatestData, cancellationToken);
+            var latest =
+                await versionService.GetLatestResourcesAsync(endfieldLatestData, extraConfig, cancellationToken);
+            var latestVersion = latest.res_version;
+            if (latestVersion == CurrentVersion)
+            {
+                logger.LogInformation("No update available");
+                return;
+            }
+
+            LogUpdateAvailableFromCurrentToLatest(CurrentVersion, latestVersion);
+            foreach (var endfieldLatestResource in latest.resources)
+            {
+                await UpdateResource(endfieldLatestResource, cancellationToken);
+            }
+
+            logger.LogInformation("Update complete, initializing VFS and DataTable");
+            vfs.Initialize();
+            table.Initialize();
+            CurrentVersion = latestVersion;
+        }
+        finally
+        {
+            Semaphore.Release();
+        }
+    }
+    
+    private async Task UpdatePeriodicTask(CancellationToken cancellationToken = default)
+    {
+        await Semaphore.WaitAsync(cancellationToken);
+        Semaphore.Release();
+        var target = NextCheckUpdate;
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            if (target <= DateTimeOffset.UtcNow)
+            {
+                target = NextCheckUpdate;
+            }
+            if (target > DateTimeOffset.UtcNow)
+            {
+                LogNextCheckUpdateAtTimeUtc(target);
+                await Task.Delay(target - DateTimeOffset.UtcNow, cancellationToken);
+            }
+
+            try
+            {
+                await CheckUpdateAsync(cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Periodic update check failed");
+            }
+            
+            target = NextCheckUpdate;
+        }
+    }
+    
+    public void RunPeriodicUpdateCheckTask(CancellationToken cancellationToken = default)
+    {
+        _ = UpdatePeriodicTask(cancellationToken);
+    }
+
+    public async Task PrepareAsync(CancellationToken cancellationToken = default)
+    {
+        await InitializeAsync(cancellationToken);
+        await CheckUpdateAsync(cancellationToken);
+        
+        RunPeriodicUpdateCheckTask(cancellationToken);;
+    }
+
+    [LoggerMessage(LogLevel.Information, "Current game version: {currentVersion}")]
+    partial void LogCurrentGameVersionCurrentVersion(string currentVersion);
+
+    [LoggerMessage(LogLevel.Information, "Update available from {current} to {latest}")]
+    partial void LogUpdateAvailableFromCurrentToLatest(string current, string latest);
+
+    [LoggerMessage(LogLevel.Information, "Updating resource '{type}' to version '{ver}'")]
+    partial void LogUpdatingResourceTypeToVersionVer(string type, string ver);
+
+    [LoggerMessage(LogLevel.Information, "Loaded {fileCount} in version {ver}")]
+    partial void LogLoadedFilecountInVersionVer(int fileCount, string ver);
+
+    [LoggerMessage(LogLevel.Information, "File {file} is up to date")]
+    partial void LogFileFileIsUpToDate(string file);
+
+    [LoggerMessage(LogLevel.Information, "Downloading {file}")]
+    partial void LogDownloadingFile(string file);
+
+    [LoggerMessage(LogLevel.Information, "Downloaded and verified {file}")]
+    partial void LogDownloadedAndVerifiedFile(string file);
+
+    [LoggerMessage(LogLevel.Information, "Next check update at: {time} UTC+0")]
+    partial void LogNextCheckUpdateAtTimeUtc(DateTimeOffset time);
+}

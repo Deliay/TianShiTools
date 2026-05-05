@@ -26,7 +26,13 @@ public static partial class DataTableExtensions
 
     extension(IServiceCollection services)
     {
-        public IServiceCollection AddAllDataTableFromVfs()
+
+        public IServiceCollection AddDataTableManager()
+        {
+            return services.AddSingleton<TableManager>();
+        }
+
+        public IServiceCollection AddDataTables()
         {
             foreach (var type in EndfieldDataExtensions.GetAllDataTableTypes())
             {
@@ -47,27 +53,14 @@ public static partial class DataTableExtensions
                 services.AddSingleton(typeof(II18N), sp => sp.GetRequiredService(type));
             }
 
-            return services;
-        }
+            services
+                .AddSingleton<GenericTableFactory>();
+            services.AddSingleton<I18NTableList>();
 
-        public IServiceCollection AddGenericTable()
-        {
-            return services
-                .AddSingleton<GenericTableFactory>()
-                .AddSingleton<TableManager>();
+            return services;
         }
     }
 
     [LoggerMessage(LogLevel.Information, "Starting loading spark buffer: {fileName}")]
     static partial void LogStartingLoadingSparkBufferFilename(ILogger<IDataTableInFile> logger, string fileName);
-
-    extension(IServiceProvider services)
-    {
-        public void InitializeAllDataTables()
-        {
-            foreach (var _ in services.GetServices<IDataTableInFile>())
-            {
-            }
-        }
-    }
 }

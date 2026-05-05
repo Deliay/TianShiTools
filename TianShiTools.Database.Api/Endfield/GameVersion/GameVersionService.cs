@@ -1,10 +1,9 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace TianShiTools.Database.Api.Endfield.GameVersion;
 
-public class GameVersionService(IMemoryCache cache)
+public class GameVersionService
 {
     private const string GameLatestUrl = "https://launcher.hypergryph.com/api/game/get_latest?sub_channel=1&platform=Windows&channel=1&appcode=6LL0KJuqHBVz33WK&source=game";
     private const string LatestResourceBaseUrl = $"https://launcher.hypergryph.com/api/game/get_latest_resources?platform=Windows";
@@ -20,12 +19,12 @@ public class GameVersionService(IMemoryCache cache)
     
     private readonly HttpClient _client = new();
 
-    private async ValueTask<EndfieldLatestData> GetGameLatestDataAsync(CancellationToken cancellationToken = default)
+    public async ValueTask<EndfieldLatestData> GetGameLatestDataAsync(CancellationToken cancellationToken = default)
     {
         return await _client.GetFromJsonAsync<EndfieldLatestData>(GameLatestUrl, cancellationToken);
     }
 
-    private async ValueTask<EndfieldU8ExtraConfig> GetExtraConfigCoreAsync(EndfieldLatestData endfieldLatestData,
+    public async ValueTask<EndfieldU8ExtraConfig> GetExtraConfigCoreAsync(EndfieldLatestData endfieldLatestData,
         CancellationToken cancellationToken = default)
     {
         var url = $"{endfieldLatestData.pkg.file_path}/U8Data/config/u8ExtraConfig.bin";
@@ -36,7 +35,7 @@ public class GameVersionService(IMemoryCache cache)
         return JsonSerializer.Deserialize<EndfieldU8ExtraConfig>(aes.DecryptCbc(data, AesIv));
     }
     
-    private async ValueTask<EndfieldLatestResources> GetLatestResourcesAsync(
+    public async ValueTask<EndfieldLatestResources> GetLatestResourcesAsync(
         EndfieldLatestData endfieldLatestData,
         EndfieldU8ExtraConfig extraConfig,
         CancellationToken cancellationToken = default)
@@ -66,18 +65,11 @@ public class GameVersionService(IMemoryCache cache)
     
     public async ValueTask<string> GetGameVersionAsync(CancellationToken cancellationToken = default)
     {
-        return (await cache.GetOrCreateAsync("game_version", async (e) =>
-        {
-            var endfieldLatestData = await GetGameLatestDataAsync(cancellationToken);
-            var extraConfig = await GetExtraConfigCoreAsync(endfieldLatestData, cancellationToken);
-            var latest = await GetLatestResourcesAsync(endfieldLatestData, extraConfig, cancellationToken);
+        var endfieldLatestData = await GetGameLatestDataAsync(cancellationToken);
+        var extraConfig = await GetExtraConfigCoreAsync(endfieldLatestData, cancellationToken);
+        var latest = await GetLatestResourcesAsync(endfieldLatestData, extraConfig, cancellationToken);
 
-            return latest.res_version;
-        }, new MemoryCacheEntryOptions()
-        {
-            Priority = CacheItemPriority.NeverRemove,
-            AbsoluteExpiration = DateTimeOffset.MaxValue,
-        }))!;
+        return latest.res_version;
     }
 
     private static byte[] DecryptRcContent(byte[] data)
@@ -90,13 +82,13 @@ public class GameVersionService(IMemoryCache cache)
         return aes.DecryptCbc(cipher, iv);
     }
 
-    private async ValueTask<EndfieldNetworkConfig> GetNetworkConfigAsync(CancellationToken cancellationToken = default)
+    public async ValueTask<EndfieldNetworkConfig> GetNetworkConfigAsync(CancellationToken cancellationToken = default)
     {
         var data = await _client.GetByteArrayAsync(NetworkConfigUrl, cancellationToken);
         return JsonSerializer.Deserialize<EndfieldNetworkConfig>(DecryptRcContent(data));
     }
 
-    private async ValueTask<EndfieldGameConfig> GetGameConfigAsync(CancellationToken cancellationToken = default)
+    public async ValueTask<EndfieldGameConfig> GetGameConfigAsync(CancellationToken cancellationToken = default)
     {
         var data = await _client.GetByteArrayAsync(GameConfigUrl, cancellationToken);
         return JsonSerializer.Deserialize<EndfieldGameConfig>(DecryptRcContent(data));

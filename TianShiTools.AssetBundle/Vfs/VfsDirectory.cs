@@ -22,15 +22,17 @@ public partial class VfsDirectory(ILogger<VfsDirectory> logger, IServiceProvider
     
     public void Initialize(string? path = null)
     {
-        path ??= Environment.GetEnvironmentVariable("ENDFIELD_DATA_PATH") ??
-                 throw new ArgumentException("ENDFIELD_DATA_PATH is not set");
+        _vfsBlocks.Clear();
+        GC.Collect();
+        
+        path ??= Environment.EndfieldDirectory;
         
         LogInitializingAssetsFromFolderPath(path);
 
         var vfsDirPersistentPath = Path.Combine(path, "Persistent", "VFS");
         var blockDirList = Directory.EnumerateDirectories(vfsDirPersistentPath);
 
-        foreach (var blockDir in blockDirList)
+        foreach (var blockDir in blockDirList.AsParallel().WithDegreeOfParallelism(Math.Min(Environment.ProcessorCount, 4)))
         {
             LogLoadingVfsBlockBlockdir(blockDir);
             var block = serviceProvider.GetRequiredService<VfsBlock>();
