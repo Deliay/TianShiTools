@@ -29,7 +29,7 @@ public class GenericTableFactory(VfsDirectory vfs, IMemoryCache cache)
     {
         var block = vfs[EVFSBlockType.Table];
         var result = block.TryGetFile($"Data/TableCfg/{tableName}.bytes", out var vfsFile);
-        if (result)
+        if (!result)
         {
             table = null;
         }
