@@ -26,9 +26,11 @@ public class BackgroundLoader(IJSRuntime js,
     NetworkDataTable<EnemyTemplateDisplayInfoTable, EnemyTemplateDisplayInfo> EnemyDisplayInfoTable,
     NetworkDataTable<EnemyAttributeTemplateTable, EnemyAttributeTemplateData> EnemyAttrTemplateTable,
     NetworkDataTable<HyperlinkTextTable, HyperlinkText> HyperlinkTextTable,
-    NetworkDataTable<SkillPatchTable, SkillData> SkillPatchTable)
+    NetworkDataTable<SkillPatchTable, SkillData> SkillPatchTable,
+    NetworkDataTable<WeaponUpgradeTemplateTable, WeaponUpgradeTemplateList> WeaponUpgradeTemplateTable,
+    NetworkDataTable<RichTextStyleTable, RichTextStyle> RichTextStyleTable)
 {
-    public async Task EnterLoadData<TTable, TData>(NetworkDataTable<TTable, TData> instance)
+    public async Task PreCacheData<TTable, TData>(NetworkDataTable<TTable, TData> instance)
         where TTable : DataTable<TTable, TData>
     {
         var target = typeof(TData).Name;
@@ -40,26 +42,28 @@ public class BackgroundLoader(IJSRuntime js,
     public async Task PreCacheCommonTable()
     {
         await js.InvokeVoidAsync("importLocalScripts", "IndexDb.js");
-        await EnterLoadData(CharTags);
-        await EnterLoadData(WpnRecommendations);
-        await EnterLoadData(Characters);
-        await EnterLoadData(Growths);
-        await EnterLoadData(Growths);
-        await EnterLoadData(RewardTable);
-        await EnterLoadData(ItemTable);
-        await EnterLoadData(WeaponTable);
-        await EnterLoadData(EnemyTable);
-        await EnterLoadData(BattleTagsTable);
-        await EnterLoadData(JumpTable);
-        await EnterLoadData(ProfessionTable);
-        await EnterLoadData(RichStyleTable);
-        await EnterLoadData(BpTaskTable);
-        await EnterLoadData(CharLevelUpTable);
-        await EnterLoadData(EnemyTypeTable);
-        await EnterLoadData(AbilityDescTable);
-        await EnterLoadData(EnemyDisplayInfoTable);
-        await EnterLoadData(EnemyAttrTemplateTable);
-        await EnterLoadData(HyperlinkTextTable);
-        await EnterLoadData(SkillPatchTable);
+        await PreCacheData(CharTags);
+        await PreCacheData(WpnRecommendations);
+        await PreCacheData(Characters);
+        await PreCacheData(Growths);
+        await PreCacheData(Growths);
+        await PreCacheData(RewardTable);
+        await PreCacheData(ItemTable);
+        await PreCacheData(WeaponTable);
+        await PreCacheData(EnemyTable);
+        await PreCacheData(BattleTagsTable);
+        await PreCacheData(JumpTable);
+        await PreCacheData(ProfessionTable);
+        await PreCacheData(RichStyleTable);
+        await PreCacheData(BpTaskTable);
+        await PreCacheData(CharLevelUpTable);
+        await PreCacheData(EnemyTypeTable);
+        await PreCacheData(AbilityDescTable);
+        await PreCacheData(EnemyDisplayInfoTable);
+        await PreCacheData(EnemyAttrTemplateTable);
+        await PreCacheData(HyperlinkTextTable);
+        await PreCacheData(SkillPatchTable);
+        await PreCacheData(WeaponUpgradeTemplateTable);
+        await PreCacheData(RichTextStyleTable);
     }
 }
