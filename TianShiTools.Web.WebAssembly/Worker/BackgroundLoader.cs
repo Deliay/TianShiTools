@@ -28,7 +28,9 @@ public class BackgroundLoader(IJSRuntime js,
     NetworkDataTable<HyperlinkTextTable, HyperlinkText> HyperlinkTextTable,
     NetworkDataTable<SkillPatchTable, SkillData> SkillPatchTable,
     NetworkDataTable<WeaponUpgradeTemplateTable, WeaponUpgradeTemplateList> WeaponUpgradeTemplateTable,
-    NetworkDataTable<RichTextStyleTable, RichTextStyle> RichTextStyleTable)
+    NetworkDataTable<WeaponBreakThroughTemplateTable, WeaponBreakthroughTemplateData> WeaponBreakThroughTemplateTable,
+    NetworkDataTable<RichTextStyleTable, RichTextStyle> RichTextStyleTable,
+    NetworkI18NTable I18N)
 {
     private async Task PreCacheData<TTable, TData>(NetworkDataTable<TTable, TData> instance, bool brief = false)
         where TTable : DataTable<TTable, TData>
@@ -64,6 +66,7 @@ public class BackgroundLoader(IJSRuntime js,
         await PreCacheData(HyperlinkTextTable);
         await PreCacheData(SkillPatchTable);
         await PreCacheData(WeaponUpgradeTemplateTable);
+        await PreCacheData(WeaponBreakThroughTemplateTable);
         await PreCacheData(RichTextStyleTable);
     }
 }
