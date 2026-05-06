@@ -163,10 +163,15 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
         }
     }
 
-    public async ValueTask PreCache(CancellationToken cancellationToken = default)
+    public async ValueTask PreCache(bool brief = false, CancellationToken cancellationToken = default)
     {
         var cacheKey = "pre-cache-" + GetTableName();
         if (await storage.ContainsKeyAsync(cacheKey, cancellationToken)) return;
+
+        if (brief)
+        {
+            await GetBriefAllAsync(cancellationToken);
+        }
         
         var items = await GetAllAsync(cancellationToken);
 
