@@ -1,0 +1,31 @@
+@implements IDialogContentComponent<SplashScreenContent>
+@inject IndexedDbNetworkStorage Storage
+
+<FluentDialogHeader Visible="false" />
+<FluentDialogBody>
+    <FluentStack Orientation="Orientation.Vertical" HorizontalAlignment="HorizontalAlignment.Center">
+        <h1>天师工具箱</h1>
+        <p>预加载资源中</p>
+        <div>
+            <Loading Height="6rem" />
+        </div>
+
+        <h5>
+            @Content.Message
+        </h5>
+        <FluentButton OnClick="Callback">后台加载</FluentButton>
+    </FluentStack>
+</FluentDialogBody>
+<FluentDialogFooter Visible="false"/>
+
+@code {
+    [Parameter] public required SplashScreenContent Content { get; set; }    
+    [CascadingParameter] public FluentDialog? Dialog { get; set; }
+
+    private async Task Callback(MouseEventArgs obj)
+    {
+        await (Dialog?.CloseAsync() ?? Task.CompletedTask);
+        await Storage.PutAsync<bool>("hideLoadingSplash", true);
+    }
+
+}

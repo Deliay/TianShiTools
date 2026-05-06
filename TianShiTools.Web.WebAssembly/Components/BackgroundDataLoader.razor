@@ -1,10 +1,12 @@
 @using TianShiTools.Web.WebAssembly.Worker
 @inject IWorkerFactory WorkerFactory
+@inject IndexedDbNetworkStorage Storage
+@inject IDialogService DialogService
 
 @if (_showLoading)
 {
     <div style="display: flex;">
-        <Loading Height="1.5rem"/>
+        <Loading Height="1rem"/>
         <span>@_currentLoadingName</span>
     </div>
 }
@@ -15,6 +17,22 @@
 
     protected override async Task OnInitializedAsync()
     {
+        IDialogReference? dialog = null!;
+        DialogParameters<SplashScreenContent>? dialogParameters = null!;
+        if (!await Storage.GetAsync<bool>("hideLoadingSplash"))
+        {
+            dialogParameters = new DialogParameters<SplashScreenContent>()
+            {
+                Content = new SplashScreenContent()
+                {
+                    DisplayTime = 0,
+                    Title = "天师工具箱",
+                    SubTitle = "加载资源中",
+                    Message = (MarkupString)"Initializing worker.js",
+                },
+            };
+            dialog = await DialogService.ShowSplashScreenAsync<BackgroundDataLoaderDialog>(dialogParameters);
+        }
         var thisRef = this;
         await using var worker = await WorkerFactory.CreateAsync();
         await using var service = await worker.CreateBackgroundServiceUsingFactoryAsync<BackgroundLoaderContainer, BackgroundLoader>(
@@ -29,11 +47,20 @@
         _showLoading = true;
         worker.IncomingMessage += async (sender, s) =>
         {
+            if (dialog is not null)
+            {
+                dialogParameters.Content.Message = (MarkupString)s;
+                await DialogService.UpdateDialogAsync(dialog.Id, dialogParameters);
+            }
             thisRef._currentLoadingName = s;
             await thisRef.InvokeAsync(StateHasChanged);
         };
         await service.RunAsync(s => s.PreCacheCommonTable());
         _showLoading = false;
+        if (dialog is not null)
+        {
+            await dialog.CloseAsync();
+        }
         StateHasChanged();
     }
 

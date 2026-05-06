@@ -16,10 +16,6 @@
         <h6><b>游戏版本</b>：@_gameVersion</h6>
         <h6><b>天师工具箱版本</b>：@(AssemblyHelper.GetAssemblyVersion())</h6>
     </FluentCard>
-
-    <FluentCard>
-        <span>如果你看到这个标志，不要惊慌，你的游戏没有启动，只是网站正在加载资源: <LoadingSprite /> </span>
-    </FluentCard>
 </FluentStack>
 @code {
     private string _gameVersion = "Loading...";
