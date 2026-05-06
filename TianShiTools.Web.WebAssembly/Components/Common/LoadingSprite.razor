@@ -1,1 +1,10 @@
-<div class="loading-sprite"></div>
+<div style="height: @Size; width: @Size;display: flex; justify-content: center;align-items: center;">
+    <div class="loading-sprite" style="width: 64px; height: 64px; scale: @ScaleSize; aspect-ratio: 1"></div>
+</div>
+
+
+@code
+{
+    [Parameter] public required string Size { get; set; } = "3rem";
+    private string ScaleSize => $"calc({Size} / 64px)";
+}

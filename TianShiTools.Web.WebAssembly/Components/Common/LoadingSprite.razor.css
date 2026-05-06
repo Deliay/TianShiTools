@@ -1,6 +1,6 @@
 .loading-sprite {
-    width: 64px;
-    height: 64px;
+    max-width: 64px;
+    max-height: 64px;
     background-image: url('https://endfield-assets.fffdan.com/vfs/Bundle/file/assets/beyond/dynamicassets/gameplay/ui/sprites/loading/loadingicon/cs_loading_icon.png');
     background-size: 640px 576px;
     background-position: 0 0;

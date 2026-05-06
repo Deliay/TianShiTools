@@ -22,8 +22,9 @@
     <PackageReference Include="Microsoft.DotNet.HotReload.WebAssembly.Browser" />
     <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" />
     <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components.Icons" />
-    <PackageReference Include="Tewr.BlazorWorker.BackgroundService" />
-    <PackageReference Include="Tewr.BlazorWorker.Extensions.JSRuntime" />
+    <PackageReference Include="ZeroAsh.Private.Tewr.BlazorWorker.BackgroundService" />
+    <PackageReference Include="ZeroAsh.Private.Tewr.BlazorWorker.Core" />
+    <PackageReference Include="ZeroAsh.Private.Tewr.BlazorWorker.Extensions.JSRuntime" />
   </ItemGroup>
 
   <ItemGroup>
@@ -31,11 +32,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AdditionalFiles Include="Components\Pages\OperatorPreview.razor" />
-  </ItemGroup>
-
-  <ItemGroup>
     <None Include="wwwroot\IndexDb.js" />
+    <StaticWebAssetFingerprintPattern Include="JSModule" Pattern="*.js"
+                                      Expression="#[.{fingerprint}]!" />
   </ItemGroup>
 
   <ItemGroup>
