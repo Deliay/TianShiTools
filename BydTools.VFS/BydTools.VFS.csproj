@@ -6,4 +6,7 @@
     <PackageId>ZeroAsh.Private.BydTools.VFS</PackageId>
     <Version>1.0.2</Version>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.ObjectPool" />
+  </ItemGroup>
 </Project>
