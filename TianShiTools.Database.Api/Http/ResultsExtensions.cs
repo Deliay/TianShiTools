@@ -14,7 +14,6 @@ public static class ResultsExtensions
                 (stream) => JsonSerializer.SerializeAsync(stream, data), 
                 "application/json",
                 fileName,
-                lastModified: DateTimeOffset.MinValue,
                 entityTag: etag is { Length: > 0 } ? EntityTagHeaderValue.Parse($"\"{etag}\"") : null);
         }
         
@@ -23,7 +22,6 @@ public static class ResultsExtensions
             return Results.Bytes(
                 Encoding.UTF8.GetBytes(data),
                 fileName,
-                lastModified: DateTimeOffset.MinValue,
                 entityTag: etag is { Length: > 0 } ? EntityTagHeaderValue.Parse($"\"{etag}\"") : null);
         }
     }

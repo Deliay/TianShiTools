@@ -179,7 +179,6 @@ app.MapGet("/i18n/{locale}/{key}", ([FromRoute] string locale, [FromRoute] strin
         ? Results.NotFound()
         : Results.File(Encoding.UTF8.GetBytes($"{data}"),
             contentType: "text/plain",
-            lastModified: DateTimeOffset.MinValue,
             entityTag: new EntityTagHeaderValue($"\"{bootstrapper.CurrentVersion}-{locale}-{key}\""));
 }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("国际化文本查询")
