@@ -61,11 +61,5 @@ public class BackgroundLoader(IJSRuntime js,
         await EnterLoadData(EnemyAttrTemplateTable);
         await EnterLoadData(HyperlinkTextTable);
         await EnterLoadData(SkillPatchTable);
-        await EnterLoadData(JumpTable);
-        await EnterLoadData(JumpTable);
-        await EnterLoadData(JumpTable);
-        await EnterLoadData(JumpTable);
-        await EnterLoadData(JumpTable);
-        await EnterLoadData(JumpTable);
     }
 }
