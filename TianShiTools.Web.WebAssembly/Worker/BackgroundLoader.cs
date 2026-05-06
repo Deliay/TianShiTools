@@ -30,26 +30,26 @@ public class BackgroundLoader(IJSRuntime js,
     NetworkDataTable<WeaponUpgradeTemplateTable, WeaponUpgradeTemplateList> WeaponUpgradeTemplateTable,
     NetworkDataTable<RichTextStyleTable, RichTextStyle> RichTextStyleTable)
 {
-    public async Task PreCacheData<TTable, TData>(NetworkDataTable<TTable, TData> instance)
+    private async Task PreCacheData<TTable, TData>(NetworkDataTable<TTable, TData> instance, bool brief = false)
         where TTable : DataTable<TTable, TData>
     {
         var target = typeof(TData).Name;
         await messageService.PostMessageAsync($"Loading {target}");
-        await instance.PreCache();
+        await instance.PreCache(brief);
         await messageService.PostMessageAsync($"{target} Loaded");
     }
-
+    
     public async Task PreCacheCommonTable()
     {
         await js.InvokeVoidAsync("importLocalScripts", "IndexDb.js");
         await PreCacheData(CharTags);
         await PreCacheData(WpnRecommendations);
-        await PreCacheData(Characters);
+        await PreCacheData(Characters, true);
         await PreCacheData(Growths);
         await PreCacheData(Growths);
         await PreCacheData(RewardTable);
-        await PreCacheData(ItemTable);
-        await PreCacheData(WeaponTable);
+        await PreCacheData(ItemTable, true);
+        await PreCacheData(WeaponTable, true);
         await PreCacheData(EnemyTable);
         await PreCacheData(BattleTagsTable);
         await PreCacheData(JumpTable);
