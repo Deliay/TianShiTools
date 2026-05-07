@@ -4,7 +4,7 @@
 <GroupedList
     TItem="ItemData"
     TGroup="ItemShowingType"
-    Items="@FilteredItems"
+    Items="@_filteredItems"
     GroupOrder="@(g => GetShowingTypeSortId(g.Key))"
     GroupItemOrder="@(i => i.rarity)"
     GroupSelector="@(d => d.showingType)"
@@ -44,13 +44,19 @@
         => $"background: center url('{RemoteAssets.GetItemIcon(data.iconId)}');";
 
     private IEnumerable<ItemData> _allItems = [];
-    private IEnumerable<ItemData> FilteredItems => _allItems
-        .Where(d => Rarities is null || Rarities.Contains(d.rarity))
-        .Where(d => ItemTypes is null || ItemTypes.Contains(d.type))
-        .Where(d => ShowingTypes is null || ShowingTypes.Contains(d.showingType))
-        .Where(d => ValuableTabTypes is null ||  ValuableTabTypes.Contains(d.valuableTabType));
+    private List<ItemData> _filteredItems = [];
 
     private IReadOnlyDictionary<ItemShowingType, ItemShowingTypeData> _showingTypeCache = new Dictionary<ItemShowingType, ItemShowingTypeData>();
+
+    protected override void OnParametersSet()
+    {
+        _filteredItems = _allItems
+            .Where(d => Rarities is null || Rarities.Contains(d.rarity))
+            .Where(d => ItemTypes is null || ItemTypes.Contains(d.type))
+            .Where(d => ShowingTypes is null || ShowingTypes.Contains(d.showingType))
+            .Where(d => ValuableTabTypes is null ||  ValuableTabTypes.Contains(d.valuableTabType))
+            .ToList();
+    }
 
     protected override async Task OnInitializedAsync()
     {

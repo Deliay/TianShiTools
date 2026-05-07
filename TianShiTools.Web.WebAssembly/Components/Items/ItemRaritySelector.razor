@@ -1,5 +1,3 @@
-@inject KnownNetworkTextTable Texts
-
 <FluentAutocomplete TOption="int"
                     OnOptionsSearch="OnRaritySearch"
                     @bind-SelectedOptions:get="Rarities"
@@ -21,7 +19,7 @@
 </FluentAutocomplete>
 @code {
     private readonly IEnumerable<int> _knownItemRarity = [1, 2, 3, 4, 5, 6];
-    [Parameter] public IEnumerable<int> Rarities { get; set; } = [1, 2, 3, 4, 5, 6];
+    [Parameter] public IEnumerable<int>? Rarities { get; set; }
     [Parameter] public EventCallback<IEnumerable<int>> RaritiesChanged { get; set; }
     private void OnRaritySearch(OptionsSearchEventArgs<int> obj)
     {

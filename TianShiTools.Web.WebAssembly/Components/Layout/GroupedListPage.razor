@@ -1,0 +1,27 @@
+@typeparam TItem
+
+<div>
+    @RenderItems(CurrentPage)
+    <FluentPaginator State="@State" CurrentPageIndexChanged="@(StateHasChanged)"/>
+</div>
+
+@code {
+    [Parameter] public required RenderFragment<TItem> ItemTemplate { get; set; }
+    [Parameter] public required List<TItem> AllItems { get; set; }
+    [Parameter] public required int PageSize { get; set; }
+    [Parameter] public required PaginationState State { get; set; }
+    private IEnumerable<TItem> CurrentPage => AllItems.Skip(State.CurrentPageIndex * PageSize).Take(PageSize);
+    
+    private RenderFragment RenderItems(IEnumerable<TItem> items)
+    {
+        return @<FluentGrid Spacing="1">
+                   @foreach (var data in items)
+                   {
+                       <FluentGridItem xs="4" sm="4" md="4" xl="4" xxl="3">
+                           @ItemTemplate(data)
+                       </FluentGridItem>
+                   }
+               </FluentGrid>;
+    }
+
+}
