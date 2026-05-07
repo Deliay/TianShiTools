@@ -99,4 +99,14 @@ public static class RemoteAssets
     {
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/itemtips/{icon}.png";
     }
+
+    public static string GetBattlePassCardBackgroundUrl(string bussinessCardId)
+    {
+        return $"{AssetsRoot}assets/beyond/arts/ui/sprites/friend/businesscardbg/{bussinessCardId}.png";
+    }
+    
+    public static string GetBattlePassCardCoverUrl(string bussinessCardId)
+    {
+        return $"{AssetsRoot}assets/beyond/arts/ui/sprites/watch/playinfo/{bussinessCardId}.png";
+    }
 }

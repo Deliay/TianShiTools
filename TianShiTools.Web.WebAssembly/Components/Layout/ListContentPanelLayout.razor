@@ -1,6 +1,6 @@
 <div class="list-panel-grid">
     <FluentGrid OnBreakpointEnter="Callback" Style="height:100%; overflow: hidden;">
-        <FluentGridItem xs="12" md="6" lg="4" Style="max-height: 100%; overflow: hidden; overflow-y: auto;">
+        <FluentGridItem xs="12" md="6" lg="4" xl="2" Style="max-height: 100%; overflow: hidden; overflow-y: auto;">
             @if (ShouldFilterPanelCollapsed)
             {
                 <FluentAccordionItem @bind-Expanded="FilterPanelExpanded">
@@ -17,7 +17,7 @@
                 @LeftListTemplate
             }
         </FluentGridItem>
-        <FluentGridItem xs="12" md="6" lg="8" Style="height: 100%; overflow: hidden; overflow-y: auto; ">
+        <FluentGridItem xs="12" md="6" lg="8" xl="10" Style="height: 100%; overflow: hidden; overflow-y: auto; ">
             @RightContentTemplate
         </FluentGridItem>
     </FluentGrid>
