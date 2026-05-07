@@ -110,4 +110,9 @@ public static class RemoteAssets
     {
         return $"{AssetsRoot}assets/beyond/arts/ui/sprites/watch/playinfo/{bussinessCardId}.png";
     }
+
+    public static string GetActivityIconUrl(string tabImg)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/activity/{tabImg}.png";
+    }
 }
