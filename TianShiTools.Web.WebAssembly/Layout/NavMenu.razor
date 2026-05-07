@@ -1,5 +1,6 @@
 @inject KnownNetworkTextTable Texts
 @using TianShiTools.Web.WebAssembly.Components.Endfield.Icons
+@using static TianShiTools.Web.WebAssembly.Components.Endfield.Icons.StorageIcon
 
 <div class="navmenu">
     <input type="checkbox" title="Menu expand/collapse toggle" id="navmenu-toggle" class="navmenu-icon" />
@@ -26,6 +27,9 @@
                     </FluentNavLink>
                     <FluentNavLink Href="/data/activities" Icon="@(new EventIcon())" IconColor="Color.Accent">
                         <I18NText TextRef="@Texts.Activity"/>
+                    </FluentNavLink>
+                    <FluentNavLink Href="/data/items" Icon="@(new StorageIcon())" IconColor="Color.Accent">
+                        物品
                     </FluentNavLink>
                 </ChildContent>
             </FluentNavGroup>

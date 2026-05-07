@@ -135,6 +135,27 @@ public class ItemTypeTable : DataTable<ItemTypeTable, ItemTypeData>
     public ItemTypeData this[ItemType index] => base[(int)index];
 }
 
+public readonly record struct ItemShowingTypeData(
+    string icon,
+    I18nRef name,
+    int sortId,
+    ItemShowingType type
+);
+
+public class ItemShowingTypeTable : DataTable<ItemShowingTypeTable, ItemShowingTypeData> { }
+
+public readonly record struct ValuableDepotData(
+    int gridLimit,
+    string icon,
+    bool isHidden,
+    I18nRef name,
+    int sortId,
+    int[] storageItemType,
+    ItemValuableTabType type
+);
+
+public class ValuableDepot : DataTable<ValuableDepot, ValuableDepotData> { }
+
 public readonly record struct ItemData(
     bool backpackCanDiscard,
     I18nRef decoDesc,

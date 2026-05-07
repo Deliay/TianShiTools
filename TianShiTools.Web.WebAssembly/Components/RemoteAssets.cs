@@ -28,6 +28,11 @@ public static class RemoteAssets
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/itemicon/{itemId}.png";
     }
 
+    public static string GetItemShowingTypeIcon(string iconId)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/inventory/{iconId}.png";
+    }
+
     public static string GetWeaponTypeIcon(WeaponType weaponType)
     {
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/weaponexhibit/icon_weapontype_{(int)weaponType:00}.png";

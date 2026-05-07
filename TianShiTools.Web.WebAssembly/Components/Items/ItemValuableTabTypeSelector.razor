@@ -1,0 +1,55 @@
+@inject NetworkDataTable<ValuableDepot, ValuableDepotData> ValuableDepot
+
+<FluentAutocomplete TOption="ItemValuableTabType"
+                    OnOptionsSearch="OnValuableTabTypeSearch"
+                    @bind-SelectedOptions:get="SelectedTypes"
+                    @bind-SelectedOptions:set="SelectedTypesChanged"
+                    Multiple="true"
+                    AutoComplete="off"
+                    MaximumSelectedOptions="int.MaxValue"
+                    KeepOpen="true"
+                    Embedded="true"
+                    Placeholder="贵重标签">
+    <OptionTemplate>
+        <FluentBadge>
+            <FluentStack Orientation="Orientation.Horizontal" Gap="10">
+                <img style="width: 1rem" alt="@context" src="@GetIcon(context)" />
+                <I18NText TextRef="@GetName(context)" />
+            </FluentStack>
+        </FluentBadge>
+    </OptionTemplate>
+    <SelectedOptionTemplate>
+        <FluentBadge>
+            <FluentStack Orientation="Orientation.Horizontal" Gap="10">
+                <img style="width: 1rem" alt="@context" src="@GetIcon(context)" />
+                <I18NText TextRef="@GetName(context)" />
+            </FluentStack>
+        </FluentBadge>
+    </SelectedOptionTemplate>
+</FluentAutocomplete>
+@code {
+    private Dictionary<ItemValuableTabType, ValuableDepotData> _cache = [];
+    [Parameter] public IEnumerable<ItemValuableTabType>? SelectedTypes { get; set; }
+    [Parameter] public EventCallback<IEnumerable<ItemValuableTabType>?> SelectedTypesChanged { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _cache = (await ValuableDepot.GetAllAsync())
+            .ToDictionary(kv => kv.Value.type, kv => kv.Value);
+    }
+
+    private string GetIcon(ItemValuableTabType type)
+    {
+        return _cache.TryGetValue(type, out var data) ? RemoteAssets.GetItemShowingTypeIcon(data.icon) : string.Empty;
+    }
+
+    private I18nRef GetName(ItemValuableTabType type)
+    {
+        return _cache.TryGetValue(type, out var data) ? data.name : I18nRef.Empty;
+    }
+
+    private async Task OnValuableTabTypeSearch(OptionsSearchEventArgs<ItemValuableTabType> obj)
+    {
+        obj.Items = _cache.Keys;
+    }
+}

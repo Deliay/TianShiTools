@@ -38,6 +38,9 @@ public class BackgroundLoader(IJSRuntime js,
     NetworkDataTable<BattlePassSeasonTable, BattlePassSeasonTableData> BattlePassSeasons,
     NetworkDataTable<UsableItemChestTable, UsableItemChestTableData> ItemChests,
     NetworkDataTable<BattlePassConditionTable, BattlePassConditionTableData> BpConditionTable,
+    NetworkDataTable<ItemTypeTable, ItemTypeData> ItemTypeTable,
+    NetworkDataTable<ItemShowingTypeTable, ItemShowingTypeData> ShowingTypes,
+    NetworkDataTable<ValuableDepot, ValuableDepotData> ValuableDepot,
     NetworkDataTable<CharTypeTable, CharacterType> CharTypeTable)
 {
     private async Task PreCacheData<TTable, TData>(NetworkDataTable<TTable, TData> instance, bool brief = false)
@@ -85,5 +88,8 @@ public class BackgroundLoader(IJSRuntime js,
         await PreCacheData(BattlePassSeasons);
         await PreCacheData(ItemChests);
         await PreCacheData(BpConditionTable);
+        await PreCacheData(ItemTypeTable);
+        await PreCacheData(ShowingTypes);
+        await PreCacheData(ValuableDepot);
     }
 }
