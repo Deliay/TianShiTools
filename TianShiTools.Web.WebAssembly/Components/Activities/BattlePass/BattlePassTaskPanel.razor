@@ -1,5 +1,6 @@
 @inject NetworkDataTable<BattlePassTaskGroupTable, BattlePassTaskGroupTableData> BpTaskGroupTable
 @inject NetworkDataTable<BattlePassTaskLabelTable, BattlePassTaskLabelTableData> BpTaskLabelTable
+@inject NetworkDataTable<BattlePassSeasonTable, BattlePassSeasonTableData> BattlePassSeasons
 
 @if (_isLoading)
 {
@@ -7,32 +8,34 @@
 }
 else
 {
-    <FluentTabs @bind-ActiveTabId="_currentActiveTabId">
-        @foreach (var taskGroup in _list)
-        {
-            Console.WriteLine("t" + taskGroup.groupId);
-            <FluentTab Id="@taskGroup.groupId" DeferredLoading="true">
-                <Header>
+    @foreach (var taskGroup in _list)
+    {
+        <FluentAccordionItem Id="@taskGroup.groupId">
+            <HeadingTemplate>
+                <FluentLabel>
                     @GetGroupName(taskGroup)
-                </Header>
-                <Content>
-                    <TaskGroupPanel Data="taskGroup" />
-                </Content>
-            </FluentTab>
-        }
-    </FluentTabs>
+                </FluentLabel>
+            </HeadingTemplate>
+            <ChildContent>
+                <TaskGroupPanel TaskGroupId="@taskGroup.groupId"/>
+            </ChildContent>
+        </FluentAccordionItem>
+    }
 }
 
 @code {
-    [Parameter] public BattlePassSeasonTableData BpSeason { get; set; }
-
+    private BattlePassSeasonTableData BpSeason { get; set; }
+    [Parameter] public required string BpSeasonId { get; set; }
+    
     private IEnumerable<BattlePassTaskGroupTableData> _list = [];
-    private string _currentActiveTabId = "";
     private IReadOnlyDictionary<string, BattlePassTaskLabelTableData> _allGroupLabels = new Dictionary<string, BattlePassTaskLabelTableData>();
     private bool _isLoading = true;
+    private string _prevId = "";
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        if (_prevId == BpSeasonId) return;
+        BpSeason = await BattlePassSeasons.GetValueAsync(BpSeasonId);
         _isLoading = true;
         var allGroups = await BpTaskGroupTable.GetAllAsync();
         var list = allGroups.Values
@@ -40,10 +43,10 @@ else
             .OrderBy(g => g.sortId)
             .ToList();
         _list = list;
-        _currentActiveTabId = list[0].groupId;
 
         _allGroupLabels = await BpTaskLabelTable.GetAllAsync();
         _isLoading = false;
+        _prevId = BpSeasonId;
     }
 
     private RenderFragment GetGroupName(BattlePassTaskGroupTableData group)

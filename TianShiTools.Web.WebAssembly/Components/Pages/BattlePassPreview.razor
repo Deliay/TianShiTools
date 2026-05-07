@@ -31,11 +31,7 @@ else
         <RightContentTemplate>
             @if (SelectedBp is { Length: > 0 })
             {
-                var data = SeasonsData[SelectedBp];
-                <FluentLabel Typo="Typography.H3">
-                    <I18NText TextRef="@data.name"/>
-                </FluentLabel>
-                <BattlePassSeason Data="@data" ExpandDefault="true"></BattlePassSeason>
+                <BattlePassSeason SeasonId="@SelectedBp" ExpandDefault="true"></BattlePassSeason>
             }
         </RightContentTemplate>
     </ListContentPanelLayout>
@@ -55,7 +51,7 @@ else
         }
     }
 
-    protected override Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync()
     {
         _isLoading = true;
         SeasonsData = await BattlePassSeasons.GetAllAsync();

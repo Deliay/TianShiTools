@@ -33,6 +33,11 @@ public class BackgroundLoader(IJSRuntime js,
     NetworkDataTable<RichTextStyleTable, RichTextStyle> RichTextStyleTable,
     NetworkDataTable<ActivityTable, ActivityData> ActivityTable,
     NetworkDataTable<AttributeShowConfigTable, AttributeShowConfigList> AttrShowTable,
+    NetworkDataTable<BattlePassTaskGroupTable, BattlePassTaskGroupTableData> BpTaskGroupTable,
+    NetworkDataTable<BattlePassTaskLabelTable, BattlePassTaskLabelTableData> BpTaskLabelTable,
+    NetworkDataTable<BattlePassSeasonTable, BattlePassSeasonTableData> BattlePassSeasons,
+    NetworkDataTable<UsableItemChestTable, UsableItemChestTableData> ItemChests,
+    NetworkDataTable<BattlePassConditionTable, BattlePassConditionTableData> BpConditionTable,
     NetworkDataTable<CharTypeTable, CharacterType> CharTypeTable)
 {
     private async Task PreCacheData<TTable, TData>(NetworkDataTable<TTable, TData> instance, bool brief = false)
@@ -75,5 +80,10 @@ public class BackgroundLoader(IJSRuntime js,
         await PreCacheData(ActivityTable);
         await PreCacheData(AttrShowTable);
         await PreCacheData(CharTypeTable);
+        await PreCacheData(BpTaskGroupTable);
+        await PreCacheData(BpTaskLabelTable);
+        await PreCacheData(BattlePassSeasons);
+        await PreCacheData(ItemChests);
+        await PreCacheData(BpConditionTable);
     }
 }
