@@ -175,7 +175,6 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
         
         var items = await GetAllAsync(cancellationToken);
 
-        await storage.PutAsync(cacheKey, items, cancellationToken);
         foreach (var keyValuePair in items)
         {
             var pathKey = GetTableKeyPath(keyValuePair.Key);

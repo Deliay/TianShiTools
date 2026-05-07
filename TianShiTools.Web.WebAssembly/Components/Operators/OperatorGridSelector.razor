@@ -1,6 +1,5 @@
 @inject NetworkDataTable<CharacterTable, Character> CharacterTable
 @inject NetworkDataTable<CharProfessionTable, CharProfession> ProfessionTable
-
 <GroupedList
     TItem="Character"
     TGroup="ProfessionType"
@@ -9,13 +8,13 @@
     GroupItemOrder="@(i => i.rarity)"
     GroupSelector="@(d => d.profession)"
     ShowGroup="@ShowGroup">
-    
+
     <GroupNameTemplate>
         <I18NText TextRef="@(GetProfName(context))"/>
     </GroupNameTemplate>
     <ItemTemplate>
-        <GroupedListRarityItem 
-            Rarity="context.rarity" 
+        <GroupedListRarityItem
+            Rarity="context.rarity"
             Style="@CardStyle(context)"
             OnItemClicked="@OnClicked(context)"
             Selected="@(SelectedCharacterId == context.charId)">
@@ -35,6 +34,7 @@
     [Parameter] public string? SelectedCharacterId { get; set; }
     [Parameter] public EventCallback<string> SelectedCharacterIdChanged { get; set; }
     [Parameter] public bool ShowGroup { get; set; }
+    [Parameter] public bool Disabled { get; set; }
 
     private Func<Task> OnClicked(Character data)
     {
@@ -56,14 +56,15 @@
             .Where(d => SubAttrTypes is null || SubAttrTypes.Contains(d.subAttrType))
             .Where(d => ExcludedCharacterIds is null || !ExcludedCharacterIds.Contains(d.charId));
 
-        _professions = await ProfessionTable.GetAllAsync(); 
+        _professions = await ProfessionTable.GetAllAsync();
     }
 
-    private static string CardStyle(in Character data) 
+    private static string CardStyle(in Character data)
         => $"background: center url('{RemoteAssets.GetCharacterRoundIconUrl(in data)}');";
 
     private I18nRef GetProfName(ProfessionType context)
     {
         return _professions.GetValueOrDefault($"{(int)context}").name;
     }
+
 }

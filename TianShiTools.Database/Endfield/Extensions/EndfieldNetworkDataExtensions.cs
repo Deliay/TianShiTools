@@ -4,38 +4,35 @@ namespace TianShiTools.Database.Endfield.Extensions;
 
 public static class EndfieldNetworkDataExtensions
 {
-    public static IServiceCollection AddNetworkDataTableHttpClient(this IServiceCollection services, string? baseUrl = null)
+    extension(IServiceCollection services)
     {
-        baseUrl ??= "https://endfield-assets.fffdan.com";
-
-        services.AddSingleton<HttpClient>(_ => new HttpClient()
+        public IServiceCollection AddNetworkDataTableHttpClient(string? baseUrl = null)
         {
-            BaseAddress = new Uri(baseUrl),
-        });
+            baseUrl ??= "https://endfield-assets.fffdan.com";
 
-        return services;
-    }
-    
-    public static IServiceCollection AddNetworkDataTable(this IServiceCollection services)
-    {
-        services.AddMemoryCache();
-        var baseType = typeof(NetworkDataTable<,>);
-        var allTypes = EndfieldDataExtensions.GetAllDataTableTypes()
-            .Select(t => baseType.MakeGenericType(t.BaseType!.GenericTypeArguments[0], t.BaseType!.GenericTypeArguments[1]));
-        
-        foreach (var type in allTypes)
-        {
-            services.AddSingleton(type);
+            services.AddSingleton<HttpClient>(_ => new HttpClient(new EndfieldMessageHandler())
+            {
+                BaseAddress = new Uri(baseUrl),
+            });
+
+            return services;
         }
 
-        services.AddSingleton<NetworkI18NTable>();
-        services.AddSingleton<NetworkExplorer>();
-        services.AddSingleton<KnownNetworkTextTable>();
-        return services;
-    }
+        public IServiceCollection AddNetworkDataTable()
+        {
+            services.AddMemoryCache();
+            var baseType = typeof(NetworkDataTable<,>);
+            var allTypes = EndfieldDataExtensions.GetAllDataTableTypes()
+                .Select(t => baseType.MakeGenericType(t.BaseType!.GenericTypeArguments[0], t.BaseType!.GenericTypeArguments[1]));
+        
+            foreach (var type in allTypes)
+            {
+                services.AddSingleton(type);
+            }
 
-    public static async ValueTask ConfigureEndfieldNetworkData(this IServiceProvider services)
-    {
-        await services.GetRequiredService<KnownNetworkTextTable>().InitializeAsync();
+            services.AddSingleton<NetworkI18NTable>();
+            services.AddSingleton<NetworkExplorer>();
+            return services;
+        }
     }
 }

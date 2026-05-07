@@ -12,13 +12,14 @@
     </LeftListHeaderTemplate>
     <LeftListTemplate>
         <OperatorLibraryPanel 
+            Disabled="@_isOperatorLoading"
             SelectedCharacterId="@SelectedCharacterId" 
             SelectedOperatorChanged="@OnOperatorSelected"/>
     </LeftListTemplate>
     <RightContentTemplate>
         @if (SelectedCharacterId is { Length: > 0 })
         {
-            <OperatorPanel CharacterId="@SelectedCharacterId"/>
+            <OperatorPanel CharacterId="@SelectedCharacterId" OnCharacterLoaded="OnOperatorLoaded"/>
         }
     </RightContentTemplate>
 </ListContentPanelLayout>
@@ -28,6 +29,7 @@
     private string? SelectedCharacterId { get; set; }
     private bool FilterPanelExpanded { get; set; } = true;
     private bool ShouldFilterPanelCollapsed { get; set; }
+    private bool _isOperatorLoading = false;
 
     protected override void OnParametersSet()
     {
@@ -42,6 +44,14 @@
         SelectedCharacterId = obj;
         Navigation.NavigateTo($"/data/operators/{obj}", replace: true);
         if (ShouldFilterPanelCollapsed) FilterPanelExpanded = false;
+        _isOperatorLoading = true;
         await InvokeAsync(StateHasChanged);
     }
+
+    private async Task OnOperatorLoaded()
+    {
+        _isOperatorLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
 }

@@ -1,12 +1,10 @@
-using Microsoft.JSInterop;
 using TianShiTools.Database;
 
 namespace TianShiTools.Web.WebAssembly.Services;
 
 public class GameVersionService(
     IndexedDbNetworkStorage storage,
-    NetworkExplorer explorer,
-    IJSRuntime js)
+    NetworkExplorer explorer)
 {
     public async Task CheckAndUpdateGameVersionAsync()
     {
@@ -15,7 +13,7 @@ public class GameVersionService(
 
         if (storedVersion != currentVersion)
         {
-            await js.InvokeVoidAsync("globalThis.zidb.clear");
+            await storage.ClearAsync();
             await storage.SetStoredGameVersionAsync(currentVersion);
         }
     }

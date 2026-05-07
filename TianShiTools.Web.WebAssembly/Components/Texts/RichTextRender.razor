@@ -1,8 +1,11 @@
+@using System.Runtime.CompilerServices
 @inject NetworkDataTable<RichTextStyleTable, RichTextStyle> RichStyles
 
 @_fragment
 
 @code {
+    private CancellationTokenSource _cts = new();
+    
     [Parameter] public required string Text { get; set; }
     [Parameter] public bool ShowTips { get; set; }
     [Parameter] public Func<string, string> RenderFormatter { get; set; } = id => id;
@@ -11,7 +14,18 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        _fragment = await Renderer();
+        _cts.Dispose();
+        _cts = new CancellationTokenSource();
+        try
+        {
+            await InvokeAsync(StateHasChanged);
+            _fragment = await Renderer(Text, RenderFormatter, _cts.Token);
+        }
+        catch
+        {
+            await InvokeAsync(StateHasChanged);
+            _fragment = await Renderer(Text, RenderFormatter, _cts.Token);
+        }
     }
 
     private static ImmutableSortedDictionary<string, string?> GetArgDict(string raw)
@@ -164,12 +178,12 @@
         int Op() => opIndex++;
     };
 
-    private async ValueTask<RenderFragment> RenderTag(Match match, RenderFragment children)
+    private async ValueTask<RenderFragment> RenderTag(Match match, RenderFragment children, CancellationToken cancellationToken = default)
     {
         var tag = match.Groups[3].Value;
-        if (await RichStyles.ContainsKeyAsync(tag))
+        if (await RichStyles.ContainsKeyAsync(tag, cancellationToken))
         {
-            var style = await RichStyles.GetValueAsync(tag);
+            var style = await RichStyles.GetValueAsync(tag, cancellationToken);
             return @<span>@RenderStyledTag(match, style, children)</span>;
         }
 
@@ -181,27 +195,27 @@
         return @<span>@RenderPlainTag(match, children)</span>;
     }
 
-    private async ValueTask<RenderFragment> Renderer()
+    private async ValueTask<RenderFragment> Renderer(string text, Func<string, string> formatter, CancellationToken cancellationToken = default)
     {
-        var matches = MatchTagRegex.Matches(Text);
+        var matches = MatchTagRegex.Matches(text);
         if (matches.Count == 0)
         {
-            return builer => builer.AddContent(0, RenderFormatter(Text));
+            return builder => builder.AddContent(0, formatter(text));
         }
         else
         {
-            return await Aggregate(Parse(matches));
+            return await Aggregate(Parse(text, matches, formatter, cancellationToken), cancellationToken);
         }
     }
 
-    async IAsyncEnumerable<RenderFragment> Parse(MatchCollection incomingMatches)
+    async IAsyncEnumerable<RenderFragment> Parse(string text, MatchCollection incomingMatches, Func<string, string> formatter, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         Stack<(Match tag, List<RenderFragment> contents)> unenclosedTag = [];
         var lastIndex = 0;
         foreach (Match match in incomingMatches)
         {
-            var prefix = Text[lastIndex..match.Index];
-            var prefixFrag = (MarkupString)RenderFormatter(prefix);
+            var prefix = text[lastIndex..match.Index];
+            var prefixFrag = (MarkupString)formatter(prefix);
 
             if (HasUnenclosedTag()) LastContent().Add((r) => r.AddContent(0, prefixFrag));
             else yield return (r) => r.AddContent(0, prefixFrag);
@@ -210,7 +224,7 @@
             if (match.Value.StartsWith("</"))
             {
                 var (tag, contents) = unenclosedTag.Pop();
-                var last = await RenderTag(tag, Aggregate(contents));
+                var last = await RenderTag(tag, Aggregate(contents), cancellationToken);
                 if (HasUnenclosedTag()) LastContent().Add(last);
                 else yield return last;
             }
@@ -224,7 +238,7 @@
             }
         }
 
-        var rest = Text[lastIndex..];
+        var rest = text[lastIndex..];
 
         if (rest is { Length: > 0 })
         {
@@ -238,7 +252,7 @@
             }
             else
             {
-                yield return (r) => r.AddContent(0, (MarkupString)RenderFormatter(rest));
+                yield return (r) => r.AddContent(0, (MarkupString)formatter(rest));
             }
         }
 
@@ -248,9 +262,9 @@
         List<RenderFragment> LastContent() => unenclosedTag.Peek().contents;
     }
 
-    static async ValueTask<RenderFragment> Aggregate(IAsyncEnumerable<RenderFragment> contents)
+    static async ValueTask<RenderFragment> Aggregate(IAsyncEnumerable<RenderFragment> contents, CancellationToken cancellationToken = default)
     {
-        var allContents = await contents.ToListAsync();
+        var allContents = await contents.ToListAsync(cancellationToken);
         return Aggregate(allContents);
     }
 

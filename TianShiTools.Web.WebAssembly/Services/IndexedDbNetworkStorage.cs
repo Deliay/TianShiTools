@@ -66,4 +66,9 @@ public class IndexedDbNetworkStorage(IJSRuntime js, NetworkExplorer explorer) : 
         var json = JsonSerializer.Serialize(version);
         await js.InvokeVoidAsync("globalThis.zidb.setItem", "_game_version", json);
     }
+
+    public async ValueTask ClearAsync()
+    {
+        await js.InvokeVoidAsync("globalThis.zidb.clear");
+    }
 }

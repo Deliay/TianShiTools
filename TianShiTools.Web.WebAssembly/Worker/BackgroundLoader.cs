@@ -7,6 +7,7 @@ namespace TianShiTools.Web.WebAssembly.Worker;
 
 public class BackgroundLoader(IJSRuntime js, 
     IWorkerMessageService messageService,
+    NetworkDataTable<TextTable, I18nRef> Texts,
     NetworkDataTable<CharacterTable, Character> Characters,
     NetworkDataTable<CharacterTagTable, CharacterTag> CharTags,
     NetworkDataTable<CharGrowthTable, CharacterGrowth> Growths,
@@ -30,12 +31,14 @@ public class BackgroundLoader(IJSRuntime js,
     NetworkDataTable<WeaponUpgradeTemplateTable, WeaponUpgradeTemplateList> WeaponUpgradeTemplateTable,
     NetworkDataTable<WeaponBreakThroughTemplateTable, WeaponBreakthroughTemplateData> WeaponBreakThroughTemplateTable,
     NetworkDataTable<RichTextStyleTable, RichTextStyle> RichTextStyleTable,
-    NetworkI18NTable I18N)
+    NetworkDataTable<ActivityTable, ActivityData> ActivityTable,
+    NetworkDataTable<AttributeShowConfigTable, AttributeShowConfigList> AttrShowTable,
+    NetworkDataTable<CharTypeTable, CharacterType> CharTypeTable)
 {
     private async Task PreCacheData<TTable, TData>(NetworkDataTable<TTable, TData> instance, bool brief = false)
         where TTable : DataTable<TTable, TData>
     {
-        var target = typeof(TData).Name;
+        var target = typeof(TTable).Name;
         await messageService.PostMessageAsync($"Loading {target}");
         await instance.PreCache(brief);
         await messageService.PostMessageAsync($"{target} Loaded");
@@ -44,6 +47,7 @@ public class BackgroundLoader(IJSRuntime js,
     public async Task PreCacheCommonTable()
     {
         await js.InvokeVoidAsync("importLocalScripts", "IndexDb.js");
+        await PreCacheData(Texts);
         await PreCacheData(CharTags);
         await PreCacheData(WpnRecommendations);
         await PreCacheData(Characters, true);
@@ -68,5 +72,8 @@ public class BackgroundLoader(IJSRuntime js,
         await PreCacheData(WeaponUpgradeTemplateTable);
         await PreCacheData(WeaponBreakThroughTemplateTable);
         await PreCacheData(RichTextStyleTable);
+        await PreCacheData(ActivityTable);
+        await PreCacheData(AttrShowTable);
+        await PreCacheData(CharTypeTable);
     }
 }
