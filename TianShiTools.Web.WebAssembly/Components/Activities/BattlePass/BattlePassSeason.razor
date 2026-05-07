@@ -1,5 +1,6 @@
 @inject NetworkDataTable<UsableItemChestTable, UsableItemChestTableData> ItemChests
 @inject NetworkDataTable<RewardTable, RewardTableData> RewardTable
+@inject NetworkDataTable<BattlePassSeasonTable, BattlePassSeasonTableData> BattlePassSeasons
 
 @if (_isLoading)
 {
@@ -7,30 +8,34 @@
 }
 else
 {
+    <FluentLabel Typo="Typography.H3">
+        <I18NText TextRef="@_data.name"/>
+    </FluentLabel>
     <FluentAccordion ExpandMode="AccordionExpandMode.Multi" Style="width: 100%">
         <FluentAccordionItem Heading="武器奖励" Expanded="ExpandDefault">
             <ItemList Items="WeaponItems"></ItemList>
         </FluentAccordionItem>
-        <FluentAccordionItem Heading="升级任务" Expanded="true">
-            <BattlePassTaskPanel BpSeason="Data"></BattlePassTaskPanel>
-        </FluentAccordionItem>
     </FluentAccordion>
+    <BattlePassTaskPanel BpSeasonId="@SeasonId"></BattlePassTaskPanel>
 }
 
-
 @code {
-    [Parameter] public BattlePassSeasonTableData Data { get; set; }
+    [Parameter] public required string SeasonId { get; set; }
     [Parameter] public bool ExpandDefault { get; set; } = false;
+    private BattlePassSeasonTableData _data;
+    private string _prevId = "";
 
     private IEnumerable<ItemStack> WeaponItems { get; set; } = [];
     private bool _isLoading = true;
 
     protected override async Task OnParametersSetAsync()
     {
+        if (_prevId == SeasonId) return;
         _isLoading = true;
-        var items = new List<ItemStack> { new(Data.weaponBoxId, 1) };
+        _data = await BattlePassSeasons.GetValueAsync(SeasonId);
+        var items = new List<ItemStack> { new(_data.weaponBoxId, 1) };
         
-        var chest = await ItemChests.GetValueAsync(Data.weaponBoxId);
+        var chest = await ItemChests.GetValueAsync(_data.weaponBoxId);
         if (chest.rewardIdList is { Count: > 0 })
         {
             items.AddRange(await chest.rewardIdList.ToAsyncEnumerable()
@@ -40,6 +45,7 @@ else
         }
         
         WeaponItems = items;
+        _prevId = SeasonId;
         _isLoading = false;
     }
 }

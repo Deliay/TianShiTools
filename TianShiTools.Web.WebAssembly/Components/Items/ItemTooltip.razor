@@ -2,21 +2,22 @@
 @inject NetworkDataTable<UsableItemChestTable, UsableItemChestTableData> ItemChests
 @inject NetworkDataTable<SystemJumpTable, SystemJumpTableData> JumpTable
 
-<FluentOverlay Visible="ShowTips" OnClose="OnCloseCallback" Transparent="false" PreventScroll="true" FullScreen="true">
-    @if (_isLoaded)
-    {
-        <FluentTooltip Anchor="@Anchor"
-                       Visible="@ShowTips" 
-                       AutoUpdateMode="AutoUpdateMode.Auto" 
-                       VerticalViewportLock="true">
+@if (_isLoaded)
+{
+    <FluentDialog Hidden="@(!ShowTips)" 
+                  HiddenChanged="OnCloseCallback" 
+                  Modal="@true" 
+                  OnDialogResult="OnCloseCallback"
+                  @ondialogdismiss="OnCloseCallback"
+                  PreventScroll="true">
+        <FluentDialogHeader ShowDismiss="true">
+            <FluentLabel Typo="Typography.H4">
+                <I18NText TextRef="@_item.name"/>
+            </FluentLabel>
+            <CommonRarity Rarity="@_item.rarity"/>
+        </FluentDialogHeader>
+        <FluentDialogBody>
             <div style="overflow: hidden; max-height: 28rem; overflow-y: auto;">
-                <p>
-                    <br/>
-                    <FluentLabel Typo="Typography.H4">
-                        <I18NText TextRef="@_item.name"/>
-                    </FluentLabel>
-                    <CommonRarity Rarity="@_item.rarity"/>
-                </p>
                 <div class="item-description" @key="TipKey">
                     @if (_item.desc.id != 0)
                     {
@@ -73,13 +74,18 @@
                     }
                 </div>
             </div>
-        </FluentTooltip>
-    }
-    else
-    {
-        <Loading/>
-    }
-</FluentOverlay>
+        </FluentDialogBody>
+        <FluentDialogFooter Visible="false"/>
+    </FluentDialog>
+}
+else
+{
+    <FluentDialog>
+        <FluentDialogBody>
+            <Loading/>
+        </FluentDialogBody>
+    </FluentDialog>
+}
 
 @code {
     [Parameter] public required string ItemId { get; set; }
@@ -101,6 +107,7 @@
         {
             _itemChests = await ItemChests.GetValueAsync(ItemId);
         }
+
         _jumpMap = await _item.obtainWayIds.ToAsyncEnumerable()
             .Select(async (id, ct) => await JumpTable.GetValueAsync(id, ct))
             .ToDictionaryAsync(i => i.id, i => i);
@@ -109,7 +116,7 @@
         await InvokeAsync(StateHasChanged);
     }
 
-    private Task OnCloseCallback(MouseEventArgs obj)
+    private Task OnCloseCallback()
     {
         return OnClose.InvokeAsync();
     }

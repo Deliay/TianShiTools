@@ -28,6 +28,11 @@ public static class RemoteAssets
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/itemicon/{itemId}.png";
     }
 
+    public static string GetItemShowingTypeIcon(string iconId)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/inventory/{iconId}.png";
+    }
+
     public static string GetWeaponTypeIcon(WeaponType weaponType)
     {
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/weaponexhibit/icon_weapontype_{(int)weaponType:00}.png";
@@ -59,6 +64,7 @@ public static class RemoteAssets
     public const string EnemyIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/map/markicon/icon_map_enemyspawner.png";
     public const string I18nSearchIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/settings/icon_settings_language.png";
     public const string ToolboxIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/factory/main/icon_equipmake_toolbox.png";
+    public const string ApiAccessIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/factory/techicon/tech_tundra_2_diffuser_connectable_1.png";
 
     public static string GetEnemyIconUrl(string enemyId)
     {
@@ -98,5 +104,20 @@ public static class RemoteAssets
     public static string GetTipsIcon(string icon)
     {
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/itemtips/{icon}.png";
+    }
+
+    public static string GetBattlePassCardBackgroundUrl(string bussinessCardId)
+    {
+        return $"{AssetsRoot}assets/beyond/arts/ui/sprites/friend/businesscardbg/{bussinessCardId}.png";
+    }
+    
+    public static string GetBattlePassCardCoverUrl(string bussinessCardId)
+    {
+        return $"{AssetsRoot}assets/beyond/arts/ui/sprites/watch/playinfo/{bussinessCardId}.png";
+    }
+
+    public static string GetActivityIconUrl(string tabImg)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/activity/{tabImg}.png";
     }
 }

@@ -6,22 +6,35 @@
 
 @if (_isLoading)
 {
-    <Loading />
+    <Loading/>
 }
 else
 {
-    <FluentStack Orientation="Orientation.Vertical">
-        <FluentSelect @bind-SelectedOption="SelectedBp" @bind-SelectedOption:after="OnBattlePassChanged" Label="通行证" TOption="string" Placeholder="选择一个通行证查看详情" Items="@ReversedBattlePass">
-            <OptionTemplate>
-                <I18NText TextRef="@(SeasonsData[context].name)" />
-            </OptionTemplate>
-        </FluentSelect>
-
-        @if (SelectedBp is { Length: > 0 })
-        {
-            <BattlePassSeason Data="SeasonsData[SelectedBp]" ExpandDefault="true"></BattlePassSeason>
-        }
-    </FluentStack>
+    <ListContentPanelLayout>
+        <LeftListHeaderTemplate>
+            <FluentLabel Typo="Typography.Subject">通行证</FluentLabel>
+        </LeftListHeaderTemplate>
+        <LeftListTemplate>
+            <FluentStack Orientation="Orientation.Vertical" Style="height: 100%;" HorizontalGap="0" VerticalGap="0">
+                @foreach (var season in SeasonsData.Values.Reverse())
+                {
+                    <div class="battle-pass-card" style="@CardStyle(season)" @onclick="() => OnCardClicked(season.id)">
+                        <div class="battle-pass-card-inner">
+                            <FluentLabel Typo="Typography.H4">
+                                <I18NText TextRef="@season.name"/>
+                            </FluentLabel>
+                        </div>
+                    </div>
+                }
+            </FluentStack>
+        </LeftListTemplate>
+        <RightContentTemplate>
+            @if (SelectedBp is { Length: > 0 })
+            {
+                <BattlePassSeason SeasonId="@SelectedBp" ExpandDefault="true"></BattlePassSeason>
+            }
+        </RightContentTemplate>
+    </ListContentPanelLayout>
 }
 @code {
     [Parameter] public string? SeasonId { get; set; }
@@ -38,7 +51,7 @@ else
         }
     }
 
-    protected override async Task OnParametersSetAsync()
+    protected override async Task OnInitializedAsync()
     {
         _isLoading = true;
         SeasonsData = await BattlePassSeasons.GetAllAsync();
@@ -46,11 +59,12 @@ else
         _isLoading = false;
     }
 
-    private void OnBattlePassChanged()
+    private void OnCardClicked(string seasonId)
     {
-        if (SelectedBp is { Length: > 0 })
-        {
-            Navigation.NavigateTo($"/data/battle-pass/{SelectedBp}", replace: true);
-        }
+        SelectedBp = seasonId;
+        Navigation.NavigateTo($"/data/battle-pass/{seasonId}", replace: true);
     }
+
+    private static string CardStyle(BattlePassSeasonTableData data)
+        => $"background: center/cover url('{RemoteAssets.GetBattlePassCardCoverUrl(data.bussinessCardId)}'); ";
 }

@@ -29,6 +29,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TianShiTools.Database\TianShiTools.Database.csproj" />
+    <ProjectReference Include="..\TianShiTools.Gameplay\TianShiTools.Gameplay.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -38,6 +39,19 @@
   </ItemGroup>
 
   <ItemGroup>
-    <_ContentIncludedByDefault Remove="wwwroot\sample-data\weather.json" />
+    <Content Remove="Invalid\CharacterEquipInventoryEditor.razor" />
+    <Content Remove="Invalid\CharacterPanel.razor" />
+    <Content Remove="Invalid\CharacterSelector.razor" />
+    <Content Remove="Invalid\CharacterTalentSelector.razor" />
+    <Content Remove="Invalid\EquipmentSelector.razor" />
+    <Content Remove="Invalid\EquipmentSlotEditor.razor" />
+    <Content Remove="Invalid\WeaponGemEditor.razor" />
+    <None Include="Invalid\CharacterEquipInventoryEditor.razor" />
+    <None Include="Invalid\CharacterPanel.razor" />
+    <None Include="Invalid\CharacterSelector.razor" />
+    <None Include="Invalid\CharacterTalentSelector.razor" />
+    <None Include="Invalid\EquipmentSelector.razor" />
+    <None Include="Invalid\EquipmentSlotEditor.razor" />
+    <None Include="Invalid\WeaponGemEditor.razor" />
   </ItemGroup>
 </Project>

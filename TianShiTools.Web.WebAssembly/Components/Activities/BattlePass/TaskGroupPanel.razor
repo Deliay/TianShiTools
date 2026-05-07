@@ -15,17 +15,20 @@ else
 }
 
 @code {
-    [Parameter] public BattlePassTaskGroupTableData Data { get; set; }
+    [Parameter] public string TaskGroupId { get; set; }
     private IEnumerable<BattlePassTaskTableData> Tasks { get; set; } = [];
     private bool _isLoading = true;
+    private string _prevId = "";
 
     protected override async Task OnParametersSetAsync()
     {
+        if (_prevId == TaskGroupId) return;
         _isLoading = true;
         var allTasks = await BpTaskTable.GetAllAsync();
         Tasks = allTasks.Values
-            .Where(t => t.groupId == Data.groupId)
+            .Where(t => t.groupId == TaskGroupId)
             .OrderBy(t => t.sortId);
         _isLoading = false;
+        _prevId = TaskGroupId;
     }
 }

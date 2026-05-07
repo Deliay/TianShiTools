@@ -1,28 +1,33 @@
-@typeparam TItem
-@typeparam TGroup
+@typeparam TItem where TItem : notnull
+@typeparam TGroup where TGroup : notnull
 
 <FluentStack Wrap="true" Orientation="Orientation.Vertical">
-    <FluentOverlay Visible="Disabled" Transparent="false" PreventScroll="true" FullScreen="false">
-
-    </FluentOverlay>
     <FluentAccordion Style="width: 100%">
         @if (ShowGroup)
         {
-            @foreach (var group in Items.GroupBy(GroupSelector).OrderBy(GroupOrder))
+            @foreach (var (groupKey, groupItems) in _groups)
             {
-                <FluentAccordionItem Expanded="true">
+                <FluentAccordionItem Expanded="@GroupExpanded">
                     <HeadingTemplate>
-                        @GroupNameTemplate(group.Key)
+                        @GroupNameTemplate(groupKey)
                     </HeadingTemplate>
                     <ChildContent>
-                        @RenderItems(group)
+                        <GroupedListPage 
+                            AllItems="@groupItems" 
+                            PageSize="@(30)" 
+                            ItemTemplate="@ItemTemplate" 
+                            State="@(_groupPaginationStates[groupKey])" />
                     </ChildContent>
                 </FluentAccordionItem>
             }
         }
         else
         {
-            @RenderItems(Items)
+            <GroupedListPage 
+                AllItems="@_allItems" 
+                PageSize="@(30)" 
+                ItemTemplate="@ItemTemplate" 
+                State="@(_rootPaginationState)" />
         }
     </FluentAccordion>
 </FluentStack>
@@ -34,18 +39,52 @@
     [Parameter] public required Func<TItem, int> GroupItemOrder { get; set; }
     [Parameter] public required RenderFragment<TGroup> GroupNameTemplate { get; set; }
     [Parameter] public required RenderFragment<TItem> ItemTemplate { get; set; }
-    [Parameter] public required bool ShowGroup { get; set; } = true;
+    [Parameter] public bool ShowGroup { get; set; } = true;
+    [Parameter] public bool GroupExpanded { get; set; } = true;
     [Parameter] public bool Disabled { get; set; }
 
-    private RenderFragment RenderItems(IEnumerable<TItem> items)
+    private readonly Dictionary<TGroup, PaginationState> _groupPaginationStates = new();
+    private readonly Dictionary<TGroup, List<TItem>> _groups = new();
+    private List<TItem> _allItems = new();
+    private PaginationState _rootPaginationState = new();
+    private const int ItemsPerPage = 30;
+
+    protected override async Task OnParametersSetAsync()
     {
-        return @<FluentGrid Spacing="1">
-                   @foreach (var data in items.OrderByDescending(GroupItemOrder))
-                   {
-                       <FluentGridItem xs="6" sm="4" xl="2">
-                           @ItemTemplate(data)
-                       </FluentGridItem>
-                   }
-               </FluentGrid>;
+        if (ShowGroup)
+        {
+            foreach (var group in Items.GroupBy(GroupSelector).OrderBy(GroupOrder))
+            {
+                if (_groups.ContainsKey(group.Key)) continue;
+                _groups.Add(group.Key, group.OrderByDescending(GroupItemOrder).ToList());
+                _groupPaginationStates.Add(group.Key, new PaginationState()
+                {
+                    ItemsPerPage = ItemsPerPage,
+                });
+                await _groupPaginationStates[group.Key].SetTotalItemCountAsync(_groups[group.Key].Count());
+            }
+        }
+        else
+        {
+            _rootPaginationState = new PaginationState()
+            {
+                ItemsPerPage = ItemsPerPage,
+            };
+            _allItems = Items.OrderByDescending(GroupItemOrder).ToList();
+            await _rootPaginationState.SetTotalItemCountAsync(_allItems.Count());
+            
+        }
+    }
+
+    private (int CurrentStart, int CurrentEnd) GetGroupPageInfo(TGroup key, int totalCount)
+    {
+        if (!_groupPaginationStates.TryGetValue(key, out var state))
+            return (1, Math.Min(ItemsPerPage, totalCount));
+
+        var start = (state.CurrentPageIndex * ItemsPerPage) + 1;
+        var end = Math.Min((state.CurrentPageIndex + 1) * ItemsPerPage, totalCount);
+        return (start, end);
     }
 }
+
+

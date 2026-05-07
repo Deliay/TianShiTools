@@ -11,24 +11,62 @@
 }
 else
 {
-    <FluentStack Orientation="Orientation.Vertical">
-        <FluentSelect TOption="string" Label="活动" Placeholder="选择一个活动查看详情" @bind-SelectedOption="SelectedActivity" @bind-SelectedOption:after="OnActivityChanged" Items="ReversedBattlePass" Height="20rem">
-            <OptionTemplate>@GetOptionText(context)</OptionTemplate>
-        </FluentSelect>
-
-        @if (SelectedActivity is { Length: > 0 })
-        {
-            <ActivityPanel ActivityId="@SelectedActivity" />
-        }
-    </FluentStack>
+    <ListContentPanelLayout>
+        <LeftListHeaderTemplate>
+            <FluentLabel Typo="Typography.Subject">活动</FluentLabel>
+        </LeftListHeaderTemplate>
+        <LeftListTemplate>
+            <FluentAccordion ExpandMode="AccordionExpandMode.Multi">
+                @foreach (var group in GroupedActivities)
+                {
+                    <FluentAccordionItem Expanded="true">
+                        <HeadingTemplate>
+                            <FluentLabel Typo="Typography.Subject">
+                                @if (group.Key is { } tagId)
+                                {
+                                    <I18NText TextRef="@ActivityTagsData[tagId].name"/>
+                                }
+                                else
+                                {
+                                    <span>未分类</span>
+                                }
+                            </FluentLabel>
+                        </HeadingTemplate>
+                        <ChildContent>
+                            <FluentStack Orientation="Orientation.Vertical" Style="height: 100%;" HorizontalGap="0" VerticalGap="0">
+                                @foreach (var activity in group.Reverse())
+                                {
+                                    <div class="activity-card" style="@CardStyle(activity)" @onclick="() => OnCardClicked(activity.id)">
+                                        <div class="activity-card-inner">
+                                            <FluentLabel Typo="Typography.H4">
+                                                <I18NText TextRef="@activity.name"/>
+                                            </FluentLabel>
+                                        </div>
+                                    </div>
+                                }
+                            </FluentStack>
+                        </ChildContent>
+                    </FluentAccordionItem>
+                }
+            </FluentAccordion>
+        </LeftListTemplate>
+        <RightContentTemplate>
+            @if (SelectedActivity is { Length: > 0 })
+            {
+                <ActivityPanel ActivityId="@SelectedActivity" />
+            }
+        </RightContentTemplate>
+    </ListContentPanelLayout>
 }
 @code {
     [Parameter] public string? ActivityId { get; set; }
     private string? SelectedActivity { get; set; }
-    private IEnumerable<string> ReversedBattlePass { get; set; } = [];
     private IReadOnlyDictionary<string, ActivityData> ActivitiesData { get; set; } = new Dictionary<string, ActivityData>();
     private IReadOnlyDictionary<string, ActivityTag> ActivityTagsData { get; set; } = new Dictionary<string, ActivityTag>();
     private bool _isLoading = true;
+    private IOrderedEnumerable<IGrouping<string?, ActivityData>> GroupedActivities => ActivitiesData.Values
+        .GroupBy(a => a.tagIds.FirstOrDefault())
+        .OrderBy(g => g.Key);
 
     protected override void OnParametersSet()
     {
@@ -38,44 +76,20 @@ else
         }
     }
 
-    protected override async Task OnParametersSetAsync()
+    protected override async Task OnInitializedAsync()
     {
         _isLoading = true;
         ActivitiesData = await Activities.GetAllAsync();
         ActivityTagsData = await ActivityTags.GetAllAsync();
-        ReversedBattlePass = ActivitiesData.Values
-            .Select(p => p.id)
-            .Reverse();
         _isLoading = false;
     }
 
-    private RenderFragment GetOptionText(string id)
+    private void OnCardClicked(string activityId)
     {
-        var activity = ActivitiesData[id];
-        var activityTags = activity.tagIds
-            .Select((tagId) => ActivityTagsData[tagId])
-            .Select((tag) => tag.name)
-            .Where((tag) => !tag.IsEmpty)
-            .ToList();
-        return @<span>
-                   @if (activityTags.Count > 0)
-                   {
-                       <span>
-                           (@foreach (var i18NRef in activityTags)
-                           {
-                               <I18NText TextRef="@i18NRef"/>
-                           })
-                       </span>
-                   }
-                   <I18NText  TextRef="@(activity.name)"/>
-               </span>;
+        SelectedActivity = activityId;
+        Navigation.NavigateTo($"/data/activities/{activityId}", replace: true);
     }
 
-    private void OnActivityChanged()
-    {
-        if (SelectedActivity is { Length: > 0 })
-        {
-            Navigation.NavigateTo($"/data/activities/{SelectedActivity}", replace: true);
-        }
-    }
+    private static string CardStyle(ActivityData data)
+        => $"background: center/cover url('{RemoteAssets.GetActivityIconUrl(data.tabImg)}'); ";
 }

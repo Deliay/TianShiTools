@@ -1,0 +1,49 @@
+@page "/data/items"
+@page "/data/items/{itemId}"
+@inject KnownNetworkTextTable Texts
+@inject NavigationManager Navigation
+
+<ListContentPanelLayout
+    ShouldFilterPanelCollapsedChanged="@((v) => ShouldFilterPanelCollapsed = v)"
+    @bind-FilterPanelExpanded="FilterPanelExpanded">
+    <LeftListHeaderTemplate>
+        <I18NText TextRef="Texts.WeaponFilter" />
+    </LeftListHeaderTemplate>
+    <LeftListTemplate>
+        <ItemLibraryPanel
+            Disabled="@_isLoading"
+            SelectedItemId="@SelectedItemId"
+            SelectedItemChanged="@OnItemSelected"/>
+    </LeftListTemplate>
+    <RightContentTemplate>
+        @if (SelectedItemId is { Length: > 0 })
+        {
+            <ItemDetail ItemId="@SelectedItemId"/>
+        }
+    </RightContentTemplate>
+</ListContentPanelLayout>
+
+@code {
+    [Parameter] public string? ItemId { get; set; }
+    private string? SelectedItemId { get; set; }
+    private bool FilterPanelExpanded { get; set; } = true;
+    private bool ShouldFilterPanelCollapsed { get; set; }
+    private bool _isLoading = false;
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(ItemId))
+        {
+            SelectedItemId = ItemId;
+        }
+    }
+
+    private async Task OnItemSelected(string obj)
+    {
+        SelectedItemId = obj;
+        Navigation.NavigateTo($"/data/items/{obj}", replace: true);
+        if (ShouldFilterPanelCollapsed) FilterPanelExpanded = false;
+        _isLoading = true;
+        await InvokeAsync(StateHasChanged);
+    }
+}

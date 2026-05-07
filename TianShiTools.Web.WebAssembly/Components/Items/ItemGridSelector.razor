@@ -1,0 +1,87 @@
+@inject NetworkDataTable<ItemTable, ItemData> ItemTable
+@inject NetworkDataTable<ItemShowingTypeTable, ItemShowingTypeData> ShowingTypeTable
+
+<GroupedList
+    TItem="ItemData"
+    TGroup="ItemShowingType"
+    Items="@_filteredItems"
+    GroupOrder="@(g => GetShowingTypeSortId(g.Key))"
+    GroupItemOrder="@(i => i.rarity)"
+    GroupSelector="@(d => d.showingType)"
+    GroupExpanded="false"
+    ShowGroup="@ShowGroup">
+
+    <GroupNameTemplate>
+        <FluentStack Orientation="Orientation.Horizontal" Gap="10">
+            <img style="width: 1rem" alt="@context" src="@GetShowingTypeIcon(context)" />
+            <I18NText TextRef="@GetShowingTypeName(context)" />
+        </FluentStack>
+    </GroupNameTemplate>
+    <ItemTemplate>
+        <GroupedListRarityItem
+            Rarity="context.rarity"
+            Style="@CardStyle(context)"
+            OnItemClicked="@(() => OnItemClicked(in context))"
+            Selected="@(SelectedItemId == context.id)">
+            <NameTemplate>
+                <I18NText TextRef="@(context.name)"/>
+            </NameTemplate>
+        </GroupedListRarityItem>
+    </ItemTemplate>
+</GroupedList>
+
+@code {
+    [Parameter] public IEnumerable<int>? Rarities { get; set; }
+    [Parameter] public IEnumerable<ItemType>? ItemTypes { get; set; }
+    [Parameter] public IEnumerable<ItemShowingType>? ShowingTypes { get; set; }
+    [Parameter] public IEnumerable<ItemValuableTabType>? ValuableTabTypes { get; set; }
+    [Parameter] public string? SelectedItemId { get; set; }
+    [Parameter] public EventCallback<string> SelectedItemIdChanged { get; set; }
+    [Parameter] public bool ShowGroup { get; set; } = true;
+    [Parameter] public bool Disabled { get; set; }
+
+    private static string CardStyle(in ItemData data)
+        => $"background: center url('{RemoteAssets.GetItemIcon(data.iconId)}');";
+
+    private IEnumerable<ItemData> _allItems = [];
+    private List<ItemData> _filteredItems = [];
+
+    private IReadOnlyDictionary<ItemShowingType, ItemShowingTypeData> _showingTypeCache = new Dictionary<ItemShowingType, ItemShowingTypeData>();
+
+    protected override void OnParametersSet()
+    {
+        _filteredItems = _allItems
+            .Where(d => Rarities is null || Rarities.Contains(d.rarity))
+            .Where(d => ItemTypes is null || ItemTypes.Contains(d.type))
+            .Where(d => ShowingTypes is null || ShowingTypes.Contains(d.showingType))
+            .Where(d => ValuableTabTypes is null ||  ValuableTabTypes.Contains(d.valuableTabType))
+            .ToList();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _allItems = await ItemTable.GetBriefAllAsync();
+        var allShowingTypes = await ShowingTypeTable.GetAllAsync();
+        _showingTypeCache = allShowingTypes.ToDictionary(kv => kv.Value.type, kv => kv.Value);
+    }
+
+    private Task OnItemClicked(in ItemData item)
+    {
+        return SelectedItemIdChanged.InvokeAsync(item.id);
+    }
+
+    private string GetShowingTypeIcon(ItemShowingType type)
+    {
+        return _showingTypeCache.TryGetValue(type, out var data) ? RemoteAssets.GetItemShowingTypeIcon(data.icon) : string.Empty;
+    }
+
+    private I18nRef GetShowingTypeName(ItemShowingType type)
+    {
+        return _showingTypeCache.TryGetValue(type, out var data) ? data.name : I18nRef.Empty;
+    }
+
+    private int GetShowingTypeSortId(ItemShowingType type)
+    {
+        return _showingTypeCache.TryGetValue(type, out var data) ? data.sortId : (int)type;
+    }
+}

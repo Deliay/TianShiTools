@@ -1,0 +1,82 @@
+@inject CharacterTable CharacterTable
+@inject EndfieldLanguageProvider I18N
+@implements IDisposable
+
+<FluentAutocomplete
+    TOption="string" 
+    AutoComplete="off"
+    Label="干员" 
+    Placeholder="选择一个干员" 
+    OnOptionsSearch="OnSearchAsync"
+    SelectedOptions="SelectedCharacters"
+    SelectedOptionsChanged="OnSelectionChanged"
+    MaximumOptionsSearch="@int.MaxValue"
+    MaximumSelectedOptions="1"
+    Appearance="FluentInputAppearance.Filled">
+    <OptionTemplate>
+        <SelectorItem Image="@GetCharacterAvatar(CharacterTable[context])">
+            <TitleTemplate>
+                <I18NText TextRef="@(CharacterTable[context].name)"/>
+            </TitleTemplate>
+        </SelectorItem>
+    </OptionTemplate>
+    <SelectedOptionTemplate>
+        <SelectorItem Image="@GetCharacterAvatar(CharacterTable[context])">
+            <TitleTemplate>
+                <I18NText TextRef="@(CharacterTable[context].name)"/>
+            </TitleTemplate>
+        </SelectorItem>
+    </SelectedOptionTemplate>
+</FluentAutocomplete>
+
+@code {
+    [Parameter] public required string? CharacterId { get; set; }
+    [Parameter] public EventCallback<string?> CharacterIdChanged { get; set; }
+    
+    private IEnumerable<string> SelectedCharacters => CharacterId is not null ? [CharacterId] : [];
+    
+    private readonly CancellationTokenSource _cts = new();
+    private CancellationToken CancellationToken => _cts.Token;
+
+    private IEnumerable<Character> AllChara { get; set; } = [];
+
+    private async Task OnSelectionChanged(IEnumerable<string>? obj)
+    {
+        foreach (var character in obj ?? [])
+        {
+            await CharacterIdChanged.InvokeAsync(character);
+            return;
+        }
+        await CharacterIdChanged.InvokeAsync(null);
+    }
+    
+    private static string GetCharacterAvatar(Character chara)
+    {
+        var charId = chara.charId == "chr_9000_endmin" ? "chr_0003_endminf" : chara.charId;
+        return $"assets/icon_{charId}.webp";
+    }
+    
+    protected override async Task OnInitializedAsync()
+    {
+        AllChara = CharacterTable.Values
+            .Where(c => c.charId != "chr_0002_endminm" && c.charId != "chr_0003_endminf")
+            .OrderBy(c => c.sortOrder);
+        await base.OnInitializedAsync();
+    }
+
+    private void OnSearchAsync(OptionsSearchEventArgs<string> obj)
+    {
+        obj.Items = AllChara.Where(c => MergeSearchStrings(c).Contains(obj.Text)).Select(c => c.charId);
+    }
+
+    public void Dispose()
+    {
+        _cts.Dispose();
+    }
+
+    private string MergeSearchStrings(Character chara)
+    {
+        return $"{chara.charId} {I18N[chara.name]}";
+    }
+
+}

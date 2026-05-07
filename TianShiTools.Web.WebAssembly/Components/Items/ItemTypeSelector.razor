@@ -1,0 +1,45 @@
+@inject NetworkDataTable<ItemTypeTable, ItemTypeData> ItemTypeTable
+
+<FluentAutocomplete TOption="ItemType"
+                    OnOptionsSearch="OnTypeSearch"
+                    @bind-SelectedOptions:get="SelectedItemTypes"
+                    @bind-SelectedOptions:set="SelectedItemTypesChanged"
+                    Multiple="true"
+                    AutoComplete="off"
+                    MaximumSelectedOptions="int.MaxValue"
+                    MaximumOptionsSearch="int.MaxValue"
+                    KeepOpen="true"
+                    Embedded="true"
+                    Placeholder="物品类型">
+    <OptionTemplate>
+        <FluentBadge>
+            <I18NText TextRef="@GetTypeName(context)" />
+        </FluentBadge>
+    </OptionTemplate>
+    <SelectedOptionTemplate>
+        <FluentBadge>
+            <I18NText TextRef="@GetTypeName(context)" />
+        </FluentBadge>
+    </SelectedOptionTemplate>
+</FluentAutocomplete>
+@code {
+    private Dictionary<ItemType, ItemTypeData> _typeNames = [];
+    [Parameter] public IEnumerable<ItemType>? SelectedItemTypes { get; set; }
+    [Parameter] public EventCallback<IEnumerable<ItemType>?> SelectedItemTypesChanged { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var types = await ItemTypeTable.GetAllAsync();
+        _typeNames = types.ToDictionary(x => x.Value.itemType, x => x.Value);
+    }
+
+    private I18nRef GetTypeName(ItemType type)
+    {
+        return _typeNames.TryGetValue(type, out var itemType) ? itemType.name : I18nRef.Empty;
+    }
+
+    private void OnTypeSearch(OptionsSearchEventArgs<ItemType> obj)
+    {
+        obj.Items = _typeNames.Keys;
+    }
+}
