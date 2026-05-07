@@ -59,6 +59,7 @@ public static class RemoteAssets
     public const string EnemyIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/map/markicon/icon_map_enemyspawner.png";
     public const string I18nSearchIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/settings/icon_settings_language.png";
     public const string ToolboxIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/factory/main/icon_equipmake_toolbox.png";
+    public const string ApiAccessIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/factory/techicon/tech_tundra_2_diffuser_connectable_1.png";
 
     public static string GetEnemyIconUrl(string enemyId)
     {
