@@ -5,7 +5,9 @@ using Microsoft.FluentUI.AspNetCore.Components;
 using TianShiTools.Database;
 using TianShiTools.Database.Endfield.Extensions;
 using TianShiTools.Web.WebAssembly;
+using TianShiTools.Web.WebAssembly.Data;
 using TianShiTools.Web.WebAssembly.Services;
+using TianShiTools.Web.WebAssembly.Worker;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
@@ -16,16 +18,18 @@ builder.Services.AddSingleton<IndexedDbNetworkStorage>();
 builder.Services.AddSingleton<INetworkStorage, IndexedDbNetworkStorage>(sp =>
     sp.GetRequiredService<IndexedDbNetworkStorage>());
 builder.Services.AddSingleton<GameVersionService>();
+builder.Services.AddSingleton<KnownNetworkTextTable>();
 
 builder.Services.AddMemoryCache();
 builder.Services.AddFluentUIComponents();
 builder.Services.AddSingleton<UpgradeCalculatorService>();
 builder.Services.AddWorkerFactory();
+builder.Services.AddSingleton<BackgroundLoaderService>();
 
 var app = builder.Build();
 
 await app.Services.GetRequiredService<GameVersionService>().CheckAndUpdateGameVersionAsync();
-
-await app.Services.ConfigureEndfieldNetworkData();
+_ = app.Services.GetRequiredService<BackgroundLoaderService>().RunBackgroundPreload();
+await app.Services.GetRequiredService<KnownNetworkTextTable>().InitializeAsync();
 
 await app.RunAsync();

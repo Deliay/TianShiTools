@@ -3,7 +3,8 @@ using System.Text.Json;
 
 namespace BydTools.VFS.SparkBuffer
 {
-    public static class SparkManager
+    
+    public class SparkManager
     {
         public static readonly JsonSerializerOptions jsonSerializerOptions = new()
         {
@@ -11,23 +12,23 @@ namespace BydTools.VFS.SparkBuffer
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         };
 
-        private static readonly Dictionary<int, BeanType> beanTypeMap = [];
-        private static readonly Dictionary<int, EnumType> enumTypeMap = [];
+        private readonly Dictionary<int, BeanType> beanTypeMap = [];
+        private readonly Dictionary<int, EnumType> enumTypeMap = [];
 
         /// <summary>
         /// Clears all type definitions. Should be called before reading a new SparkBuffer file.
         /// </summary>
-        public static void ClearTypeDefinitions()
+        public void ClearTypeDefinitions()
         {
             beanTypeMap.Clear();
             enumTypeMap.Clear();
         }
 
-        public static BeanType BeanTypeFromHash(int hash) => beanTypeMap[hash];
+        public BeanType BeanTypeFromHash(int hash) => beanTypeMap[hash];
 
-        public static EnumType EnumTypeFromHash(int hash) => enumTypeMap[hash];
+        public EnumType EnumTypeFromHash(int hash) => enumTypeMap[hash];
 
-        public static void ReadTypeDefinitions(BinaryReader reader)
+        public void ReadTypeDefinitions(BinaryReader reader)
         {
             var typeDefCount = reader.ReadInt32();
             while (typeDefCount-- > 0)

@@ -1,5 +1,5 @@
 @using TianShiTools.Web.WebAssembly.Worker
-@inject IWorkerFactory WorkerFactory
+@inject BackgroundLoaderService LoaderService
 @inject IndexedDbNetworkStorage Storage
 @inject IDialogService DialogService
 
@@ -34,28 +34,19 @@
             dialog = await DialogService.ShowSplashScreenAsync<BackgroundDataLoaderDialog>(dialogParameters);
         }
         var thisRef = this;
-        await using var worker = await WorkerFactory.CreateAsync();
-        await using var service = await worker.CreateBackgroundServiceUsingFactoryAsync<BackgroundLoaderContainer, BackgroundLoader>(
-            factory => factory.Resolve<BackgroundLoader>(),
-            options =>
-            {
-#if RELEASE
-                options.UseFingerprinting = true;
-#endif  
-                options.EnvMap["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
-            });
-        _showLoading = true;
-        worker.IncomingMessage += async (sender, s) =>
+        LoaderService.OnProgressUpdated += async (sender, s) =>
         {
             if (dialog is not null)
             {
                 dialogParameters.Content.Message = (MarkupString)s;
                 await DialogService.UpdateDialogAsync(dialog.Id, dialogParameters);
             }
+
             thisRef._currentLoadingName = s;
             await thisRef.InvokeAsync(StateHasChanged);
         };
-        await service.RunAsync(s => s.PreCacheCommonTable());
+        _showLoading = true;
+        await LoaderService.Initializing;
         _showLoading = false;
         if (dialog is not null)
         {

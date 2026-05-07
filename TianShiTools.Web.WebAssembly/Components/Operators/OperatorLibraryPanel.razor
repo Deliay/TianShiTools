@@ -8,7 +8,8 @@
             <FluentCheckbox @bind-Value="@ShowGroup">按职业分组</FluentCheckbox>
         </FluentStack>
     </FluentStack>
-    <OperatorGridSelector 
+    <OperatorGridSelector
+        Disabled="@Disabled"
         Rarities="@Rarities" 
         ProfessionTypes="@ProfessionTypes" 
         SelectedCharacterId="@SelectedCharacterId"
@@ -25,6 +26,7 @@
     public IEnumerable<AttributeType> SubAttributeTypes { get; set; } = OperatorAttributeSelector.AllowedAttributeTypes;
     [Parameter] public string? SelectedCharacterId { get; set; }
     [Parameter] public EventCallback<string> SelectedOperatorChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
     private bool ShowGroup { get; set; }
     private async Task OnCharacterIdSelected(string obj)
     {

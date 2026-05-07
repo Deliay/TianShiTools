@@ -1,3 +1,4 @@
+using System.Buffers;
 using BydTools.VFS;
 using BydTools.VFS.SparkBuffer;
 using TianShiTools.AssetBundle.Vfs;
@@ -20,7 +21,8 @@ public static partial class DataTableExtensions
         LogStartingLoadingSparkBufferFilename(logger, fileName);
         using var rawStream = vfsBlock.OpenVfsFulfilledStream(vfsFile);
         using var br = new BinaryReader(rawStream);
-        var dataTableStr = SparkBufferDumper.Decrypt(br);
+        ArrayPool<SparkBuffer>.Shared.Rent(1);
+        var dataTableStr = SparkBuffer.Decrypt(br);
         return type.LoadDataTableFromString(dataTableStr);
     }
 

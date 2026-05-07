@@ -1,12 +1,32 @@
+using System.Buffers;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.ObjectPool;
 
 namespace BydTools.VFS.SparkBuffer
 {
     /// <summary>
     /// Provides functionality to dump SparkBuffer binary files to JSON format.
     /// </summary>
-    public class SparkBufferDumper
+    public class SparkBuffer
     {
+        private static readonly DefaultObjectPoolProvider SparkBufferPoolProvider = new();
+        private static readonly ObjectPool<SparkBuffer> Pool = SparkBufferPoolProvider.Create(new SparkBufferPoolPolicy());
+        public static string Decrypt(BinaryReader data)
+        {
+
+            var instance = Pool.Get();
+            try
+            {
+                return instance.DecryptCore(data);
+            }
+            finally
+            {
+                Pool.Return(instance);
+            }
+        }
+        
+        internal readonly SparkManager manager = new();
+        
         /// <summary>
         /// Decrypts SparkBuffer data from bytes and returns string representation.
         /// The output format depends on the SparkBuffer content structure (JSON format).
@@ -26,17 +46,17 @@ namespace BydTools.VFS.SparkBuffer
         /// </summary>
         /// <param name="binaryReader">BinaryReader positioned at the start of the SparkBuffer file.</param>
         /// <returns>String representation of the SparkBuffer data.</returns>
-        public static string Decrypt(BinaryReader binaryReader)
+        public string DecryptCore(BinaryReader binaryReader)
         {
             // Clear previous type definitions to avoid conflicts
-            SparkManager.ClearTypeDefinitions();
+            manager.ClearTypeDefinitions();
 
             var typeDefOffset = binaryReader.ReadInt32();
             var rootDefOffset = binaryReader.ReadInt32();
             var dataOffset = binaryReader.ReadInt32();
 
             binaryReader.Seek(typeDefOffset);
-            SparkManager.ReadTypeDefinitions(binaryReader);
+            manager.ReadTypeDefinitions(binaryReader);
 
             binaryReader.Seek(rootDefOffset);
             var rootDef = new BeanType.Field
@@ -71,7 +91,7 @@ namespace BydTools.VFS.SparkBuffer
             switch (rootDef.type)
             {
                 case SparkType.Bean:
-                    var rootBeanType = SparkManager.BeanTypeFromHash((int)rootDef.typeHash!);
+                    var rootBeanType = manager.BeanTypeFromHash((int)rootDef.typeHash!);
                     var beanDump = ReadBeanAsJObject(binaryReader, rootBeanType);
                     return beanDump!.ToJsonString(SparkManager.jsonSerializerOptions);
                 case SparkType.Map:
@@ -108,7 +128,7 @@ namespace BydTools.VFS.SparkBuffer
             return name;
         }
 
-        private static JsonObject? ReadMapAsJObject(
+        private JsonObject? ReadMapAsJObject(
             BinaryReader binaryReader,
             BeanType.Field typeDef
         )
@@ -134,14 +154,14 @@ namespace BydTools.VFS.SparkBuffer
                 {
                     SparkType.Bean => ReadBeanAsJObject(
                         binaryReader,
-                        SparkManager.BeanTypeFromHash((int)typeDef.typeHash2!),
+                        manager.BeanTypeFromHash((int)typeDef.typeHash2!),
                         true
                     ),
                     SparkType.String => binaryReader.ReadSparkBufferStringOffset(),
                     SparkType.Int => binaryReader.ReadInt32(),
                     SparkType.Float => binaryReader.ReadSingle(),
                     SparkType.Enum => binaryReader.ReadSparkBufferEnum(
-                        SparkManager.EnumTypeFromHash(typeDef.typeHash2!.Value)
+                        manager.EnumTypeFromHash(typeDef.typeHash2!.Value)
                     ),
                     SparkType.Bool => binaryReader.ReadSparkBufferBool(),
                     _ => throw new NotSupportedException(
@@ -153,7 +173,7 @@ namespace BydTools.VFS.SparkBuffer
             return mapDump;
         }
 
-        private static JsonObject? ReadBeanAsJObject(
+        private JsonObject? ReadBeanAsJObject(
             BinaryReader binaryReader,
             BeanType beanType,
             bool pointer = false
@@ -210,7 +230,7 @@ namespace BydTools.VFS.SparkBuffer
                                     jArray.Add(
                                         (JsonNode?)ReadBeanAsJObject(
                                             binaryReader,
-                                            SparkManager.BeanTypeFromHash((int)beanField.typeHash!),
+                                            manager.BeanTypeFromHash((int)beanField.typeHash!),
                                             true
                                         )
                                     );
@@ -275,7 +295,7 @@ namespace BydTools.VFS.SparkBuffer
                     case SparkType.Bean:
                         dumpObj[beanField.name] = ReadBeanAsJObject(
                             binaryReader,
-                            SparkManager.BeanTypeFromHash((int)beanField.typeHash!),
+                            manager.BeanTypeFromHash((int)beanField.typeHash!),
                             true
                         );
                         break;

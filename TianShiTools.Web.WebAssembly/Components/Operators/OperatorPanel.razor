@@ -171,6 +171,7 @@ else
 
 @code {
     [Parameter] public required string CharacterId { get; set; }
+    [Parameter] public EventCallback OnCharacterLoaded { get; set; }
     private bool _isLoaded = false;
 
     private Character _character;
@@ -214,7 +215,7 @@ else
             return InvokeAsync(StateHasChanged);
         };
     }
-    
+
     protected override async Task OnParametersSetAsync()
     {
         _isLoaded = false;
@@ -242,5 +243,6 @@ else
         }
         _isLoaded = true;
         await InvokeAsync(StateHasChanged);
+        await OnCharacterLoaded.InvokeAsync();
     }
 }

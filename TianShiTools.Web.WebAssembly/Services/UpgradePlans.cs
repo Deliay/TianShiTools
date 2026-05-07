@@ -1,5 +1,3 @@
-using TianShiTools.Database.Endfield.Data;
-
 namespace TianShiTools.Web.WebAssembly.Services;
 
 public enum PlanType

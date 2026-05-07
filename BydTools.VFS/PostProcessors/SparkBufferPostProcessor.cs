@@ -15,7 +15,7 @@ public sealed class SparkBufferPostProcessor(ILogger logger, string allowExtensi
 
         try
         {
-            var decryptedJson = SparkBufferDumper.Decrypt(data);
+            var decryptedJson = SparkBuffer.SparkBuffer.Decrypt(data);
             if (!string.IsNullOrEmpty(decryptedJson))
             {
                 var jsonFilePath = Path.ChangeExtension(outputPath, ".json");

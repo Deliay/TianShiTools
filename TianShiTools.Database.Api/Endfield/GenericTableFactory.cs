@@ -39,7 +39,7 @@ public class GenericTableFactory(VfsDirectory vfs, IMemoryCache cache)
             {
                 using var rawStream = block.OpenVfsFulfilledStream(vfsFile);
                 using var br = new BinaryReader(rawStream);
-                var dataTableStr = SparkBufferDumper.Decrypt(br);
+                var dataTableStr = SparkBuffer.Decrypt(br);
                 return GenericTable.LoadFromString(dataTableStr);
             }, _cacheEntryOptions);
         }

@@ -1,8 +1,10 @@
+using TianShiTools.Database;
 using TianShiTools.Database.Endfield.Data;
+using TianShiTools.Web.WebAssembly.Worker;
 
-namespace TianShiTools.Database;
+namespace TianShiTools.Web.WebAssembly.Data;
 
-public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table)
+public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table, BackgroundLoaderService backgroundLoaderService)
 {
     public I18nRef GetWeaponTypeI18N(WeaponType index) => _values[$"LUA_WEAPON_TYPE_{(int)index}"];
     public I18nRef MailAttach => _values["ui_common_mail_mail_attach"];
@@ -67,16 +69,28 @@ public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table)
     public I18nRef Attack => _values["LUA_STATS_NAME_ATK"];
     public I18nRef Attribute => _values["LUA_CHAR_INFO_OVERVIEW_ATTRIBUTE_TITLE"];
     public I18nRef AttributeStats => _values["key_hint_char_pro_and_element"];
-    
+
     public I18nRef ComboSkill => _values["LUA_CHAR_INFO_COMBO_SKILL_NAME"];
-    public I18nRef UltimateSkill =>  _values["LUA_CHAR_INFO_ULTIMATE_SKILL_NAME"];
+    public I18nRef UltimateSkill => _values["LUA_CHAR_INFO_ULTIMATE_SKILL_NAME"];
     public I18nRef NormalSkill => _values["LUA_CHAR_INFO_NORMAL_SKILL_NAME"];
     public I18nRef NormalAttack => _values["LUA_CHAR_INFO_NORMAL_ATTACK_NAME"];
-    
-    private IReadOnlyDictionary<string, I18nRef> _values = new Dictionary<string, I18nRef>();
+
+    private readonly Dictionary<string, I18nRef> _values = new();
 
     public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
     {
-        _values = await table.GetAllAsync(cancellationToken);
+        await backgroundLoaderService.WaitTableInitialized(table);
+        
+        
+        foreach (var staticKey in PreLoadTextKeys.StaticKeys)
+        {
+            _values[staticKey] = await table.GetValueAsync(staticKey, cancellationToken);
+        }
+        
+        foreach (var weaponType in Enum.GetValues<WeaponType>())
+        {
+            var key = $"LUA_WEAPON_TYPE_{(int)weaponType}";
+            _values[key] = await table.GetValueAsync(key, cancellationToken);
+        }
     }
 }
