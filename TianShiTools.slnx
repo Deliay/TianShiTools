@@ -8,5 +8,4 @@
   <Project Path="TianShiTools.Web.WebAssembly.AppHost/TianShiTools.Web.WebAssembly.AppHost.csproj" />
   <Project Path="TianShiTools.Web.WebAssembly.Test/TianShiTools.Web.WebAssembly.Test.csproj" />
   <Project Path="TianShiTools.Web.WebAssembly/TianShiTools.Web.WebAssembly.csproj" />
-  <Project Path="TianShiTools.Web/TianShiTools.Web.csproj" />
 </Solution>
