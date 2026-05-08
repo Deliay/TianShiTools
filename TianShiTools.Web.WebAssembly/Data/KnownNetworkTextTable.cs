@@ -75,6 +75,13 @@ public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table, B
     public I18nRef NormalSkill => _values["LUA_CHAR_INFO_NORMAL_SKILL_NAME"];
     public I18nRef NormalAttack => _values["LUA_CHAR_INFO_NORMAL_ATTACK_NAME"];
 
+    public I18nRef BpLevelName => _values["ui_battlepass_title_level_name"];
+    public I18nRef BpFreeTrack => _values["ui_battlepassmain_track_title_0"];
+    public I18nRef BpOriTrack => _values["ui_battlepassmain_track_title_1"];
+    public I18nRef BpBuyTrackTitle => _values["LUA_BATTLEPASS_BUY_TRACK_PREVIEW_INFO_SUBTITLE"];
+    public I18nRef BpOriTrackTitle => _values["LUA_BATTLEPASS_ORI_TRACK_PREVIEW_TITLE"];
+    public I18nRef BpOriTrackBuyTitle => _values["LUA_BATTLEPASS_ORI_TRACK_BUY_TITLE"];
+
     private readonly Dictionary<string, I18nRef> _values = new();
 
     public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)

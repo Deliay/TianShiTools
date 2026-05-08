@@ -1,0 +1,97 @@
+@inject NetworkDataTable<BattlePassLevelTable, BattlePassLevelGroupData> BpLevelTable
+@inject NetworkDataTable<BattlePassOverrideLevelTable, BattlePassLevelGroupData> BpOverrideLevelTable
+@inject NetworkDataTable<BattlePassSeasonTable, BattlePassSeasonTableData> BattlePassSeasons
+@inject NetworkDataTable<RewardTable, RewardTableData> RewardTable
+@inject KnownNetworkTextTable Texts
+
+@if (_isLoading)
+{
+    <Loading />
+}
+else if (_sortedLevels.Count > 0)
+{
+    <FluentDataGrid TGridItem="BattlePassLevelInfo" Items="@_sortedLevels.AsQueryable()"
+                    RowSize="DataGridRowSize.Small" DisplayMode="DataGridDisplayMode.Table"
+                    MultiLine="true">
+        <TemplateColumn Width="8rem">
+            <HeaderCellTitleTemplate>
+                <I18NText TextRef="@Texts.BpLevelName"/>
+            </HeaderCellTitleTemplate>
+            <ChildContent>
+                <div style="display: flex; align-items: center; gap: 4px;">
+                    @if (context.isMilestone)
+                    {
+                        <FluentIcon Value="@(new Icons.Regular.Size16.Star())" Color="Color.Accent" />
+                    }
+                    <span>Lv.@context.level</span>
+                </div>
+            </ChildContent>
+        </TemplateColumn>
+        <TemplateColumn Width="12rem">
+            <HeaderCellTitleTemplate>
+                <I18NText TextRef="@Texts.BpFreeTrack"/>
+            </HeaderCellTitleTemplate>
+            <ChildContent>
+                <RewardPanel ShowRewardType="false" RewardIds="@([context.freeRewardId])" />
+            </ChildContent>
+        </TemplateColumn>
+        <TemplateColumn Width="12rem">
+            <HeaderCellTitleTemplate>
+                <I18NText TextRef="@Texts.BpOriTrack"/>
+            </HeaderCellTitleTemplate>
+            <ChildContent>
+                <RewardPanel ShowRewardType="false" RewardIds="@([context.originiumRewardId])" />
+            </ChildContent>
+        </TemplateColumn>
+        <TemplateColumn Width="12rem">
+            <HeaderCellTitleTemplate>
+                <I18NText TextRef="@Texts.BpBuyTrackTitle"/>
+            </HeaderCellTitleTemplate>
+            <ChildContent>
+                <RewardPanel ShowRewardType="false" RewardIds="@([context.payRewardId])" />
+            </ChildContent>
+        </TemplateColumn>
+    </FluentDataGrid>
+}
+
+@code {
+    [Parameter] public required string SeasonId { get; set; }
+    private List<BattlePassLevelInfo> _sortedLevels = [];
+    private bool _isLoading = true;
+    private string _prevId = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_prevId == SeasonId) return;
+        _isLoading = true;
+        _prevId = SeasonId;
+
+        var season = await BattlePassSeasons.GetValueAsync(SeasonId);
+        var defaultLevelData = await BpLevelTable.GetValueAsync(season.levelGroupId);
+        BattlePassLevelGroupData? overrideLevelData = null;
+        if (!string.IsNullOrEmpty(season.ovrLvRewardGroupId))
+        {
+            overrideLevelData = await BpOverrideLevelTable.GetValueAsync(season.ovrLvRewardGroupId);
+        }
+
+        if (defaultLevelData.levelInfos.Count > 0)
+        {
+            _sortedLevels = defaultLevelData.levelInfos
+                .Select((pair) => overrideLevelData?.levelInfos.GetValueOrDefault(pair.Key) ?? pair.Value)
+                .Where(x => x.level > 0)
+                .OrderBy(x => x.level)
+                .ToList();
+        }
+
+        _isLoading = false;
+    }
+
+    private RenderFragment GetRewardItemsFragment(ItemStack[]? items)
+    {
+        if (items == null || items.Length == 0)
+        {
+            return @<span style="color: gray;">-</span>;
+        }
+        return @<ItemList Items="items" />;
+    }
+}

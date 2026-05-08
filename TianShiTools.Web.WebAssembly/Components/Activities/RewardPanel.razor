@@ -1,4 +1,5 @@
 @inject NetworkDataTable<RewardTable, RewardTableData> RewardTable
+@inject NetworkDataTable<ItemTable, ItemData> ItemTable
 
 @if (_isLoading)
 {
@@ -6,42 +7,82 @@
 }
 else
 {
-    @if (_fixedReward.Count > 0)
+    if (MergeAllRewards)
     {
-        <FluentLabel Typo="Typography.Subject"><b>固定奖励</b></FluentLabel>
-        <ItemList Items="_fixedReward" HiddenAmount="@HiddenAmount"/>
+        if (ShowRewardType)
+        {
+            <FluentLabel Typo="Typography.Subject">
+                <b>全部奖励</b>
+            </FluentLabel>
+        }
+        
+        <ItemList Items="_allRewards" HiddenAmount="@HiddenAmount" />
     }
-
-    @if (_fixedReward.Count > 0 && _probReward.Count > 0)
+    else
     {
-        <FluentDivider Orientation="Orientation.Vertical" />
-    }
+        @if (_fixedReward.Count > 0)
+        {
+            if (ShowRewardType)
+            {
+                <FluentLabel Typo="Typography.Subject">
+                    <b>固定奖励</b>
+                </FluentLabel>
+            }
+            
+            <ItemList Items="_fixedReward" HiddenAmount="@HiddenAmount"/>
+        }
 
-    @if (_probReward.Count > 0)
-    {
-        <FluentLabel Typo="Typography.Subject"><b>随机奖励</b></FluentLabel>
-        <ItemList Items="@_probReward" HiddenAmount="@HiddenAmount" />
+        @if (_fixedReward.Count > 0 && _probReward.Count > 0)
+        {
+            <FluentDivider Orientation="Orientation.Vertical" />
+        }
+
+        @if (_probReward.Count > 0)
+        {
+            if (ShowRewardType)
+            {
+                <FluentLabel Typo="Typography.Subject">
+                    <b>随机奖励</b>
+                </FluentLabel>
+            }
+            <ItemList Items="@_probReward" HiddenAmount="@HiddenAmount" />
+        }
     }
 }
 
 @code {
     [Parameter] public required IEnumerable<string?> RewardIds { get; set; }
     [Parameter] public bool HiddenAmount { get; set; } = false;
+    [Parameter] public bool MergeAllRewards { get; set; } = false;
+    [Parameter] public bool ShowRewardType { get; set; } = true;
 
     private List<ItemStack> _fixedReward = [];
     private List<ItemStack> _probReward = [];
+    private IEnumerable<ItemStack> _allRewards = [];
     private bool _isLoading = true;
 
     protected override async Task OnParametersSetAsync()
     {
         _isLoading = true;
-
+        _fixedReward = [];
+        _probReward = [];
         var (fixedItems, probItems) = await RewardIds.Where(rewardId => rewardId is { Length: > 0 })
             .OfType<string>()
             .ToItemStacks(RewardTable);
         
         _fixedReward = fixedItems.ToList();
         _probReward = probItems.ToList();
+        if (MergeAllRewards)
+        {
+            _allRewards = await _fixedReward.Concat(_probReward).Merge()
+                .ToAsyncEnumerable()
+                .SortByItemRarity(ItemTable)
+                .ToListAsync();
+        }
+        else
+        {
+            _allRewards = [];
+        }
         _isLoading = false;
     }
 }

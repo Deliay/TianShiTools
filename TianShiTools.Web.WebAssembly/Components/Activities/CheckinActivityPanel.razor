@@ -8,7 +8,10 @@
 }
 else
 {
-    <AllRewardsPanel AllRewards="@AllRewards" />
+    @if (AllRewards.Count == 0)
+    {
+        <AllRewardsPanel AllRewards="@AllRewards" />
+    }
     <StageRewardAccordin Stages="CheckInReward.stageList">
         <SubjectTemplate>
             <I18NText TextRef="Texts.NodeReward"/>
@@ -27,7 +30,7 @@ else
 @code {
     [Parameter] public required string ActivityId { get; set; }
     private CheckInReward CheckInReward { get; set; } = default!;
-    private IEnumerable<ItemStack> AllRewards { get; set; } = [];
+    private List<ItemStack> AllRewards { get; set; } = [];
     private bool _isLoading = true;
 
     protected override async Task OnParametersSetAsync()

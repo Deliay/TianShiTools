@@ -4,6 +4,12 @@ public static class PreLoadTextKeys
 {    
     public static readonly IEnumerable<string> StaticKeys =
     [
+        "ui_battlepassmain_track_title_0",
+        "ui_battlepassmain_track_title_1",
+        "ui_battlepass_title_level_name",
+        "LUA_BATTLEPASS_BUY_TRACK_PREVIEW_INFO_SUBTITLE",
+        "LUA_BATTLEPASS_ORI_TRACK_PREVIEW_TITLE",
+        "LUA_BATTLEPASS_ORI_TRACK_BUY_TITLE",
         "ui_common_mail_mail_attach",
         "LUA_EQUIP_FILTER_GROUP_TITLE_RARITY",
         "LUA_WIKI_FILTER_GROUP_NAME_WEAPON_TYPE",
