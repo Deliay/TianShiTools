@@ -1,7 +1,8 @@
 @page "/data/activities"
 @page "/data/activities/{activityId}"
 @inject NetworkDataTable<ActivityTable, ActivityData> Activities
-@inject NetworkDataTable<ActivityTagTable, ActivityTag> ActivityTags
+@inject NetworkDataTable<TimeRangeTable, TimeRangeData> TimeRanges
+@inject ActivityTimeService TimeService
 @inject NavigationManager Navigation
 <PageTitle>活动一览</PageTitle>
 
@@ -16,39 +17,43 @@ else
             <FluentLabel Typo="Typography.Subject">活动</FluentLabel>
         </LeftListHeaderTemplate>
         <LeftListTemplate>
-            <FluentAccordion ExpandMode="AccordionExpandMode.Multi">
-                @foreach (var group in GroupedActivities)
+            <FluentStack Orientation="Orientation.Vertical" Style="height: 100%;" HorizontalGap="0" VerticalGap="0">
+                @foreach (var activity in SortedActivities)
                 {
-                    <FluentAccordionItem Expanded="true">
-                        <HeadingTemplate>
-                            <FluentLabel Typo="Typography.Subject">
-                                @if (group.Key is { } tagId)
-                                {
-                                    <I18NText TextRef="@ActivityTagsData[tagId].name"/>
-                                }
-                                else
-                                {
-                                    <span>未分类</span>
-                                }
+                    var timeInfo = TimeService.GetTimeInfo(activity.id, TimeRangesData);
+                    <div class="activity-card" style="@CardStyle(activity)" @onclick="() => OnCardClicked(activity.id)">
+                        @if (timeInfo.Status == ActivityTimeStatus.Upcoming)
+                        {
+                            <FluentBadge Appearance="Appearance.Neutral" Class="activity-badge">
+                                即将开放
+                            </FluentBadge>
+                        }
+                        else if (timeInfo.Status == ActivityTimeStatus.Ongoing)
+                        {
+                            <FluentBadge Appearance="Appearance.Accent" Class="activity-badge">
+                                进行中
+                            </FluentBadge>
+                        }
+                        else if (timeInfo.Status == ActivityTimeStatus.Permanent)
+                        {
+                            <FluentBadge Appearance="Appearance.Neutral" Class="activity-badge">
+                                常驻
+                            </FluentBadge>
+                        }
+                        else if (timeInfo.Status == ActivityTimeStatus.Expired)
+                        {
+                            <FluentBadge Appearance="Appearance.Lightweight" Class="activity-badge">
+                                已过期
+                            </FluentBadge>
+                        }
+                        <div class="activity-card-inner">
+                            <FluentLabel Typo="Typography.H4">
+                                <I18NText TextRef="@activity.name"/>
                             </FluentLabel>
-                        </HeadingTemplate>
-                        <ChildContent>
-                            <FluentStack Orientation="Orientation.Vertical" Style="height: 100%;" HorizontalGap="0" VerticalGap="0">
-                                @foreach (var activity in group.Reverse())
-                                {
-                                    <div class="activity-card" style="@CardStyle(activity)" @onclick="() => OnCardClicked(activity.id)">
-                                        <div class="activity-card-inner">
-                                            <FluentLabel Typo="Typography.H4">
-                                                <I18NText TextRef="@activity.name"/>
-                                            </FluentLabel>
-                                        </div>
-                                    </div>
-                                }
-                            </FluentStack>
-                        </ChildContent>
-                    </FluentAccordionItem>
+                        </div>
+                    </div>
                 }
-            </FluentAccordion>
+            </FluentStack>
         </LeftListTemplate>
         <RightContentTemplate>
             @if (SelectedActivity is { Length: > 0 })
@@ -62,11 +67,22 @@ else
     [Parameter] public string? ActivityId { get; set; }
     private string? SelectedActivity { get; set; }
     private IReadOnlyDictionary<string, ActivityData> ActivitiesData { get; set; } = new Dictionary<string, ActivityData>();
-    private IReadOnlyDictionary<string, ActivityTag> ActivityTagsData { get; set; } = new Dictionary<string, ActivityTag>();
+    private IReadOnlyDictionary<string, TimeRangeData> TimeRangesData { get; set; } = new Dictionary<string, TimeRangeData>();
     private bool _isLoading = true;
-    private IOrderedEnumerable<IGrouping<string?, ActivityData>> GroupedActivities => ActivitiesData.Values
-        .GroupBy(a => a.tagIds.FirstOrDefault())
-        .OrderBy(g => g.Key);
+
+    private IEnumerable<ActivityData> SortedActivities => ActivitiesData.Values
+        .OrderByDescending(a => GetStatusOrder(TimeService.GetTimeInfo(a.id, TimeRangesData).Status))
+        .ThenByDescending(a => a.sortId);
+
+    private static int GetStatusOrder(ActivityTimeStatus status) => status switch
+    {
+        ActivityTimeStatus.Upcoming => 4,
+        ActivityTimeStatus.Ongoing => 3,
+        ActivityTimeStatus.Permanent => 2,
+        ActivityTimeStatus.None => 1,
+        ActivityTimeStatus.Expired => 0,
+        _ => 0
+    };
 
     protected override void OnParametersSet()
     {
@@ -80,7 +96,7 @@ else
     {
         _isLoading = true;
         ActivitiesData = await Activities.GetAllAsync();
-        ActivityTagsData = await ActivityTags.GetAllAsync();
+        TimeRangesData = await TimeRanges.GetAllAsync();
         _isLoading = false;
     }
 

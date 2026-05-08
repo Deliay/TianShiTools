@@ -456,3 +456,14 @@ public readonly record struct PsActivityData(
     string objectId);
 
 public class PsActivityTable : DataTable<PsActivityTable, PsActivityData>;
+
+public readonly record struct TimeRange(
+    string openTime,
+    string closeTime
+);
+
+public readonly record struct TimeRangeData(
+    TimeRange[] timeRangeList
+);
+
+public class TimeRangeTable : DataTable<TimeRangeTable, TimeRangeData>;
