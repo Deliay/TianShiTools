@@ -89,3 +89,23 @@ public readonly record struct BattlePassTaskLabelTableData(
 public class BattlePassTaskLabelTable : DataTable<BattlePassTaskLabelTable, BattlePassTaskLabelTableData>
 {
 }
+
+public readonly record struct BattlePassLevelInfo(
+    int buyHintType,
+    string freeRewardId,
+    bool isMilestone,
+    bool isRecurring,
+    int level,
+    int levelExp,
+    string originiumRewardId,
+    string payRewardId
+);
+
+public readonly record struct BattlePassLevelGroupData(
+    string? levelGroupId,
+    Dictionary<string, BattlePassLevelInfo> levelInfos
+);
+
+public class BattlePassLevelTable : DataTable<BattlePassLevelTable, BattlePassLevelGroupData>;
+
+public class BattlePassOverrideLevelTable : DataTable<BattlePassOverrideLevelTable, BattlePassLevelGroupData>;

@@ -1,6 +1,9 @@
 @inject NetworkDataTable<UsableItemChestTable, UsableItemChestTableData> ItemChests
 @inject NetworkDataTable<RewardTable, RewardTableData> RewardTable
 @inject NetworkDataTable<BattlePassSeasonTable, BattlePassSeasonTableData> BattlePassSeasons
+@inject NetworkDataTable<BattlePassLevelTable, BattlePassLevelGroupData> BpLevelTable
+@inject NetworkDataTable<BattlePassOverrideLevelTable, BattlePassLevelGroupData> BpOverrideLevelTable
+@inject KnownNetworkTextTable Texts
 
 @if (_isLoading)
 {
@@ -12,6 +15,33 @@ else
         <I18NText TextRef="@_data.name"/>
     </FluentLabel>
     <FluentAccordion ExpandMode="AccordionExpandMode.Multi" Style="width: 100%">
+        <FluentAccordionItem>
+            <HeadingTemplate>
+                <I18NText TextRef="@Texts.BpFreeTrack"/>
+            </HeadingTemplate>
+            <ChildContent>
+                <ItemList Items="@_freeRewards"/>
+            </ChildContent>
+        </FluentAccordionItem>
+        <FluentAccordionItem>
+            <HeadingTemplate>
+                <I18NText TextRef="@Texts.BpOriTrack"/>
+            </HeadingTemplate>
+            <ChildContent>
+                <ItemList Items="@_originiumRewards"/>
+            </ChildContent>
+        </FluentAccordionItem>
+        <FluentAccordionItem>
+            <HeadingTemplate>
+                <I18NText TextRef="@Texts.BpBuyTrackTitle"/>
+            </HeadingTemplate>
+            <ChildContent>
+                <ItemList Items="@_payRewards"/>
+            </ChildContent>
+        </FluentAccordionItem>
+        <FluentAccordionItem Heading="等级奖励">
+            <BattlePassLevelPanel SeasonId="@SeasonId"></BattlePassLevelPanel>
+        </FluentAccordionItem>
         <FluentAccordionItem Heading="武器奖励" Expanded="ExpandDefault">
             <ItemList Items="WeaponItems"></ItemList>
         </FluentAccordionItem>
@@ -26,6 +56,9 @@ else
     private string _prevId = "";
 
     private IEnumerable<ItemStack> WeaponItems { get; set; } = [];
+    private IEnumerable<ItemStack> _freeRewards = [];
+    private IEnumerable<ItemStack> _originiumRewards = [];
+    private IEnumerable<ItemStack> _payRewards = [];
     private bool _isLoading = true;
 
     protected override async Task OnParametersSetAsync()
@@ -34,7 +67,7 @@ else
         _isLoading = true;
         _data = await BattlePassSeasons.GetValueAsync(SeasonId);
         var items = new List<ItemStack> { new(_data.weaponBoxId, 1) };
-        
+
         var chest = await ItemChests.GetValueAsync(_data.weaponBoxId);
         if (chest.rewardIdList is { Count: > 0 })
         {
@@ -43,8 +76,45 @@ else
                 .SelectMany(i => i)
                 .ToListAsync());
         }
-        
+
         WeaponItems = items;
+
+        var defaultLevelData = await BpLevelTable.GetValueAsync(_data.levelGroupId);
+        BattlePassLevelGroupData? overrideLevelData = null;
+        if (!string.IsNullOrEmpty(_data.ovrLvRewardGroupId))
+        {
+            overrideLevelData = await BpOverrideLevelTable.GetValueAsync(_data.ovrLvRewardGroupId);
+        }
+        var freeRewards = new List<ItemStack>();
+        var originiumRewards = new List<ItemStack>();
+        var payRewards = new List<ItemStack>();
+
+        foreach (var kvp in defaultLevelData.levelInfos)
+        {
+            var level = kvp.Value.level;
+            var overrideInfo = overrideLevelData?.levelInfos.GetValueOrDefault(kvp.Key, kvp.Value);
+            var info = kvp.Value;
+            if (!string.IsNullOrEmpty(info.freeRewardId))
+            {
+                var reward = await RewardTable.GetValueAsync(info.freeRewardId);
+                freeRewards.AddRange(reward.itemBundles);
+            }
+            if (!string.IsNullOrEmpty(info.originiumRewardId))
+            {
+                var reward = await RewardTable.GetValueAsync(info.originiumRewardId);
+                originiumRewards.AddRange(reward.itemBundles);
+            }
+            if (!string.IsNullOrEmpty(info.payRewardId))
+            {
+                var reward = await RewardTable.GetValueAsync(info.payRewardId);
+                payRewards.AddRange(reward.itemBundles);
+            }
+        }
+
+        _freeRewards = freeRewards.Merge();
+        _originiumRewards = originiumRewards.Merge();
+        _payRewards = payRewards.Merge();
+
         _prevId = SeasonId;
         _isLoading = false;
     }
