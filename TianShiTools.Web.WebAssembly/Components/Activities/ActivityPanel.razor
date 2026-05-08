@@ -36,6 +36,14 @@ else
                 {
                     <FluentBadge Appearance="Appearance.Lightweight">已过期</FluentBadge>
                 }
+                else if (info.Status == ActivityTimeStatus.Permanent)
+                {
+                    <FluentBadge Appearance="Appearance.Neutral">常驻</FluentBadge>
+                }
+                else if (info.Status == ActivityTimeStatus.Expired)
+                {
+                    <FluentBadge Appearance="Appearance.Neutral">已过期</FluentBadge>
+                }
                 @if (ActivityTimeService.FormatTimeRange(info.TimeRange) is { } timeText)
                 {
                     <FluentLabel Typo="Typography.Body">

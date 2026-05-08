@@ -8,7 +8,10 @@
 }
 else if (HasStage)
 {
-    <AllRewardsPanel AllRewards="@AllRewards"></AllRewardsPanel>
+    if (AllRewards.Count > 0)
+    {
+        <AllRewardsPanel AllRewards="@AllRewards"></AllRewardsPanel>
+    }
 
     <StageRewardAccordin Stages="@StageList.stageList.Values">
         <SubjectTemplate>
@@ -28,7 +31,7 @@ else if (HasStage)
     [Parameter] public required string ActivityId { get; set; }
     private bool HasStage { get; set; }
     private ActivityConditionalMultiStageTableData StageList { get; set; } = default!;
-    private IEnumerable<ItemStack> AllRewards { get; set; } = [];
+    private List<ItemStack> AllRewards { get; set; } = [];
     private bool _isLoading = true;
 
     protected override async Task OnParametersSetAsync()
@@ -40,6 +43,7 @@ else if (HasStage)
             StageList = await StageTable.GetValueAsync(ActivityId);
             
             AllRewards = await StageList.stageList.Values
+                .Where(r => r.rewardId is { Length: > 0 })
                 .Select(r => r.rewardId)
                 .ToMergedItemStacks(RewardTable)
                 .ToListAsync();

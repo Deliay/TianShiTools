@@ -25,7 +25,7 @@ public static class ItemExtensions
                     var reward = await table.GetValueAsync(id, ct);
                     return (fixedItems: reward.itemBundles.AsEnumerable(), probItems: reward.probItemBundles.AsEnumerable());
                 })
-                .AggregateAsync((a, b) => (a.Item1.Concat(b.Item1), a.Item2.Concat(b.Item2)));
+                .AggregateAsync((Enumerable.Empty<ItemStack>(), Enumerable.Empty<ItemStack>()), (a, b) => (a.Item1.Concat(b.Item1), a.Item2.Concat(b.Item2)));
         }
         public IAsyncEnumerable<ItemStack> ToFixedItemStacks(NetworkDataTable<RewardTable, RewardTableData> table)
         {
