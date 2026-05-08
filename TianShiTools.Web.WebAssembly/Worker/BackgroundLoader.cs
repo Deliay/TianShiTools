@@ -41,7 +41,8 @@ public class BackgroundLoader(IJSRuntime js,
     NetworkDataTable<ItemTypeTable, ItemTypeData> ItemTypeTable,
     NetworkDataTable<ItemShowingTypeTable, ItemShowingTypeData> ShowingTypes,
     NetworkDataTable<ValuableDepot, ValuableDepotData> ValuableDepot,
-    NetworkDataTable<CharTypeTable, CharacterType> CharTypeTable)
+    NetworkDataTable<CharTypeTable, CharacterType> CharTypeTable,
+    NetworkDataTable<TimeRangeTable, TimeRangeData> TimeRangeTable)
 {
     private async Task PreCacheData<TTable, TData>(NetworkDataTable<TTable, TData> instance, bool brief = false)
         where TTable : DataTable<TTable, TData>
@@ -81,6 +82,7 @@ public class BackgroundLoader(IJSRuntime js,
         await PreCacheData(WeaponBreakThroughTemplateTable);
         await PreCacheData(RichTextStyleTable);
         await PreCacheData(ActivityTable);
+        await PreCacheData(TimeRangeTable);
         await PreCacheData(AttrShowTable);
         await PreCacheData(CharTypeTable);
         await PreCacheData(BpTaskGroupTable);

@@ -18,6 +18,7 @@ builder.Services.AddSingleton<IndexedDbNetworkStorage>();
 builder.Services.AddSingleton<INetworkStorage, IndexedDbNetworkStorage>(sp =>
     sp.GetRequiredService<IndexedDbNetworkStorage>());
 builder.Services.AddSingleton<GameVersionService>();
+builder.Services.AddSingleton<ActivityTimeService>();
 builder.Services.AddSingleton<KnownNetworkTextTable>();
 
 builder.Services.AddMemoryCache();

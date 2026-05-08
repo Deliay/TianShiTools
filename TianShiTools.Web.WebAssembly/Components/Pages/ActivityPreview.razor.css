@@ -1,10 +1,18 @@
 .activity-card {
+    position: relative;
     width: 100%;
     cursor: pointer;
     display: flex;
     align-items: flex-end;
     justify-content: center;
     aspect-ratio: 288/124;
+}
+
+::deep .activity-badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 1;
 }
 
 .activity-card-inner {

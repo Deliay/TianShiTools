@@ -1,4 +1,6 @@
 @inject NetworkDataTable<ActivityTable, ActivityData> Activities
+@inject NetworkDataTable<TimeRangeTable, TimeRangeData> TimeRanges
+@inject ActivityTimeService TimeService
 @inject KnownNetworkTextTable Texts
 
 @if (_isLoading)
@@ -14,6 +16,34 @@ else
         <FluentLabel Typo="Typography.Body">
             <I18NText TextRef="@Data.desc" />
         </FluentLabel>
+
+        @if (TimeInfo is { } info)
+        {
+            <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="8">
+                @if (info.Status == ActivityTimeStatus.Upcoming)
+                {
+                    <FluentBadge Appearance="Appearance.Neutral">即将开放</FluentBadge>
+                }
+                else if (info.Status == ActivityTimeStatus.Ongoing)
+                {
+                    <FluentBadge Appearance="Appearance.Accent">进行中</FluentBadge>
+                }
+                else if (info.Status == ActivityTimeStatus.Permanent)
+                {
+                    <FluentBadge Appearance="Appearance.Neutral">常驻</FluentBadge>
+                }
+                else if (info.Status == ActivityTimeStatus.Expired)
+                {
+                    <FluentBadge Appearance="Appearance.Lightweight">已过期</FluentBadge>
+                }
+                @if (ActivityTimeService.FormatTimeRange(info.TimeRange) is { } timeText)
+                {
+                    <FluentLabel Typo="Typography.Body">
+                        @timeText
+                    </FluentLabel>
+                }
+            </FluentStack>
+        }
 
         @if (HasReward)
         {
@@ -37,11 +67,14 @@ else
     private bool HasReward => Data.rewardId is { Length: > 0 };
     private IEnumerable<string> RewardIds => Data.rewardId is { Length: > 0 } ? [Data.rewardId] : [];
     private bool _isLoading = true;
+    private ActivityTimeInfo? TimeInfo { get; set; }
 
     protected override async Task OnParametersSetAsync()
     {
         _isLoading = true;
         Data = await Activities.GetValueAsync(ActivityId);
+        var timeRangesData = await TimeRanges.GetAllAsync();
+        TimeInfo = TimeService.GetTimeInfo(ActivityId, timeRangesData);
         _isLoading = false;
     }
 }
