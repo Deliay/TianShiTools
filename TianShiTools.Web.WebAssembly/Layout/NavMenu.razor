@@ -33,11 +33,11 @@
                     </FluentNavLink>
                     <FluentNavGroup Icon="@(new Icons.Regular.Size20.Beaker())" Expanded="true">
                         <TitleTemplate>
-                            <I18NText TextRef="@Texts.FactoryRecipe"/>
+                            <I18NText TextRef="@Texts.FactoryBriefingProduce"/>
                         </TitleTemplate>
                         <ChildContent>
                             <FluentNavLink Href="/data/recipes/machine" Icon="@(new Icons.Regular.Size20.Settings())" IconColor="Color.Accent">
-                                机器配方
+                                <I18NText TextRef="@Texts.FactoryRecipe"/>
                             </FluentNavLink>
                             <FluentNavLink Href="/data/recipes/manual" Icon="@(new Icons.Regular.Size20.HandDraw())" IconColor="Color.Accent">
                                 <I18NText TextRef="@Texts.ManualCraft"/>
