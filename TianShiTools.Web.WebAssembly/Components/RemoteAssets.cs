@@ -27,6 +27,17 @@ public static class RemoteAssets
     {
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/itemicon/{itemId}.png";
     }
+    
+
+    public static string GetBuildingIcon(string itemId)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/itemicon/item_{itemId[5..]}.png";   
+    }
+
+    public static string GetBuildingPanelIcon(string itemId)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/factory/buildingpanelicon/{itemId}.png";   
+    }
 
     public static string GetItemShowingTypeIcon(string iconId)
     {

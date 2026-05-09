@@ -1,0 +1,117 @@
+@inject NetworkDataTable<ItemTable, ItemData> ItemTable
+@inject NetworkDataTable<FactoryMachineCraftTable, MachineCraftData> MachineCrafts
+@inject NetworkDataTable<FactoryManualCraftTable, ManualCraftData> ManualCrafts
+@inject NetworkDataTable<FactoryHubCraftTable, HubCraftData> HubCrafts
+
+@if (_isLoading)
+{
+    <Loading />
+}
+else if (_item.HasValue)
+{
+    var item = _item.Value;
+    <FluentStack Orientation="Orientation.Vertical" Gap="16">
+        <FluentStack Orientation="Orientation.Horizontal" Gap="12" VerticalAlignment="VerticalAlignment.Center">
+            <img src="@RemoteAssets.GetItemIcon(item.iconId)" style="width: 4rem; height: 4rem; background-color: #4e4e4e;" />
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="0">
+                <FluentLabel Typo="Typography.H4"><I18NText TextRef="@item.name" /></FluentLabel>
+                <FluentLabel Typo="Typography.Body"><I18NText TextRef="@item.desc" /></FluentLabel>
+            </FluentStack>
+        </FluentStack>
+
+        @if (_asOutcomeMachineCrafts.Count > 0 || _asOutcomeManualCrafts.Count > 0 || _asOutcomeHubCrafts.Count > 0)
+        {
+            <FluentLabel Typo="Typography.H5">作为产物</FluentLabel>
+            @foreach (var group in _asOutcomeMachineCrafts)
+            {
+                <MachineCraftGroupPanel MachineId="@group.Key" Crafts="@group.Value" />
+            }
+            @foreach (var craft in _asOutcomeManualCrafts)
+            {
+                <ManualCraftPanel Craft="@craft" />
+            }
+            @foreach (var craft in _asOutcomeHubCrafts)
+            {
+                <HubCraftPanel Craft="@craft" />
+            }
+        }
+
+        @if (_asIncomeMachineCrafts.Count > 0 || _asIncomeManualCrafts.Count > 0 || _asIncomeHubCrafts.Count > 0)
+        {
+            <FluentLabel Typo="Typography.H5">作为原材料</FluentLabel>
+            @foreach (var group in _asIncomeMachineCrafts)
+            {
+                <MachineCraftGroupPanel MachineId="@group.Key" Crafts="@group.Value" />
+            }
+            @foreach (var craft in _asIncomeManualCrafts)
+            {
+                <ManualCraftPanel Craft="@craft" />
+            }
+            @foreach (var craft in _asIncomeHubCrafts)
+            {
+                <HubCraftPanel Craft="@craft" />
+            }
+        }
+    </FluentStack>
+}
+
+@code {
+    [Parameter] public required string ItemId { get; set; }
+    [Parameter] public required string RecipeType { get; set; }
+
+    private bool _isLoading = true;
+    private ItemData? _item;
+    private List<KeyValuePair<string, List<MachineCraftData>>> _asOutcomeMachineCrafts = [];
+    private List<KeyValuePair<string, List<MachineCraftData>>> _asIncomeMachineCrafts = [];
+    private List<ManualCraftData> _asOutcomeManualCrafts = [];
+    private List<ManualCraftData> _asIncomeManualCrafts = [];
+    private List<HubCraftData> _asOutcomeHubCrafts = [];
+    private List<HubCraftData> _asIncomeHubCrafts = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        _item = await ItemTable.GetValueAsync(ItemId);
+
+        _asOutcomeMachineCrafts = [];
+        _asIncomeMachineCrafts = [];
+        _asOutcomeManualCrafts = [];
+        _asIncomeManualCrafts = [];
+        _asOutcomeHubCrafts = [];
+        _asIncomeHubCrafts = [];
+
+        if (RecipeType == "machine")
+        {
+            var allCrafts = await MachineCrafts.GetAllAsync();
+            var outcome = new List<MachineCraftData>();
+            var income = new List<MachineCraftData>();
+            foreach (var craft in allCrafts.Values)
+            {
+                if (craft.outcomes.Any(g => g.group.Any(s => s.id == ItemId))) outcome.Add(craft);
+                if (craft.ingredients.Any(g => g.group.Any(s => s.id == ItemId))) income.Add(craft);
+            }
+            _asOutcomeMachineCrafts = outcome.GroupBy(c => c.machineId).Select(g => new KeyValuePair<string, List<MachineCraftData>>(g.Key, g.ToList())).ToList();
+            _asIncomeMachineCrafts = income.GroupBy(c => c.machineId).Select(g => new KeyValuePair<string, List<MachineCraftData>>(g.Key, g.ToList())).ToList();
+        }
+        else if (RecipeType == "manual")
+        {
+            var allCrafts = await ManualCrafts.GetAllAsync();
+            foreach (var craft in allCrafts.Values)
+            {
+                if (craft.outcomes.Any(s => s.id == ItemId)) _asOutcomeManualCrafts.Add(craft);
+                if (craft.ingredients.Any(s => s.id == ItemId)) _asIncomeManualCrafts.Add(craft);
+            }
+        }
+        else if (RecipeType == "hub")
+        {
+            var allCrafts = await HubCrafts.GetAllAsync();
+            foreach (var craft in allCrafts.Values)
+            {
+                if (craft.outcomes.Any(s => s.id == ItemId)) _asOutcomeHubCrafts.Add(craft);
+                if (craft.ingredients.Any(s => s.id == ItemId)) _asIncomeHubCrafts.Add(craft);
+            }
+        }
+
+        _isLoading = false;
+    }
+}

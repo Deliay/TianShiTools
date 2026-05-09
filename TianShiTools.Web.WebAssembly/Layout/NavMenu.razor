@@ -31,6 +31,22 @@
                     <FluentNavLink Href="/data/items" Icon="@(new StorageIcon())" IconColor="Color.Accent">
                         物品
                     </FluentNavLink>
+                    <FluentNavGroup Icon="@(new Icons.Regular.Size20.Beaker())" Expanded="true">
+                        <TitleTemplate>
+                            <I18NText TextRef="@Texts.FactoryRecipe"/>
+                        </TitleTemplate>
+                        <ChildContent>
+                            <FluentNavLink Href="/data/recipes/machine" Icon="@(new Icons.Regular.Size20.Settings())" IconColor="Color.Accent">
+                                机器配方
+                            </FluentNavLink>
+                            <FluentNavLink Href="/data/recipes/manual" Icon="@(new Icons.Regular.Size20.HandDraw())" IconColor="Color.Accent">
+                                手动配方
+                            </FluentNavLink>
+                            <FluentNavLink Href="/data/recipes/hub" Icon="@(new Icons.Regular.Size20.Building())" IconColor="Color.Accent">
+                                Hub配方
+                            </FluentNavLink>
+                        </ChildContent>
+                    </FluentNavGroup>
                 </ChildContent>
             </FluentNavGroup>
             <FluentNavGroup Icon="@(new Icons.Regular.Size20.ChartMultiple())" Expanded="true">

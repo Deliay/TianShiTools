@@ -69,6 +69,7 @@ public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table, B
     public I18nRef Attack => _values["LUA_STATS_NAME_ATK"];
     public I18nRef Attribute => _values["LUA_CHAR_INFO_OVERVIEW_ATTRIBUTE_TITLE"];
     public I18nRef AttributeStats => _values["key_hint_char_pro_and_element"];
+    public I18nRef FactoryRecipe => _values["ui_fac_common_formula"];
 
     public I18nRef ComboSkill => _values["LUA_CHAR_INFO_COMBO_SKILL_NAME"];
     public I18nRef UltimateSkill => _values["LUA_CHAR_INFO_ULTIMATE_SKILL_NAME"];
