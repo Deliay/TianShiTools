@@ -1,8 +1,19 @@
 @inject NetworkDataTable<ItemTable, ItemData> Items
+@inject NetworkDataTable<FullBottleTable, FullBottleData> FullBottles
 
 @if (_isLoaded)
 {
-    <img alt="@_item.id" src="@(RemoteAssets.GetItemIcon(_item.iconId ?? _item.iconCompositeId ?? _item.id))" style="@Style;max-width: 4rem;background-color: #4e4e4e; ">
+    @if (_liquidId is not null)
+    {
+        <div style="position: relative; @Style;max-width: 4rem;">
+            <img alt="@_item.id" src="@(RemoteAssets.GetItemIcon(_item.iconId ?? _item.iconCompositeId ?? _item.id))" style="display: block; width: 100%; background-color: #4e4e4e;" />
+            <img alt="@_liquidId" src="@(RemoteAssets.GetItemIcon(_liquidId))" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); object-fit: contain; @(LiquidStyle)" />
+        </div>
+    }
+    else
+    {
+        <img alt="@_item.id" src="@(RemoteAssets.GetItemIcon(_item.iconId ?? _item.iconCompositeId ?? _item.id))" style="@Style;max-width: 4rem;background-color: #4e4e4e; ">
+    }
 }
 else
 {
@@ -12,12 +23,23 @@ else
 @code {
     [Parameter] public required string ItemId { get; set; }
     [Parameter] public string Style { get; set; } = "width: 4rem";
+    [Parameter] public string LiquidStyle { get; set; } = "width: 2rem";
     private ItemData _item;
+    private string? _liquidId;
     private bool _isLoaded = false;
     protected override async Task OnParametersSetAsync()
     {
         _isLoaded = false;
         _item = await Items.GetValueAsync(ItemId);
+        try
+        {
+            var bottle = await FullBottles.GetValueAsync(ItemId);
+            _liquidId = !string.IsNullOrEmpty(bottle.liquidId) ? bottle.liquidId : null;
+        }
+        catch
+        {
+            _liquidId = null;
+        }
         _isLoaded = true;
     }
 }

@@ -55,7 +55,8 @@ public class BackgroundLoader(IJSRuntime js,
     NetworkDataTable<FactoryItemAsMachineCrafterIncomeTable, FactoryItemListData> ItemAsMachineIncome,
     NetworkDataTable<FactoryItemAsManualCraftOutcomeTable, FactoryItemListData> ItemAsManualOutcome,
     NetworkDataTable<FactoryItemAsHubCraftOutcomeTable, FactoryItemListData> ItemAsHubOutcome,
-    NetworkDataTable<FactoryItemAsHubCraftIncomeTable, FactoryItemListData> ItemAsHubIncome)
+    NetworkDataTable<FactoryItemAsHubCraftIncomeTable, FactoryItemListData> ItemAsHubIncome,
+    NetworkDataTable<FullBottleTable, FullBottleData> FullBottles)
 {
     private async Task PreCacheData<TTable, TData>(NetworkDataTable<TTable, TData> instance, bool brief = false)
         where TTable : DataTable<TTable, TData>
@@ -127,5 +128,6 @@ public class BackgroundLoader(IJSRuntime js,
         await PreCacheData(ItemAsManualOutcome);
         await PreCacheData(ItemAsHubOutcome);
         await PreCacheData(ItemAsHubIncome);
+        await PreCacheData(FullBottles);
     }
 }

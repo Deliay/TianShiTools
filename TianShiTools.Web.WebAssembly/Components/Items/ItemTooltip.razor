@@ -1,6 +1,7 @@
 @inject NetworkDataTable<ItemTable, ItemData> Items
 @inject NetworkDataTable<UsableItemChestTable, UsableItemChestTableData> ItemChests
 @inject NetworkDataTable<SystemJumpTable, SystemJumpTableData> JumpTable
+@inject NetworkDataTable<FullBottleTable, FullBottleData> FullBottles
 
 @if (_isLoaded)
 {
@@ -19,6 +20,18 @@
         <FluentDialogBody>
             <div style="overflow: hidden; max-height: 28rem; overflow-y: auto;">
                 <div class="item-description" @key="TipKey">
+
+                    @if (_fullBottle.HasValue)
+                    {
+                        var bottle = _fullBottle.Value;
+                        <p>
+                            <FluentStack Orientation="Orientation.Horizontal" Gap="8" VerticalAlignment="VerticalAlignment.Center">
+                                <ItemPanel ItemId="@(bottle.liquidId)" Amount="@bottle.liquidCapacity" />
+                                <FluentLabel Typo="Typography.Body">已装盛 @bottle.liquidCapacity 单位</FluentLabel>
+                            </FluentStack>
+                        </p>
+                    }
+
                     @if (_item.desc.id != 0)
                     {
                         <p>
@@ -34,7 +47,7 @@
                             <I18NText TextRef="@_item.decoDesc"/>
                         </p>
                     }
-
+                    
                     @if (_item.noObtainWayHint.id != 0)
                     {
                         <p>
@@ -98,6 +111,7 @@ else
 
     private IReadOnlyDictionary<string, SystemJumpTableData> _jumpMap = new Dictionary<string, SystemJumpTableData>();
     private UsableItemChestTableData _itemChests;
+    private FullBottleData? _fullBottle;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -108,6 +122,11 @@ else
             _itemChests = await ItemChests.GetValueAsync(ItemId);
         }
 
+        if (await FullBottles.ContainsKeyAsync(ItemId))
+        {
+            _fullBottle = await FullBottles.GetValueAsync(ItemId);
+        }
+        
         _jumpMap = await _item.obtainWayIds.ToAsyncEnumerable()
             .Select(async (id, ct) => await JumpTable.GetValueAsync(id, ct))
             .ToDictionaryAsync(i => i.id, i => i);

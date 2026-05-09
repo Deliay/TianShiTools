@@ -352,3 +352,12 @@ public readonly record struct FactoryMachineId2tagIdsData(
 );
 
 public class FactoryMachineId2tagIdsTable : DataTable<FactoryMachineId2tagIdsTable, FactoryMachineId2tagIdsData> { }
+
+public readonly record struct FullBottleData(
+    string emptyBottleId,
+    string id,
+    int liquidCapacity,
+    string liquidId
+);
+
+public class FullBottleTable : DataTable<FullBottleTable, FullBottleData> { }
