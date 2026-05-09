@@ -18,6 +18,7 @@ public static class PreLoadTextKeys
         "ui_common_filter_attribute_sub_attr",
         "ui_char_info_full_attribute_main_attr",
         "ui_weapon_exhibit_overview_all_weapon",
+        "ui_wiki_common_wpn",
         "ui_common_watch_char",
         "ui_char_info_talent_eliterize",
         "key_hint_char_open_detail",
