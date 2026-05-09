@@ -73,6 +73,7 @@ public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table, B
     public I18nRef FactoryRecipe => _values["ui_fac_common_formula"];
     public I18nRef Material => _values["ui_wiki_common_mat"];
     public I18nRef ManualCraft => _values["ui_common_inventory_handwork"];
+    public I18nRef HubCraft => _values["ui_fac_sp_hub_building_manufacture_title"];
 
     public I18nRef ComboSkill => _values["LUA_CHAR_INFO_COMBO_SKILL_NAME"];
     public I18nRef UltimateSkill => _values["LUA_CHAR_INFO_ULTIMATE_SKILL_NAME"];

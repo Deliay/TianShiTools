@@ -80,5 +80,6 @@ public static class PreLoadTextKeys
         "ui_fac_common_formula",
         "ui_wiki_common_mat",
         "ui_common_inventory_handwork",
+        "ui_fac_sp_hub_building_manufacture_title",
     ];
 }
