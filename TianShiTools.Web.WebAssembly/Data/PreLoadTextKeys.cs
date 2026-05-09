@@ -79,5 +79,6 @@ public static class PreLoadTextKeys
         "LUA_CHAR_INFO_NORMAL_ATTACK_NAME",
         "ui_fac_common_formula",
         "ui_wiki_common_mat",
+        "ui_common_inventory_handwork",
     ];
 }
