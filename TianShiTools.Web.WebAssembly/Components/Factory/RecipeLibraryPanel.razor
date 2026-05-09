@@ -2,6 +2,7 @@
 @inject NetworkDataTable<FactoryMachineCraftTable, MachineCraftData> MachineCrafts
 @inject NetworkDataTable<FactoryManualCraftTable, ManualCraftData> ManualCrafts
 @inject NetworkDataTable<FactoryHubCraftTable, HubCraftData> HubCrafts
+@inject NetworkDataTable<FullBottleTable, FullBottleData> FullBottles
 
 <FluentStack Orientation="Orientation.Vertical">
     <div style="height: 100%; overflow: hidden; overflow-y: auto;">
@@ -25,7 +26,7 @@
                 <ItemTemplate>
                     <GroupedListRarityItem
                         Rarity="_allItems[context].rarity"
-                        Style="@($"background: center url('{RemoteAssets.GetItemIcon(_allItems[context].iconId)}'); background-size: cover;")"
+                        Style="@GetItemStyle(context)"
                         OnItemClicked="@(() => OnItemClicked(context))"
                         Selected="@(SelectedItemId == context)">
                         <NameTemplate>
@@ -47,7 +48,19 @@
     private bool _isLoading = true;
     private Dictionary<string, ItemData> _allItems = [];
     private List<string> _filteredItems = [];
+    private Dictionary<string, FullBottleData> _fullBottles = [];
     private string? _lastRecipeType;
+
+    private string GetItemStyle(string itemId)
+    {
+        var iconUrl = RemoteAssets.GetItemIcon(_allItems[itemId].iconId);
+        if (_fullBottles.TryGetValue(itemId, out var bottle))
+        {
+            var liquidUrl = RemoteAssets.GetItemIcon(bottle.liquidId);
+            return $"background: center url('{liquidUrl}'), center url('{iconUrl}'); background-size: cover;";
+        }
+        return $"background: center url('{iconUrl}'); background-size: cover;";
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -57,6 +70,10 @@
             var keys = await LoadItemKeys();
             var items = await Task.WhenAll(keys.Select(async id => await ItemTable.GetValueAsync(id)));
             _allItems = items.ToDictionary(i => i.id, i => i);
+
+            var allBottles = await FullBottles.GetAllAsync();
+            _fullBottles = allBottles.ToDictionary(kv => kv.Key, kv => kv.Value);
+
             _filteredItems = _allItems.Values
                 .OrderByDescending(i => i.rarity)
                 .Select(i => i.id)
