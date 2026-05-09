@@ -51,6 +51,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        Console.WriteLine("changed list");
         if (ShowGroup)
         {
             foreach (var group in Items.GroupBy(GroupSelector).OrderBy(GroupOrder))

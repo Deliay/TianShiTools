@@ -17,20 +17,20 @@
                 TGroup="int"
                 Items="@_filteredItems"
                 GroupOrder="@(g => g.Key)"
-                GroupItemOrder="@(i => _allItems[i].rarity)"
-                GroupSelector="@(d => _allItems[d].rarity)"
+                GroupItemOrder="@(GetRarity)"
+                GroupSelector="@(GetRarity)"
                 ShowGroup="false">
                 <GroupNameTemplate>
                     <FluentLabel>@($"★{context}")</FluentLabel>
                 </GroupNameTemplate>
                 <ItemTemplate>
                     <GroupedListRarityItem
-                        Rarity="_allItems[context].rarity"
+                        Rarity="@(GetRarity(context))"
                         Style="@GetItemStyle(context)"
-                        OnItemClicked="@(() => OnItemClicked(context))"
+                        OnItemClicked="@(OnItemClickedWrapped(context))"
                         Selected="@(SelectedItemId == context)">
                         <NameTemplate>
-                            <I18NText TextRef="@(_allItems[context].name)"/>
+                            <I18NText TextRef="@(GetItemName(context))"/>
                         </NameTemplate>
                     </GroupedListRarityItem>
                 </ItemTemplate>
@@ -51,6 +51,9 @@
     private Dictionary<string, FullBottleData> _fullBottles = [];
     private string? _lastRecipeType;
 
+    private int GetRarity(string item) => _allItems[item].rarity;
+    private I18nRef GetItemName(string item) => _allItems[item].name;
+    
     private string GetItemStyle(string itemId)
     {
         var iconUrl = RemoteAssets.GetItemIcon(_allItems[itemId].iconId);
@@ -101,4 +104,6 @@
     {
         await SelectedItemChanged.InvokeAsync(itemId);
     }
+
+    private Func<Task> OnItemClickedWrapped(string itemId) => () => OnItemClicked(itemId);
 }

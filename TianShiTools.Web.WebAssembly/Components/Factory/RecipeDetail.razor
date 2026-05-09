@@ -12,7 +12,7 @@ else if (_item.HasValue)
     var item = _item.Value;
     <FluentStack Orientation="Orientation.Vertical" Gap="16">
         <FluentStack Orientation="Orientation.Horizontal" Gap="12" VerticalAlignment="VerticalAlignment.Center">
-            <img src="@RemoteAssets.GetItemIcon(item.iconId)" style="width: 4rem; height: 4rem; background-color: #4e4e4e;" />
+            <ItemIcon ItemId="@(item.id)" />
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="0">
                 <FluentLabel Typo="Typography.H4"><I18NText TextRef="@item.name" /></FluentLabel>
                 <FluentLabel Typo="Typography.Body"><I18NText TextRef="@item.desc" /></FluentLabel>
