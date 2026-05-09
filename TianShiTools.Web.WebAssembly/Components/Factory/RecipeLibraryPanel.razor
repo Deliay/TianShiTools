@@ -57,7 +57,7 @@
         if (_fullBottles.TryGetValue(itemId, out var bottle))
         {
             var liquidUrl = RemoteAssets.GetItemIcon(bottle.liquidId);
-            return $"background: center url('{liquidUrl}'), center url('{iconUrl}'); background-size: cover;";
+            return $"background: center url('{liquidUrl}'), center url('{iconUrl}'); background-size: 50% 50%, cover; background-repeat: no-repeat;";
         }
         return $"background: center url('{iconUrl}'); background-size: cover;";
     }
