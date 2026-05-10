@@ -7,13 +7,15 @@
 <GroupedList
     TItem="string"
     TGroup="int"
-    Items="@_filteredItems"
+    Items="@_allItems.Keys"
     GroupOrder="@(g => g.Key)"
     GroupItemOrder="@(GetRarity)"
     GroupSelector="@(GetRarity)"
     ShowGroup="false">
     <GroupNameTemplate>
-        <FluentLabel>@($"★{context}")</FluentLabel>
+        <FluentStack>
+            <FluentLabel>@($"★{context}")</FluentLabel>
+        </FluentStack>
     </GroupNameTemplate>
     <ItemTemplate>
         <GroupedListRarityItem
@@ -35,11 +37,8 @@
     [Parameter] public EventCallback<string> SelectedItemChanged { get; set; }
     [Parameter] public bool Disabled { get; set; }
 
-    private bool _isLoading = true;
     private Dictionary<string, ItemData> _allItems = [];
-    private List<string> _filteredItems = [];
     private Dictionary<string, FullBottleData> _fullBottles = [];
-    private string? _lastRecipeType;
 
     private int GetRarity(string item) => _allItems[item].rarity;
     private I18nRef GetItemName(string item) => _allItems[item].name;
@@ -55,28 +54,17 @@
         return $"background: center/cover url('{iconUrl}') no-repeat;";
     }
 
-    protected override async Task OnParametersSetAsync()
+    protected override async Task OnInitializedAsync()
     {
-        if (_lastRecipeType != RecipeType)
-        {
-            _isLoading = true;
-            var keys = await LoadItemKeys();
-            var items = await Task.WhenAll(keys.Select(async id => await ItemTable.GetValueAsync(id)));
-            _allItems = items.ToDictionary(i => i.id, i => i);
-
-            var allBottles = await FullBottles.GetAllAsync();
-            _fullBottles = allBottles.ToDictionary(kv => kv.Key, kv => kv.Value);
-
-            _filteredItems = _allItems.Values
-                .OrderByDescending(i => i.rarity)
-                .Select(i => i.id)
-                .ToList();
-            _isLoading = false;
-            _lastRecipeType = RecipeType;
-        }
+        var allBottles = await FullBottles.GetAllAsync();
+        _fullBottles = allBottles.ToDictionary(kv => kv.Key, kv => kv.Value);
+        var keys = await LoadItemKeys();
+        _allItems = await keys.ToAsyncEnumerable()
+            .Select(async (id, ct) => await ItemTable.GetValueAsync(id, ct))
+            .ToDictionaryAsync(i => i.id, i => i);
 
     }
-    
+
     private async ValueTask<IEnumerable<string>> LoadItemKeys()
     {
         return (RecipeType switch

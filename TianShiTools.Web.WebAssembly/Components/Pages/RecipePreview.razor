@@ -13,7 +13,6 @@
     <LeftListTemplate>
         <RecipeLibraryPanel
             RecipeType="@RecipeType"
-            Disabled="@_isLoading"
             SelectedItemId="@SelectedItemId"
             SelectedItemChanged="@OnItemSelected"/>
     </LeftListTemplate>
@@ -32,12 +31,19 @@
     private bool FilterPanelExpanded { get; set; } = true;
     private bool ShouldFilterPanelCollapsed { get; set; }
     private bool _isLoading = false;
+    private string _lastRecipeType = "";
 
     protected override void OnParametersSet()
     {
         if (!string.IsNullOrEmpty(ItemId))
         {
             SelectedItemId = ItemId;
+        }
+
+        if (_lastRecipeType != RecipeType)
+        {
+            SelectedItemId = null;
+            _lastRecipeType = RecipeType;
         }
     }
 
