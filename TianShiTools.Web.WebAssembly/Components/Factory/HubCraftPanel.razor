@@ -1,0 +1,20 @@
+<FluentCard Style="padding: 12px; width: 100%;" AreaRestricted="false">
+    <FluentStack Orientation="Orientation.Vertical" Gap="4">
+        <FluentLabel Typo="Typography.Body">Hub配方 (@Craft.id)</FluentLabel>
+        <FluentStack Orientation="Orientation.Horizontal" Gap="16">
+            <FluentStack Orientation="Orientation.Vertical" Gap="2">
+                <FluentLabel Typo="Typography.Subject">原材料</FluentLabel>
+                <ItemList Items="@Craft.ingredients" />
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Vertical" Gap="2">
+                <FluentLabel Typo="Typography.Subject">产物</FluentLabel>
+                <ItemList Items="@Craft.outcomes" />
+            </FluentStack>
+        </FluentStack>
+        <FluentLabel Typo="Typography.Subject">可用等级: @Craft.usableLevel</FluentLabel>
+    </FluentStack>
+</FluentCard>
+
+@code {
+    [Parameter] public required HubCraftData Craft { get; set; }
+}

@@ -52,8 +52,8 @@ else
         .Where(d => WeaponTypes is null || WeaponTypes.Contains(d.weaponType))
         .Where(d => Rarities is null || Rarities.Contains(d.rarity));
 
-    private static string CardStyle(WeaponBasicData data)
-        => $"background: center url('{RemoteAssets.GetItemIcon(data.weaponId)}');";
+    private string CardStyle(WeaponBasicData data)
+    => $"background: center/cover url('{RemoteAssets.GetItemIcon(_items[data.weaponId].iconId)}');";
 
     protected override async Task OnInitializedAsync()
     {

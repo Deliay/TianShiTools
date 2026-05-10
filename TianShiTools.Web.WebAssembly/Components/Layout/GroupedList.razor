@@ -45,9 +45,10 @@
 
     private readonly Dictionary<TGroup, PaginationState> _groupPaginationStates = new();
     private readonly Dictionary<TGroup, List<TItem>> _groups = new();
-    private List<TItem> _allItems = new();
-    private PaginationState _rootPaginationState = new();
+    private List<TItem> _allItems = [];
+    private PaginationState? _rootPaginationState = new();
     private const int ItemsPerPage = 30;
+    private IEnumerable<TItem>? _lastItemsRef = null;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -66,12 +67,16 @@
         }
         else
         {
-            _rootPaginationState = new PaginationState()
+            if (!ReferenceEquals(_lastItemsRef, Items))
             {
-                ItemsPerPage = ItemsPerPage,
-            };
-            _allItems = Items.OrderByDescending(GroupItemOrder).ToList();
-            await _rootPaginationState.SetTotalItemCountAsync(_allItems.Count());
+                _rootPaginationState = new PaginationState()
+                {
+                    ItemsPerPage = ItemsPerPage,
+                };
+                _allItems = Items.OrderByDescending(GroupItemOrder).ToList();
+                await _rootPaginationState.SetTotalItemCountAsync(_allItems.Count());
+                _lastItemsRef = Items;
+            }
             
         }
     }

@@ -1,0 +1,58 @@
+@page "/data/recipes/{RecipeType}/{itemId?}"
+@inject KnownNetworkTextTable Texts
+@inject NavigationManager Navigation
+
+<PageTitle><I18NText TextRef="Texts.FactoryRecipe"/></PageTitle>
+
+<ListContentPanelLayout
+    ShouldFilterPanelCollapsedChanged="@((v) => ShouldFilterPanelCollapsed = v)"
+    @bind-FilterPanelExpanded="FilterPanelExpanded">
+    <LeftListHeaderTemplate>
+        <I18NText TextRef="Texts.FactoryRecipe"/>
+    </LeftListHeaderTemplate>
+    <LeftListTemplate>
+        <RecipeLibraryPanel
+            RecipeType="@RecipeType"
+            SelectedItemId="@SelectedItemId"
+            SelectedItemChanged="@OnItemSelected"/>
+    </LeftListTemplate>
+    <RightContentTemplate>
+        @if (SelectedItemId is { Length: > 0 })
+        {
+            <RecipeDetail ItemId="@SelectedItemId" RecipeType="@RecipeType"/>
+        }
+    </RightContentTemplate>
+</ListContentPanelLayout>
+
+@code {
+    [Parameter] public string? ItemId { get; set; }
+    [Parameter] public required string RecipeType { get; set; }
+    private string? SelectedItemId { get; set; }
+    private bool FilterPanelExpanded { get; set; } = true;
+    private bool ShouldFilterPanelCollapsed { get; set; }
+    private bool _isLoading = false;
+    private string _lastRecipeType = "";
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(ItemId))
+        {
+            SelectedItemId = ItemId;
+        }
+
+        if (_lastRecipeType != RecipeType)
+        {
+            SelectedItemId = null;
+            _lastRecipeType = RecipeType;
+        }
+    }
+
+    private async Task OnItemSelected(string obj)
+    {
+        SelectedItemId = obj;
+        Navigation.NavigateTo($"/data/recipes/{RecipeType}/{obj}", replace: true);
+        if (ShouldFilterPanelCollapsed) FilterPanelExpanded = false;
+        _isLoading = true;
+        await InvokeAsync(StateHasChanged);
+    }
+}

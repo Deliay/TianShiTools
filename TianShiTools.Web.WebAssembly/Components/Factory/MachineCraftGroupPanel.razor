@@ -1,0 +1,67 @@
+@inject NetworkDataTable<FactoryBuildingTable, FactoryBuildingData> Buildings
+@inject NetworkDataTable<FactoryMachineCraftGroupTable, FactoryMachineCraftGroupData> MachineCraftGroups
+
+<FluentCard Style="padding: 12px; width: 100%;" AreaRestricted="false">
+    <FluentStack Orientation="Orientation.Vertical" Gap="8">
+        <FluentStack Orientation="Orientation.Horizontal" Gap="8" VerticalAlignment="VerticalAlignment.Center">
+            @if (_building.HasValue)
+            {
+                <img src="@RemoteAssets.GetBuildingIcon(_building.Value.Value.iconOnPanel)" style="width: 2rem; height: 2rem;" />
+                <FluentLabel Typo="Typography.H6"><I18NText TextRef="@_building.Value.Value.name" /></FluentLabel>
+            }
+            else
+            {
+                <FluentLabel Typo="Typography.H6">@MachineId</FluentLabel>
+            }
+        </FluentStack>
+        @foreach (var craft in Crafts)
+        {
+            <FluentDivider />
+            <FluentStack Orientation="Orientation.Vertical" Gap="4">
+                <FluentLabel Typo="Typography.Body"><I18NText TextRef="@craft.formulaDesc"/></FluentLabel>
+                <FluentStack Orientation="Orientation.Horizontal" Gap="16">
+                    <FluentStack Orientation="Orientation.Vertical" Gap="2">
+                        <FluentLabel Typo="Typography.Subject">原材料</FluentLabel>
+                        @foreach (var ingredientGroup in craft.ingredients)
+                        {
+                            <ItemList Items="@ingredientGroup.group" />
+                        }
+                    </FluentStack>
+                    <FluentStack Orientation="Orientation.Vertical" Gap="2">
+                        <FluentLabel Typo="Typography.Subject">产物</FluentLabel>
+                        @foreach (var outcomeGroup in craft.outcomes)
+                        {
+                            <ItemList Items="@outcomeGroup.group" />
+                        }
+                    </FluentStack>
+                </FluentStack>
+                
+                <FluentLabel Typo="Typography.Subject">生产轮次(Progress Round): @(craft.progressRound)轮</FluentLabel>
+                @if (_craftGroup.HasValue)
+                {
+                    <FluentLabel Typo="Typography.Subject">单轮时间(Ms Pre-Round): @(_craftGroup.Value.Value.msPerRound)ms/轮</FluentLabel>
+                }
+            </FluentStack>
+        }
+    </FluentStack>
+</FluentCard>
+
+@code {
+    [Parameter] public required string MachineId { get; set; }
+    [Parameter] public required List<MachineCraftData> Crafts { get; set; }
+
+    private KeyValuePair<string, FactoryBuildingData>? _building;
+    private KeyValuePair<string, FactoryMachineCraftGroupData>? _craftGroup;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var buildings = await Buildings.GetAllAsync();
+        _building = buildings.FirstOrDefault(b => b.Key == MachineId);
+
+        if (Crafts.Count > 0)
+        {
+            var groups = await MachineCraftGroups.GetAllAsync();
+            _craftGroup = groups.FirstOrDefault(g => g.Key == Crafts[0].formulaGroupId);
+        }
+    }
+}

@@ -44,15 +44,35 @@ public class BackgroundLoader(IJSRuntime js,
     NetworkDataTable<ItemShowingTypeTable, ItemShowingTypeData> ShowingTypes,
     NetworkDataTable<ValuableDepot, ValuableDepotData> ValuableDepot,
     NetworkDataTable<CharTypeTable, CharacterType> CharTypeTable,
-    NetworkDataTable<TimeRangeTable, TimeRangeData> TimeRangeTable)
+    NetworkDataTable<TimeRangeTable, TimeRangeData> TimeRangeTable,
+    NetworkDataTable<FactoryItemTable, FactoryItemData> FactoryItems,
+    NetworkDataTable<FactoryMachineCraftTable, MachineCraftData> MachineCrafts,
+    NetworkDataTable<FactoryManualCraftTable, ManualCraftData> ManualCrafts,
+    NetworkDataTable<FactoryHubCraftTable, HubCraftData> HubCrafts,
+    NetworkDataTable<FactoryBuildingTable, FactoryBuildingData> Buildings,
+    NetworkDataTable<FactoryMachineCraftGroupTable, FactoryMachineCraftGroupData> MachineCraftGroups,
+    NetworkDataTable<FactoryItemAsMachineCrafterOutcomeTable, FactoryItemListData> ItemAsMachineOutcome,
+    NetworkDataTable<FactoryItemAsMachineCrafterIncomeTable, FactoryItemListData> ItemAsMachineIncome,
+    NetworkDataTable<FactoryItemAsManualCraftOutcomeTable, FactoryItemListData> ItemAsManualOutcome,
+    NetworkDataTable<FactoryItemAsHubCraftOutcomeTable, FactoryItemListData> ItemAsHubOutcome,
+    NetworkDataTable<FactoryItemAsHubCraftIncomeTable, FactoryItemListData> ItemAsHubIncome,
+    NetworkDataTable<FullBottleTable, FullBottleData> FullBottles)
 {
     private async Task PreCacheData<TTable, TData>(NetworkDataTable<TTable, TData> instance, bool brief = false)
         where TTable : DataTable<TTable, TData>
     {
         var target = typeof(TTable).Name;
-        await messageService.PostMessageAsync($"Loading {target}");
-        await instance.PreCache(brief);
-        await messageService.PostMessageAsync($"{target} Loaded");
+        try
+        {
+
+            await messageService.PostMessageAsync($"Loading {target}");
+            await instance.PreCache(brief);
+            await messageService.PostMessageAsync($"{target} Loaded");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Load table {target} failed: {ex.Message}");
+        }
     }
     
     public async Task PreCacheCommonTable()
@@ -97,5 +117,17 @@ public class BackgroundLoader(IJSRuntime js,
         await PreCacheData(ItemTypeTable);
         await PreCacheData(ShowingTypes);
         await PreCacheData(ValuableDepot);
+        await PreCacheData(FactoryItems);
+        await PreCacheData(Buildings);
+        await PreCacheData(MachineCraftGroups);
+        await PreCacheData(MachineCrafts);
+        await PreCacheData(ManualCrafts);
+        await PreCacheData(HubCrafts);
+        await PreCacheData(ItemAsMachineOutcome);
+        await PreCacheData(ItemAsMachineIncome);
+        await PreCacheData(ItemAsManualOutcome);
+        await PreCacheData(ItemAsHubOutcome);
+        await PreCacheData(ItemAsHubIncome);
+        await PreCacheData(FullBottles);
     }
 }

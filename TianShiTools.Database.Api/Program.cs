@@ -56,14 +56,14 @@ builder.Services.AddExceptionHandler(cfg => cfg.ExceptionHandler = async req =>
 });
 builder.Services.AddOutputCache(cfg =>
 {
-    cfg.DefaultExpirationTimeSpan = TimeSpan.FromHours(6);
-    cfg.AddBasePolicy(b => b.Expire(TimeSpan.FromHours(6)).Cache());
+    cfg.DefaultExpirationTimeSpan = TimeSpan.FromHours(2);
+    cfg.AddBasePolicy(b => b.Expire(TimeSpan.FromHours(2)).Cache());
 });
 builder.Services.AddResponseCaching();
 
 var app = builder.Build();
 
-const int cacheExpireTimes = (int)TimeSpan.SecondsPerHour * 6;
+const int cacheExpireTimes = (int)TimeSpan.SecondsPerHour * 2;
 
 var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
 var tables = app.Services.GetRequiredService<TableManager>();

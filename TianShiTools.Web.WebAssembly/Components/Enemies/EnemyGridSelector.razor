@@ -106,7 +106,7 @@
     }
 
     private static string CardStyle(EnemyTemplateDisplayInfo data) 
-        => $"background: center url('{RemoteAssets.GetEnemyIconUrl(data.templateId)}');";
+        => $"background: center/cover url('{RemoteAssets.GetEnemyIconUrl(data.templateId)}');";
 
     private int GetEnemyRarity(EnemyTemplateDisplayInfo enemy)
     {

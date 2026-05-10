@@ -17,7 +17,7 @@
                         <I18NText TextRef="@Texts.Operator"/>
                     </FluentNavLink>
                     <FluentNavLink Href="/data/weapons" Icon="@(new WeaponIcon())" IconColor="Color.Accent">
-                        <I18NText TextRef="@Texts.Weapon"/>
+                        <I18NText TextRef="@Texts.WeaponWiki"/>
                     </FluentNavLink>
                     <FluentNavLink Href="/data/enemies" Icon="@(new EnemyIcon())" IconColor="Color.Accent">
                         <I18NText TextRef="@Texts.Enemy"/>
@@ -29,8 +29,24 @@
                         <I18NText TextRef="@Texts.Activity"/>
                     </FluentNavLink>
                     <FluentNavLink Href="/data/items" Icon="@(new StorageIcon())" IconColor="Color.Accent">
-                        物品
+                        <I18NText TextRef="@Texts.Material"/>
                     </FluentNavLink>
+                    <FluentNavGroup Icon="@(new FactoryMenuIcon())" Expanded="true">
+                        <TitleTemplate>
+                            <I18NText TextRef="@Texts.FactoryBriefingProduce"/>
+                        </TitleTemplate>
+                        <ChildContent>
+                            <FluentNavLink Href="/data/recipes/machine" Icon="@(new MachineCraftIcon())" IconColor="Color.Accent">
+                                <I18NText TextRef="@Texts.FactoryRecipe"/>
+                            </FluentNavLink>
+                            <FluentNavLink Href="/data/recipes/manual" Icon="@(new ManualCraftIcon())" IconColor="Color.Accent">
+                                <I18NText TextRef="@Texts.ManualCraft"/>
+                            </FluentNavLink>
+                            <FluentNavLink Href="/data/recipes/hub" Icon="@(new HubCraftIcon())" IconColor="Color.Accent">
+                                <I18NText TextRef="@Texts.HubCraft"/>
+                            </FluentNavLink>
+                        </ChildContent>
+                    </FluentNavGroup>
                 </ChildContent>
             </FluentNavGroup>
             <FluentNavGroup Icon="@(new Icons.Regular.Size20.ChartMultiple())" Expanded="true">

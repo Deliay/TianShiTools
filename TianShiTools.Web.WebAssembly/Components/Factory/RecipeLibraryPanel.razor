@@ -1,0 +1,29 @@
+<FluentStack Orientation="Orientation.Vertical">
+    @switch (RecipeType)
+    {
+        case "hub":
+            <RecipeGridSelector 
+                RecipeType="hub"
+                SelectedItemChanged="@SelectedItemChanged"
+                SelectedItemId="@SelectedItemId" />
+            break;
+        case "manual":
+            <RecipeGridSelector 
+                RecipeType="manual"
+                SelectedItemChanged="@SelectedItemChanged"
+                SelectedItemId="@SelectedItemId" />
+            break;
+        default:
+            <RecipeGridSelector 
+                RecipeType="machine"
+                SelectedItemChanged="@SelectedItemChanged"
+                SelectedItemId="@SelectedItemId" />
+            break;
+    }
+</FluentStack>
+
+@code {
+    [Parameter] public required string RecipeType { get; set; }
+    [Parameter] public string? SelectedItemId { get; set; }
+    [Parameter] public EventCallback<string> SelectedItemChanged { get; set; }
+}

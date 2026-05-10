@@ -14,7 +14,7 @@ public static class HttpResponseCachingConfiguration
 
             var result = await next(context);
               
-            if (context.HttpContext.Response.StatusCode == StatusCodes.Status200OK)
+            if (context.HttpContext.Response.StatusCode is >= StatusCodes.Status200OK and < StatusCodes.Status400BadRequest)
             {
                 context.HttpContext.Response.Headers.CacheControl = $"public,max-age={maxAgeInSeconds}";
             }

@@ -27,6 +27,17 @@ public static class RemoteAssets
     {
         return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/itemicon/{itemId}.png";
     }
+    
+
+    public static string GetBuildingIcon(string itemId)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/itemicon/item_{itemId[5..]}.png";   
+    }
+
+    public static string GetBuildingPanelIcon(string itemId)
+    {
+        return $"{AssetsRoot}assets/beyond/dynamicassets/gameplay/ui/sprites/factory/buildingpanelicon/{itemId}.png";   
+    }
 
     public static string GetItemShowingTypeIcon(string iconId)
     {
@@ -65,6 +76,10 @@ public static class RemoteAssets
     public const string I18nSearchIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/settings/icon_settings_language.png";
     public const string ToolboxIcon = AssetsRoot + "assets/beyond/arts/ui/sprites/factory/main/icon_equipmake_toolbox.png";
     public const string ApiAccessIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/factory/techicon/tech_tundra_2_diffuser_connectable_1.png";
+    public const string FactoryMenuIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/factory/buildingpanelicon/icon_port_sp_hub_1.png";
+    public const string MachineCraftIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/factory/buildingpanelicon/icon_port_cmpt_mc_1.png";
+    public const string ManualCraftIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/factory/buildingpanelicon/icon_handcraft_1.png";
+    public const string HubCraftIcon = AssetsRoot + "assets/beyond/dynamicassets/gameplay/ui/sprites/factory/buildingpanelicon/icon_port_submit.png";
 
     public static string GetEnemyIconUrl(string enemyId)
     {

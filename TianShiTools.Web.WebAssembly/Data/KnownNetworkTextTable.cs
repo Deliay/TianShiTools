@@ -15,6 +15,7 @@ public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table, B
     public I18nRef SubAttribute => _values["ui_common_filter_attribute_sub_attr"];
     public I18nRef MainAttribute => _values["ui_char_info_full_attribute_main_attr"];
     public I18nRef Weapon => _values["ui_weapon_exhibit_overview_all_weapon"];
+    public I18nRef WeaponWiki => _values["ui_wiki_common_wpn"];
     public I18nRef Operator => _values["ui_common_watch_char"];
     public I18nRef OperatorElite => _values["ui_char_info_talent_eliterize"];
     public I18nRef OperatorDetail => _values["key_hint_char_open_detail"];
@@ -69,6 +70,11 @@ public class KnownNetworkTextTable(NetworkDataTable<TextTable, I18nRef> table, B
     public I18nRef Attack => _values["LUA_STATS_NAME_ATK"];
     public I18nRef Attribute => _values["LUA_CHAR_INFO_OVERVIEW_ATTRIBUTE_TITLE"];
     public I18nRef AttributeStats => _values["key_hint_char_pro_and_element"];
+    public I18nRef FactoryRecipe => _values["ui_fac_common_formula"];
+    public I18nRef Material => _values["ui_wiki_common_mat"];
+    public I18nRef ManualCraft => _values["ui_common_inventory_handwork"];
+    public I18nRef HubCraft => _values["ui_fac_sp_hub_building_manufacture_title"];
+    public I18nRef FactoryBriefingProduce => _values["ui_fac_sp_hub_briefing_produce"];
 
     public I18nRef ComboSkill => _values["LUA_CHAR_INFO_COMBO_SKILL_NAME"];
     public I18nRef UltimateSkill => _values["LUA_CHAR_INFO_ULTIMATE_SKILL_NAME"];
