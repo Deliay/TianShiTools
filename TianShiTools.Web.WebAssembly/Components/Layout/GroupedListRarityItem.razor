@@ -18,7 +18,7 @@
     private const string LabelStyle = "paint-order: stroke; -webkit-text-stroke: 1px black;";    
     private string CardStyle() 
         => $"{(Selected ? "border: 2px solid white;" : "border: 2px solid transparent;")} " +
-           $"{Style ?? ""}; background-size: cover; " +
+           $"{Style ?? ""};" +
            "cursor: pointer; " +
            "padding: 2px; " +
            "display:flex; " +

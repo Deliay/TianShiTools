@@ -1,0 +1,99 @@
+@inject NetworkDataTable<ItemTable, ItemData> ItemTable
+@inject NetworkDataTable<FactoryMachineCraftTable, MachineCraftData> MachineCrafts
+@inject NetworkDataTable<FactoryManualCraftTable, ManualCraftData> ManualCrafts
+@inject NetworkDataTable<FactoryHubCraftTable, HubCraftData> HubCrafts
+@inject NetworkDataTable<FullBottleTable, FullBottleData> FullBottles
+
+<GroupedList
+    TItem="string"
+    TGroup="int"
+    Items="@_filteredItems"
+    GroupOrder="@(g => g.Key)"
+    GroupItemOrder="@(GetRarity)"
+    GroupSelector="@(GetRarity)"
+    ShowGroup="false">
+    <GroupNameTemplate>
+        <FluentLabel>@($"★{context}")</FluentLabel>
+    </GroupNameTemplate>
+    <ItemTemplate>
+        <GroupedListRarityItem
+            Rarity="@(GetRarity(context))"
+            Style="@GetItemStyle(context)"
+            OnItemClicked="@(OnItemClickedWrapped(context))"
+            Selected="@(SelectedItemId == context)">
+            <NameTemplate>
+                <I18NText TextRef="@(GetItemName(context))"/>
+            </NameTemplate>
+        </GroupedListRarityItem>
+    </ItemTemplate>
+</GroupedList>
+
+@code {
+    
+    [Parameter] public required string RecipeType { get; set; }
+    [Parameter] public string? SelectedItemId { get; set; }
+    [Parameter] public EventCallback<string> SelectedItemChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private bool _isLoading = true;
+    private Dictionary<string, ItemData> _allItems = [];
+    private List<string> _filteredItems = [];
+    private Dictionary<string, FullBottleData> _fullBottles = [];
+    private string? _lastRecipeType;
+
+    private int GetRarity(string item) => _allItems[item].rarity;
+    private I18nRef GetItemName(string item) => _allItems[item].name;
+    
+    private string GetItemStyle(string itemId)
+    {
+        var iconUrl = RemoteAssets.GetItemIcon(_allItems[itemId].iconId);
+        if (_fullBottles.TryGetValue(itemId, out var bottle))
+        {
+            var liquidUrl = RemoteAssets.GetItemIcon(bottle.liquidId);
+            return $"background: center url('{liquidUrl}'), center url('{iconUrl}'); background-size: 50% 50%, cover; background-repeat: no-repeat;";
+        }
+        return $"background: center url('{iconUrl}'); background-size: cover;";
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lastRecipeType != RecipeType)
+        {
+            _isLoading = true;
+            var keys = await LoadItemKeys();
+            var items = await Task.WhenAll(keys.Select(async id => await ItemTable.GetValueAsync(id)));
+            _allItems = items.ToDictionary(i => i.id, i => i);
+
+            var allBottles = await FullBottles.GetAllAsync();
+            _fullBottles = allBottles.ToDictionary(kv => kv.Key, kv => kv.Value);
+
+            _filteredItems = _allItems.Values
+                .OrderByDescending(i => i.rarity)
+                .Select(i => i.id)
+                .ToList();
+            _isLoading = false;
+            _lastRecipeType = RecipeType;
+        }
+
+    }
+    
+    private async ValueTask<IEnumerable<string>> LoadItemKeys()
+    {
+        return (RecipeType switch
+        {
+            "machine" => (await MachineCrafts.GetAllAsync()).Values
+                .SelectMany(c => (c.ingredients).Concat(c.outcomes ?? []))
+                .SelectMany(s => s.group.Select(g => g.id)),
+            "manual" => (await ManualCrafts.GetAllAsync()).Values.SelectMany(c => c.ingredients.Concat(c.outcomes)).Select(s => s.id),
+            "hub" => (await HubCrafts.GetAllAsync()).Values.SelectMany(c => c.ingredients.Concat(c.outcomes)).Select(s => s.id),
+            _ => throw new InvalidOperationException()
+        }).ToHashSet();
+    }
+
+    private async Task OnItemClicked(string itemId)
+    {
+        await SelectedItemChanged.InvokeAsync(itemId);
+    }
+
+    private Func<Task> OnItemClickedWrapped(string itemId) => () => OnItemClicked(itemId);
+}

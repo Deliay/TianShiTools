@@ -11,18 +11,16 @@ public enum FactoryCraftShowingType
     BattleBuilding = 19,
 }
 
-public record FactoryIngredientGroup(ItemStack[] group);
-
-public record FactoryOutcomeGroup(ItemStack[] group);
+public record FactoryReceipeItemGroup(ItemStack[] group);
 
 public record MachineCraftData(
     Dictionary<string, int> buffers,
     I18nRef formulaDesc,
     string formulaGroupId,
     string id,
-    FactoryIngredientGroup[] ingredients,
+    FactoryReceipeItemGroup[] ingredients,
     string machineId,
-    FactoryOutcomeGroup[] outcomes,
+    FactoryReceipeItemGroup[] outcomes,
     int progressRound,
     int signal,
     int sortId,
@@ -83,7 +81,7 @@ public readonly record struct PortTrans(
 
 public readonly record struct PortData(
     int index,
-    bool isOutput,
+    int isOutput,
     bool isPipe,
     PortTrans trans
 );
@@ -354,3 +352,12 @@ public readonly record struct FactoryMachineId2tagIdsData(
 );
 
 public class FactoryMachineId2tagIdsTable : DataTable<FactoryMachineId2tagIdsTable, FactoryMachineId2tagIdsData> { }
+
+public readonly record struct FullBottleData(
+    string emptyBottleId,
+    string id,
+    int liquidCapacity,
+    string liquidId
+);
+
+public class FullBottleTable : DataTable<FullBottleTable, FullBottleData> { }
