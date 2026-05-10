@@ -41,7 +41,7 @@
     [Parameter] public bool Disabled { get; set; }
 
     private static string CardStyle(in ItemData data)
-        => $"background: cover center url('{RemoteAssets.GetItemIcon(data.iconId)}');";
+        => $"background: cover/center url('{RemoteAssets.GetItemIcon(data.iconId)}');";
 
     private IEnumerable<ItemData> _allItems = [];
     private List<ItemData> _filteredItems = [];

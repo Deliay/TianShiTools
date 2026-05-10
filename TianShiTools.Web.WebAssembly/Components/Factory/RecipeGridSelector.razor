@@ -50,9 +50,9 @@
         if (_fullBottles.TryGetValue(itemId, out var bottle))
         {
             var liquidUrl = RemoteAssets.GetItemIcon(bottle.liquidId);
-            return $"background: center url('{liquidUrl}'), center url('{iconUrl}'); background-size: 50% 50%, cover; background-repeat: no-repeat;";
+            return $"background: center/50% 50% url('{liquidUrl}') no-repeat, center/cover url('{iconUrl}') no-repeat;";
         }
-        return $"background: center url('{iconUrl}'); background-size: cover;";
+        return $"background: center/cover url('{iconUrl}') no-repeat;";
     }
 
     protected override async Task OnParametersSetAsync()
