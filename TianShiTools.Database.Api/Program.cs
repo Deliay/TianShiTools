@@ -228,7 +228,7 @@ app.MapGet("/vfs/Bundle/file/{*file}", ([FromRoute] string? file) =>
         mineType, 
         fileDownloadName: $"{fileName}",
         entityTag: new EntityTagHeaderValue($"\"{bootstrapper.CurrentVersion}-{assetInfo.Path}-{md5}\""));
-}).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
+}).CacheOutput(cfg => cfg.Expire(TimeSpan.FromHours(6))).AddResponseCacheHeader(cacheExpireTimes * 2)
     .WithName("Bundle文件提取")
     .WithDescription("从Bundle中提取指定的单个文件")
     .WithTags("Assets");
