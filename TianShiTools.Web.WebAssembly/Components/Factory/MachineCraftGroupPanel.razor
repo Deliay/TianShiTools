@@ -35,9 +35,11 @@
                         }
                     </FluentStack>
                 </FluentStack>
+                
+                <FluentLabel Typo="Typography.Subject">生产轮次(Progress Round): @(craft.progressRound)轮</FluentLabel>
                 @if (_craftGroup.HasValue)
                 {
-                    <FluentLabel Typo="Typography.Subject">生产时间: @(_craftGroup.Value.Value.msPerRound)ms/轮</FluentLabel>
+                    <FluentLabel Typo="Typography.Subject">单轮时间(Ms Pre-Round): @(_craftGroup.Value.Value.msPerRound)ms/轮</FluentLabel>
                 }
             </FluentStack>
         }
