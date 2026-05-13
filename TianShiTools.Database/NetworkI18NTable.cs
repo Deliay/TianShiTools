@@ -3,11 +3,11 @@ using TianShiTools.Database.Endfield.Data;
 
 namespace TianShiTools.Database;
 
-public class NetworkI18NTable(HttpClient client, IMemoryCache cache, INetworkStorage storage) : NetworkDataTable<string>(client, cache, storage)
+public sealed class NetworkI18NTable(HttpClient client, IMemoryCache cache, INetworkStorage storage) : NetworkDataTable<string>(client, cache, storage)
 {
     public string Locale { get; } = "CN";
 
-    protected override string GetTableName()
+    public override string GetTableName()
     {
         return $"I18nTextTable_{Locale}";
     }
