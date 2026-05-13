@@ -1,5 +1,7 @@
 @page "/vfsexplorer"
+@page "/vfsexplorer/{*currentPath}"
 @inject NetworkExplorer NetworkExplorer
+@inject NavigationManager NavigationManager
 
 <PageTitle>VFS Explorer</PageTitle>
 
@@ -73,6 +75,9 @@
 </div>
 
 @code {
+    [Parameter]
+    public string? CurrentPath { get; set; }
+
     private string _searchQuery = "";
     private List<string> _searchResults = [];
     private bool _isSearching = false;
@@ -82,6 +87,15 @@
     private string? _expandToFolder;
     private CancellationTokenSource? _searchCts;
     
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(CurrentPath) && CurrentPath != _selectedFolderPath)
+        {
+            _expandToFolder = CurrentPath;
+            _selectedFolderPath = CurrentPath;
+        }
+    }
+
     private readonly List<string> _suffixOptions = [".png"];
     private IEnumerable<string> _selectedSuffix = [];
     private string? _currentSuffix;
@@ -142,12 +156,17 @@
         _searchTextForFileList = fileName;
         _expandToFolder = folderPath;
         _selectedFolderPath = folderPath;
+
+        var url = string.IsNullOrEmpty(folderPath) ? "/vfsexplorer" : $"/vfsexplorer/{folderPath}";
+        NavigationManager.NavigateTo(url, replace: true);
     }
 
     private void OnFolderSelectChanged(string folder)
     {
         _selectedFolderPath = folder;
         _externalFilter = null;
+        var url = string.IsNullOrEmpty(folder) ? "/vfsexplorer" : $"/vfsexplorer/{folder}";
+        NavigationManager.NavigateTo(url, replace: true);
     }
 
     private void OnClearSearchText(string obj)
