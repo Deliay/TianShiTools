@@ -1,0 +1,229 @@
+@inject GenericNetworkTable TableExplorer
+@using System.Text.Json
+
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="8" Width="100%" Height="100%">
+    <FluentSearch Value="@_searchText"
+                  ValueChanged="@OnSearchTextChanged"
+                  Placeholder="Search keys..."
+                  Style="width: 100%;" />
+
+    @if (_isLoading)
+    {
+        <Loading Height="200px" />
+    }
+    else if (_items.Count > 0)
+    {
+        <FluentTreeView Items="@_items" LazyLoadItems="true" Style="width: 100%;">
+            <ItemTemplate>
+                @if (context is RefTreeViewItem refItem && refItem.RefData is I18nRef i18nRef)
+                {
+                    <span>"@context.Id": <I18NText TextRef="@i18nRef" /></span>
+                }
+                else
+                {
+                    @context.Text
+                }
+            </ItemTemplate>
+        </FluentTreeView>
+    }
+    else if (_allKeys.Count == 0)
+    {
+        <FluentLabel>No keys found for this table</FluentLabel>
+    }
+    else
+    {
+        <FluentLabel>No keys matching "@_searchText"</FluentLabel>
+    }
+</FluentStack>
+
+@code {
+    [Parameter]
+    public required string TableName { get; set; }
+
+    private string _searchText = "";
+    private string? _previousTableName;
+    private bool _isLoading = false;
+    private List<string> _allKeys = [];
+    private List<ITreeViewItem> _items = [];
+    private readonly Dictionary<string, JsonDocument> _jsonDocuments = [];
+
+    private static readonly ITreeViewItem LoadingItem = new TreeViewItem("-", "Loading", []) { Disabled = true };
+    private static List<ITreeViewItem> Loading { get; } = [LoadingItem];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (TableName != _previousTableName)
+        {
+            _previousTableName = TableName;
+            _searchText = "";
+            DisposeJsonDocuments();
+            await LoadKeysAsync();
+        }
+    }
+
+    private void DisposeJsonDocuments()
+    {
+        foreach (var doc in _jsonDocuments.Values)
+            doc.Dispose();
+        _jsonDocuments.Clear();
+    }
+
+    private async Task LoadKeysAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            var keys = await TableExplorer.GetTableKeysAsync(TableName);
+            _allKeys = [.. keys.OrderBy(k => k)];
+            ApplyFilter();
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OnSearchTextChanged(string value)
+    {
+        _searchText = value;
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        IEnumerable<string> filtered = _allKeys;
+        if (!string.IsNullOrWhiteSpace(_searchText))
+            filtered = filtered.Where(k => k.Contains(_searchText, StringComparison.OrdinalIgnoreCase));
+
+        _items = filtered.Select(k => CreateKeyItem(k)).Cast<ITreeViewItem>().ToList();
+    }
+
+    private TreeViewItem CreateKeyItem(string key)
+    {
+        var tableName = TableName;
+        return new TreeViewItem(key, key)
+        {
+            Items = Loading,
+            OnExpandedAsync = async (e) =>
+            {
+                if (e.Expanded)
+                {
+                    if (!_jsonDocuments.TryGetValue(key, out var json))
+                    {
+                        json = await TableExplorer.GetTableValueJsonAsync(tableName, key);
+                        _jsonDocuments[key] = json;
+                    }
+                    e.CurrentItem.Items = ConvertRootElement(json.RootElement);
+                    await InvokeAsync(StateHasChanged);
+                }
+            },
+        };
+    }
+
+    private static List<ITreeViewItem> ConvertRootElement(JsonElement element)
+    {
+        return element.ValueKind switch
+        {
+            JsonValueKind.Object => element.EnumerateObject()
+                .Select(p => CreateJsonPropertyItem(p.Name, p.Value))
+                .Cast<ITreeViewItem>()
+                .ToList(),
+
+            JsonValueKind.Array => element.EnumerateArray()
+                .Select((v, i) => CreateJsonPropertyItem($"[{i}]", v))
+                .Cast<ITreeViewItem>()
+                .ToList(),
+
+            _ => [CreateJsonPropertyItem("", element)],
+        };
+    }
+
+    private static TreeViewItem CreateJsonPropertyItem(string key, JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object && IsI18nRefObject(element))
+        {
+            var id = element.GetProperty("id").GetInt64();
+            var text = element.GetProperty("text").GetString() ?? "";
+            return new RefTreeViewItem(key, $"\"{key}\": \"{text}\"")
+            {
+                Disabled = true,
+                RefData = new I18nRef(id, text),
+            };
+        }
+
+        return element.ValueKind switch
+        {
+            JsonValueKind.Object => MakeExpandableItem(key, element, "{{...}}", el => el.EnumerateObject()
+                .Select(p => CreateJsonPropertyItem(p.Name, p.Value))
+                .Cast<ITreeViewItem>()
+                .ToList()),
+
+            JsonValueKind.Array => MakeExpandableItem(key, element, "[...]", el => el.EnumerateArray()
+                .Select((v, i) => CreateJsonPropertyItem($"[{i}]", v))
+                .Cast<ITreeViewItem>()
+                .ToList()),
+
+            _ => new TreeViewItem(key, FormatLeaf(key, element)) { Disabled = true },
+        };
+    }
+
+    private static bool IsI18nRefObject(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object) return false;
+
+        var idProp = default(JsonProperty);
+        var textProp = default(JsonProperty);
+        var count = 0;
+
+        foreach (var prop in element.EnumerateObject())
+        {
+            count++;
+            if (count > 2) return false;
+            if (prop.Name == "id" && prop.Value.ValueKind == JsonValueKind.Number)
+                idProp = prop;
+            else if (prop.Name == "text" && prop.Value.ValueKind == JsonValueKind.String)
+                textProp = prop;
+        }
+
+        return count == 2 && idProp.Name != null && textProp.Name != null;
+    }
+
+    private static TreeViewItem MakeExpandableItem(string key, JsonElement element, string suffix,
+        Func<JsonElement, List<ITreeViewItem>> childrenFactory)
+    {
+        var label = string.IsNullOrEmpty(key) ? suffix : $"\"{key}\": {suffix}";
+        return new TreeViewItem(key, label)
+        {
+            Items = Loading,
+            OnExpandedAsync = async (e) =>
+            {
+                if (e.Expanded)
+                {
+                    e.CurrentItem.Items = childrenFactory(element);
+                }
+            },
+        };
+    }
+
+    private static string FormatLeaf(string key, JsonElement element)
+    {
+        var value = element.ValueKind switch
+        {
+            JsonValueKind.String => $"\"{element.GetString()}\"",
+            JsonValueKind.Number => element.GetRawText(),
+            JsonValueKind.True => "true",
+            JsonValueKind.False => "false",
+            JsonValueKind.Null => "null",
+            _ => element.GetRawText(),
+        };
+
+        return string.IsNullOrEmpty(key) ? value : $"\"{key}\": {value}";
+    }
+
+    private class RefTreeViewItem : TreeViewItem
+    {
+        public object? RefData { get; set; }
+
+        public RefTreeViewItem(string? id, string? text) : base(id, text) { }
+    }
+}
