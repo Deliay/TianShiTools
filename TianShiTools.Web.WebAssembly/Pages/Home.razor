@@ -17,6 +17,18 @@
         <h6><b>天师工具箱版本</b>：@(AssemblyHelper.GetAssemblyVersion())</h6>
         有BUG、建议，联系我：<a href="mailto:admin@remiliascarlet.com" target="_blank">admin@remiliascarlet.com</a>
     </FluentCard>
+
+    <FluentCard>
+        <h6><b>更新日志</b></h6>
+        <ul style="margin: 0; padding-left: 20px;">
+            <li><b>新增</b> 表格浏览器（TableExplorer） — 浏览游戏数据表，支持键树导航、JSON 查看、i18n 文本引用显示</li>
+            <li><b>新增</b> VFS 浏览器支持正则搜索，搜索结果按目录分组展示为图标网格</li>
+            <li><b>新增</b> VFS 浏览器支持 URL 路径深度链接直达文件夹</li>
+            <li><b>修复</b> 表格浏览器展开数组元素时键冲突导致显示错误子项的问题</li>
+            <li><b>修复</b> 表格浏览器 i18n 引用检测空 JsonProperty 导致的崩溃</li>
+            <li><b>优化</b> 调整 Bundle 文件缓存有效期至 7 天</li>
+        </ul>
+    </FluentCard>
 </FluentStack>
 @code {
     private string _gameVersion = "Loading...";

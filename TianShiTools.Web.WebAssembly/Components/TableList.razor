@@ -1,0 +1,75 @@
+@inject GenericNetworkTable TableExplorer
+
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="8" Width="100%" Height="100%">
+    <FluentSearch Value="@_searchText"
+                  ValueChanged="@OnSearchTextChanged"
+                  Placeholder="Search tables..."
+                  Style="width: 100%;" />
+
+    @if (_allTables.Count == 0)
+    {
+        <FluentLabel>No tables available</FluentLabel>
+    }
+    else if (_filteredTables.Count == 0)
+    {
+        <FluentLabel>No tables matching filter</FluentLabel>
+    }
+    else
+    {
+        <FluentListbox TOption="string"
+                       TValue="string"
+                       Items="@_filteredTables"
+                       Value="@_selectedTable"
+                       ValueChanged="@OnListboxValueChanged"
+                       OptionText="@(t => t)"
+                       Height="100%"
+                       Width="100%" />
+    }
+</FluentStack>
+
+@code {
+    [Parameter]
+    public EventCallback<string> SelectedTableChanged { get; set; }
+
+    private string _searchText = "";
+    private string? _selectedTable;
+    private List<string> _allTables = [];
+    private List<string> _filteredTables = [];
+
+    protected override void OnInitialized()
+    {
+        _allTables = [.. TableExplorer.AllTables.OrderBy(t => t)];
+        _filteredTables = [.. _allTables];
+    }
+
+    private void OnSearchTextChanged(string value)
+    {
+        _searchText = value;
+        ApplyFilter();
+        if (_selectedTable != null && !_filteredTables.Contains(_selectedTable))
+        {
+            _selectedTable = null;
+        }
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void ApplyFilter()
+    {
+        if (string.IsNullOrWhiteSpace(_searchText))
+        {
+            _filteredTables = [.. _allTables];
+        }
+        else
+        {
+            _filteredTables = _allTables
+                .Where(t => t.Contains(_searchText, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    private void OnListboxValueChanged(string table)
+    {
+        _selectedTable = table;
+        SelectedTableChanged.InvokeAsync(table);
+    }
+}

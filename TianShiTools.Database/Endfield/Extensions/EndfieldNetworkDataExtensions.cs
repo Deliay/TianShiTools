@@ -28,6 +28,7 @@ public static class EndfieldNetworkDataExtensions
             foreach (var type in allTypes)
             {
                 services.AddSingleton(type);
+                services.AddSingleton(typeof(INetworkDataTable), sp => sp.GetRequiredService(type));
             }
 
             services.AddSingleton<NetworkI18NTable>();

@@ -1,5 +1,7 @@
 @page "/vfsexplorer"
+@page "/vfsexplorer/{*currentPath}"
 @inject NetworkExplorer NetworkExplorer
+@inject NavigationManager NavigationManager
 
 <PageTitle>VFS Explorer</PageTitle>
 
@@ -34,18 +36,51 @@
     {
         <div style="flex: 1; overflow: auto; padding: 8px;">
             <FluentLabel Typo="Typography.Subject" Style="margin-bottom: 8px;">Search Results (@_searchResults.Count)</FluentLabel>
-            <FluentDataGrid TGridItem="string"
-                            Items="@(_searchResults.AsQueryable())"
-                            RowSize="DataGridRowSize.Small">
-                <PropertyColumn Property="@(x => x)" Title="Path" Width="1fr" />
-                <TemplateColumn Title="Actions" Width="100px">
-                    <FluentButton Appearance="Appearance.Accent"
-                                  IconStart="@(new Icons.Regular.Size16.Location())"
-                                  OnClick="() => OnSearchResultClick(context)">
-                        Locate
-                    </FluentButton>
-                </TemplateColumn>
-            </FluentDataGrid>
+            <FluentAccordion ExpandMode="AccordionExpandMode.Multi">
+                @foreach (var group in _groupedSearchResults)
+                {
+                    <FluentAccordionItem>
+                        <HeadingTemplate>
+                            <FluentStack VerticalAlignment="VerticalAlignment.Center" Gap="4">
+                                <FluentIcon Value="@(new Icons.Regular.Size20.Folder())" />
+                                <span>@group.Key</span>
+                            </FluentStack>
+                        </HeadingTemplate>
+                        <ChildContent>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px;">
+                                @foreach (var filePath in group.Value)
+                                {
+                                    var isPreviewable = IsPreviewable(filePath);
+                                    var fileName = Path.GetFileName(filePath);
+                                    <div style="display: flex; flex-direction: column; align-items: center; padding: 12px; border: 1px solid var(--color-neutral-border-rest); border-radius: 4px; background: var(--color-neutral-fill-rest);">
+                                        @if (isPreviewable)
+                                        {
+                                            <img src="@NetworkExplorer.GetFileUrl(filePath)"
+                                                 style="max-width: 120px; max-height: 120px; object-fit: contain; margin-bottom: 8px; cursor: pointer;"
+                                                 alt="@fileName"
+                                                 @onclick="() => OnSearchResultClick(filePath)" />
+                                        }
+                                        else
+                                        {
+                                            <span style="cursor: pointer;" @onclick="() => OnSearchResultClick(filePath)">
+                                                <FluentIcon Value="@(new Icons.Regular.Size48.Document())" Style="margin-bottom: 8px;" />
+                                            </span>
+                                        }
+                                        <span style="font-size: 12px; text-align: center; word-break: break-all; margin-bottom: 8px; cursor: pointer; max-height: 36px; overflow: hidden;" title="@fileName" @onclick="() => OnSearchResultClick(filePath)">@fileName</span>
+                                        <FluentButton Appearance="Appearance.Accent"
+                                                      IconStart="@(new Icons.Regular.Size16.Location())"
+                                                      OnClick="() => OnSearchResultClick(filePath)"
+                                                      Style="width: 100%;"
+                                                      Size="ButtonSize.Small">
+                                            Locate
+                                        </FluentButton>
+                                    </div>
+                                }
+                            </div>
+                        </ChildContent>
+                    </FluentAccordionItem>
+                }
+            </FluentAccordion>
         </div>
     }
     else if (!string.IsNullOrEmpty(_searchQuery) && _searchResults.Count == 0)
@@ -73,8 +108,12 @@
 </div>
 
 @code {
+    [Parameter]
+    public string? CurrentPath { get; set; }
+
     private string _searchQuery = "";
     private List<string> _searchResults = [];
+    private Dictionary<string, List<string>> _groupedSearchResults = [];
     private bool _isSearching = false;
     private string? _selectedFolderPath;
     private string? _externalFilter;
@@ -82,6 +121,15 @@
     private string? _expandToFolder;
     private CancellationTokenSource? _searchCts;
     
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(CurrentPath) && CurrentPath != _selectedFolderPath)
+        {
+            _expandToFolder = CurrentPath;
+            _selectedFolderPath = CurrentPath;
+        }
+    }
+
     private readonly List<string> _suffixOptions = [".png"];
     private IEnumerable<string> _selectedSuffix = [];
     private string? _currentSuffix;
@@ -107,6 +155,7 @@
         if (string.IsNullOrWhiteSpace(value))
         {
             _searchResults = [];
+            _groupedSearchResults = [];
             _externalFilter = null;
             return;
         }
@@ -117,6 +166,10 @@
             await Task.Delay(300, _searchCts.Token);
             var results = await NetworkExplorer.SearchAsync(value, _currentSuffix, _searchCts.Token);
             _searchResults = results.ToList();
+            _groupedSearchResults = _searchResults
+                .GroupBy(f => Path.GetDirectoryName(f) ?? "")
+                .OrderBy(g => g.Key)
+                .ToDictionary(g => string.IsNullOrEmpty(g.Key) ? "(root)" : g.Key, g => g.ToList());
         }
         catch (OperationCanceledException)
         {
@@ -124,6 +177,7 @@
         catch
         {
             _searchResults = [];
+            _groupedSearchResults = [];
         }
         finally
         {
@@ -138,21 +192,34 @@
 
         _searchQuery = "";
         _searchResults = [];
+        _groupedSearchResults = [];
         _externalFilter = filePath;
         _searchTextForFileList = fileName;
         _expandToFolder = folderPath;
         _selectedFolderPath = folderPath;
+
+        var url = string.IsNullOrEmpty(folderPath) ? "/vfsexplorer" : $"/vfsexplorer/{folderPath}";
+        NavigationManager.NavigateTo(url, replace: true);
     }
 
     private void OnFolderSelectChanged(string folder)
     {
         _selectedFolderPath = folder;
         _externalFilter = null;
+        var url = string.IsNullOrEmpty(folder) ? "/vfsexplorer" : $"/vfsexplorer/{folder}";
+        NavigationManager.NavigateTo(url, replace: true);
     }
 
     private void OnClearSearchText(string obj)
     {
         _searchTextForFileList = obj;
+    }
+
+    private static bool IsPreviewable(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".tga", StringComparison.OrdinalIgnoreCase);
     }
 
 }

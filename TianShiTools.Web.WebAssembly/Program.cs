@@ -26,6 +26,7 @@ builder.Services.AddFluentUIComponents();
 builder.Services.AddSingleton<UpgradeCalculatorService>();
 builder.Services.AddWorkerFactory();
 builder.Services.AddSingleton<BackgroundLoaderService>();
+builder.Services.AddSingleton<GenericNetworkTable>();
 
 var app = builder.Build();
 

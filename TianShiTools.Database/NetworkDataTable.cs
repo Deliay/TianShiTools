@@ -3,17 +3,26 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace TianShiTools.Database;
 
-public class NetworkDataTable<TTable, TData>(HttpClient client, IMemoryCache cache, INetworkStorage storage)
+public interface INetworkDataTable
+{
+    string GetTableName();
+    
+    public ValueTask<HashSet<string>> GetKeysAsync(CancellationToken cancellationToken = default);
+    
+    public ValueTask<object?> GetValueAsync(string key, CancellationToken cancellationToken = default);
+}
+
+public sealed class NetworkDataTable<TTable, TData>(HttpClient client, IMemoryCache cache, INetworkStorage storage)
     : NetworkDataTable<TData>(client, cache, storage)
     where TTable : DataTable<TTable, TData>
 {
-    protected override string GetTableName()
+    public override string GetTableName()
     {
         return typeof(TTable).Name;
     }
 }
 
-public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INetworkStorage storage)
+public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INetworkStorage storage) : INetworkDataTable
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly Dictionary<string, SemaphoreSlim> _locks = [];
@@ -45,7 +54,7 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
     }
 
     
-    protected virtual string GetTableName()
+    public virtual string GetTableName()
     {
         return typeof(TData).Name;
     }
@@ -119,7 +128,12 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
         }
     }
 
-    public async ValueTask<TData> GetValueAsync(string key, CancellationToken cancellationToken = default)
+    async ValueTask<object?> INetworkDataTable.GetValueAsync(string key, CancellationToken cancellationToken)
+    {
+        return await this.GetValueAsync(key, cancellationToken);
+    }
+
+    public new async ValueTask<TData> GetValueAsync(string key, CancellationToken cancellationToken = default)
     {
         var cacheKey = GetTableItemCacheKey(key);
         var keyLock = await GetKeyLockAsync(cacheKey);
