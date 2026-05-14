@@ -171,8 +171,8 @@
     {
         if (element.ValueKind != JsonValueKind.Object) return false;
 
-        var idProp = default(JsonProperty);
-        var textProp = default(JsonProperty);
+        var hasId = false;
+        var hasText = false;
         var count = 0;
 
         foreach (var prop in element.EnumerateObject())
@@ -180,12 +180,12 @@
             count++;
             if (count > 2) return false;
             if (prop.Name == "id" && prop.Value.ValueKind == JsonValueKind.Number)
-                idProp = prop;
+                hasId = true;
             else if (prop.Name == "text" && prop.Value.ValueKind == JsonValueKind.String)
-                textProp = prop;
+                hasText = true;
         }
 
-        return count == 2 && idProp.Name != null && textProp.Name != null;
+        return hasId && hasText && count == 2;
     }
 
     private static TreeViewItem MakeExpandableItem(string key, JsonElement element, string suffix,
