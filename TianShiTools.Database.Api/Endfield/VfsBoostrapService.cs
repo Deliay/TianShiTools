@@ -183,7 +183,19 @@ public partial class VfsBoostrapService(
 
             try
             {
-                await CheckUpdateAsync(cancellationToken);
+                var checkTimes = 0;
+                while (checkTimes < 20)
+                {
+                    try
+                    {
+                        await CheckUpdateAsync(cancellationToken);
+                    }
+                    finally
+                    {
+                        checkTimes++;
+                        await Task.Delay(TimeSpan.FromMinutes(1), cancellationToken);
+                    }
+                }
             }
             catch (Exception ex)
             {
