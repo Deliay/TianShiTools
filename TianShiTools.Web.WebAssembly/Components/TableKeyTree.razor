@@ -125,26 +125,26 @@
         return element.ValueKind switch
         {
             JsonValueKind.Object => element.EnumerateObject()
-                .Select(p => CreateJsonPropertyItem(p.Name, p.Value))
+                .Select(p => CreateJsonPropertyItem(p.Name, p.Name, p.Value))
                 .Cast<ITreeViewItem>()
                 .ToList(),
 
             JsonValueKind.Array => element.EnumerateArray()
-                .Select((v, i) => CreateJsonPropertyItem($"[{i}]", v))
+                .Select((v, i) => CreateJsonPropertyItem($"[{i}]", $"[{i}]", v))
                 .Cast<ITreeViewItem>()
                 .ToList(),
 
-            _ => [CreateJsonPropertyItem("", element)],
+            _ => [CreateJsonPropertyItem("", "", element)],
         };
     }
 
-    private static TreeViewItem CreateJsonPropertyItem(string key, JsonElement element)
+    private static TreeViewItem CreateJsonPropertyItem(string key, string path, JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object && IsI18nRefObject(element))
         {
             var id = element.GetProperty("id").GetInt64();
             var text = element.GetProperty("text").GetString() ?? "";
-            return new RefTreeViewItem(key, $"\"{key}\": \"{text}\"")
+            return new RefTreeViewItem(path, $"\"{key}\": \"{text}\"")
             {
                 Disabled = true,
                 RefData = new I18nRef(id, text),
@@ -153,17 +153,17 @@
 
         return element.ValueKind switch
         {
-            JsonValueKind.Object => MakeExpandableItem(key, element, "{{...}}", el => el.EnumerateObject()
-                .Select(p => CreateJsonPropertyItem(p.Name, p.Value))
+            JsonValueKind.Object => MakeExpandableItem(key, path, element, "{{...}}", el => el.EnumerateObject()
+                .Select(p => CreateJsonPropertyItem(p.Name, $"{path}.{p.Name}", p.Value))
                 .Cast<ITreeViewItem>()
                 .ToList()),
 
-            JsonValueKind.Array => MakeExpandableItem(key, element, "[...]", el => el.EnumerateArray()
-                .Select((v, i) => CreateJsonPropertyItem($"[{i}]", v))
+            JsonValueKind.Array => MakeExpandableItem(key, path, element, "[...]", el => el.EnumerateArray()
+                .Select((v, i) => CreateJsonPropertyItem($"[{i}]", $"{path}[{i}]", v))
                 .Cast<ITreeViewItem>()
                 .ToList()),
 
-            _ => new TreeViewItem(key, FormatLeaf(key, element)) { Disabled = true },
+            _ => new TreeViewItem(path, FormatLeaf(key, element)) { Disabled = true },
         };
     }
 
@@ -188,11 +188,11 @@
         return hasId && hasText && count == 2;
     }
 
-    private static TreeViewItem MakeExpandableItem(string key, JsonElement element, string suffix,
+    private static TreeViewItem MakeExpandableItem(string key, string path, JsonElement element, string suffix,
         Func<JsonElement, List<ITreeViewItem>> childrenFactory)
     {
         var label = string.IsNullOrEmpty(key) ? suffix : $"\"{key}\": {suffix}";
-        return new TreeViewItem(key, label)
+        return new TreeViewItem(path, label)
         {
             Items = Loading,
             OnExpandedAsync = async (e) =>
