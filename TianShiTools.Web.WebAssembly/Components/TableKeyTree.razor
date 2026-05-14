@@ -17,7 +17,9 @@
             <ItemTemplate>
                 @if (context is RefTreeViewItem refItem && refItem.RefData is I18nRef i18nRef)
                 {
-                    <span>"@context.Id": <I18NText TextRef="@i18nRef" /></span>
+                    <span>
+                        @(context.Id): <I18NText TextRef="@i18nRef" />
+                    </span>
                 }
                 else
                 {
@@ -25,6 +27,15 @@
                 }
             </ItemTemplate>
         </FluentTreeView>
+
+        @if (_filteredKeys.Count > PageSize)
+        {
+            <FluentPaginator State="@_paginationState" CurrentPageIndexChanged="OnPageChanged" />
+        }
+
+        <span style="font-size: 0.85em; color: var(--neutral-foreground-hint);">
+            Showing @_items.Count of @_filteredKeys.Count keys
+        </span>
     }
     else if (_allKeys.Count == 0)
     {
@@ -44,8 +55,12 @@
     private string? _previousTableName;
     private bool _isLoading = false;
     private List<string> _allKeys = [];
+    private List<string> _filteredKeys = [];
     private List<ITreeViewItem> _items = [];
     private readonly Dictionary<string, JsonDocument> _jsonDocuments = [];
+    private PaginationState _paginationState = new() { ItemsPerPage = PageSize };
+
+    private const int PageSize = 100;
 
     private static readonly ITreeViewItem LoadingItem = new TreeViewItem("-", "Loading", []) { Disabled = true };
     private static List<ITreeViewItem> Loading { get; } = [LoadingItem];
@@ -57,8 +72,16 @@
             _previousTableName = TableName;
             _searchText = "";
             DisposeJsonDocuments();
+            await _paginationState.SetCurrentPageIndexAsync(0);
             await LoadKeysAsync();
         }
+    }
+
+    private async Task OnPageChanged(int index)
+    {
+        await _paginationState.SetCurrentPageIndexAsync(index);
+        ApplyPagination();
+        await InvokeAsync(StateHasChanged);
     }
 
     private void DisposeJsonDocuments()
@@ -76,6 +99,7 @@
             var keys = await TableExplorer.GetTableKeysAsync(TableName);
             _allKeys = [.. keys.OrderBy(k => k)];
             ApplyFilter();
+            await RefreshPaginationAsync();
         }
         finally
         {
@@ -83,10 +107,13 @@
         }
     }
 
-    private void OnSearchTextChanged(string value)
+    private async void OnSearchTextChanged(string value)
     {
         _searchText = value;
         ApplyFilter();
+        await _paginationState.SetCurrentPageIndexAsync(0);
+        ApplyPagination();
+        StateHasChanged();
     }
 
     private void ApplyFilter()
@@ -95,7 +122,20 @@
         if (!string.IsNullOrWhiteSpace(_searchText))
             filtered = filtered.Where(k => k.Contains(_searchText, StringComparison.OrdinalIgnoreCase));
 
-        _items = filtered.Select(k => CreateKeyItem(k)).Cast<ITreeViewItem>().ToList();
+        _filteredKeys = filtered.ToList();
+    }
+
+    private async Task RefreshPaginationAsync()
+    {
+        await _paginationState.SetTotalItemCountAsync(_filteredKeys.Count);
+        ApplyPagination();
+    }
+
+    private void ApplyPagination()
+    {
+        var startIndex = _paginationState.CurrentPageIndex * PageSize;
+        var pageKeys = _filteredKeys.Skip(startIndex).Take(PageSize).ToList();
+        _items = pageKeys.Select(k => CreateKeyItem(k)).Cast<ITreeViewItem>().ToList();
     }
 
     private TreeViewItem CreateKeyItem(string key)
