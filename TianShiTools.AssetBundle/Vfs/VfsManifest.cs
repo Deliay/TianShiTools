@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text.RegularExpressions;
 
 namespace TianShiTools.AssetBundle.Vfs;
 
@@ -77,9 +78,9 @@ public class VfsManifest
         return true;
     }
 
-    public IEnumerable<string> SearchFiles(string path, string? suffix)
+    public IEnumerable<string> SearchFiles(Regex regex, string? suffix)
     {
-        return Files.Where(f => f.Contains(path) && (suffix is null || f.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)));
+        return Files.Where(f => regex.IsMatch(f) && (suffix is null || f.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)));
     } 
     
     public IEnumerable<string> Files => _assets.Keys;

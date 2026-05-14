@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using BydTools.Utils.Extensions;
 using BydTools.VFS;
@@ -234,12 +235,23 @@ app.MapGet("/vfs/Bundle/file/{*file}", ([FromRoute] string? file) =>
     .WithTags("Assets");
 
 app.MapGet("/vfs/Bundle/search/{*query}", ([FromRoute] string? query, [FromQuery] string? suffix) =>
-vfsDir.Manifest is not { } manifest  || query is not { Length: > 0 }
-    ? Results.NotFound()
-    : Results.JsonAsFile(manifest.SearchFiles(query, suffix).Take(50), null, 
-        $"vfs-search-{Convert.ToBase64String(Encoding.UTF8.GetBytes(query))}-{Convert.ToBase64String(Encoding.UTF8.GetBytes(suffix ?? ""))}.json"))
+{
+    if (vfsDir.Manifest is not { } manifest || query is not { Length: > 0 })
+        return Results.NotFound();
+
+    try
+    {
+        var regex = new Regex(query, RegexOptions.IgnoreCase | RegexOptions.NonBacktracking, TimeSpan.FromSeconds(5));
+        return Results.JsonAsFile(manifest.SearchFiles(regex, suffix).Take(50), null,
+            $"vfs-search-{Convert.ToBase64String(Encoding.UTF8.GetBytes(query))}-{Convert.ToBase64String(Encoding.UTF8.GetBytes(suffix ?? ""))}.json");
+    }
+    catch (ArgumentException)
+    {
+        return Results.BadRequest("Invalid regular expression pattern.");
+    }
+})
     .WithName("Bundle文件搜索")
-    .WithDescription("在Bundle中搜索匹配的文件，支持后缀过滤")
+    .WithDescription("在Bundle中搜索匹配的文件，支持正则表达式和后缀过滤")
     .WithTags("Assets"); 
 
 app.MapGet("/vfs/extractable_types",
