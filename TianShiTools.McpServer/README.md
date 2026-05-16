@@ -1,37 +1,38 @@
-# MCP Server
+# TianShiTools.McpServer
 
-This README was created using the C# MCP server project template.
-It demonstrates how you can easily create an MCP server using C# and publish it as a NuGet package.
+MCP server for querying **Arknights: Endfield** game data. Provides access to data tables, localized text, and game assets via the [fffdan API](https://endfield-assets.fffdan.com/openapi/v1.json).
 
-The MCP server is built as a self-contained application and does not require the .NET runtime to be installed on the target machine.
-However, since it is self-contained, it must be built for each target platform separately.
-By default, the template is configured to build for:
-* `win-x64`
-* `win-arm64`
-* `osx-arm64`
-* `linux-x64`
-* `linux-arm64`
-* `linux-musl-x64`
+## Tools
 
-If your users require more platforms to be supported, update the list of runtime identifiers in the project's `<RuntimeIdentifiers />` element.
+Wraps the fffdan API as callable MCP tools:
 
-See [aka.ms/nuget/mcp/guide](https://aka.ms/nuget/mcp/guide) for the full guide.
+| Category | Tools | Description |
+|---|---|---|
+| **Game** | `GetGameVersion` | Current game version |
+| **DataTable** | `GetTableNames`, `GetTableKeys`, `GetTableRecord`, `GetTableAll`, `GetTableBrief` | Browse and query game data tables |
+| **I18n** | `GetI18nLanguages`, `GetI18nText`, `SearchI18n` | Localized text lookup and regex search |
+| **Assets** | `GetVfsBlockTypes`, `GetVfsBlockFiles`, `GetBundleTree`, `GetBundleFiles`, `GetBundleFileUrl`, `SearchBundle`, `GetExtractableTypes` | Browse, search, and download game assets |
 
-Please note that this template is currently in an early preview stage. If you have feedback, please take a [brief survey](http://aka.ms/dotnet-mcp-template-survey).
+## Resources
 
-## Checklist before publishing to NuGet.org
+| URI | Description |
+|---|---|
+| `endfield://guide` | Data model conventions, cross-table relationships, orchestration workflows |
+| `endfield://openapi` | Raw OpenAPI 3.1 spec of the underlying API |
 
-- Test the MCP server locally using the steps below.
-- Update the package metadata in the .csproj file, in particular the `<PackageId>`.
-- Update `.mcp/server.json` to declare your MCP server's inputs.
-  - See [configuring inputs](https://aka.ms/nuget/mcp/guide/configuring-inputs) for more details.
-- Pack the project using `dotnet pack`.
+## Architecture
 
-The `bin/Release` directory will contain the package file (.nupkg), which can be [published to NuGet.org](https://learn.microsoft.com/nuget/nuget-org/publish-a-package).
+```
+OpenAPI spec (authoritative)
+    │
+    ├──→ Tools          Action layer: each endpoint as a callable MCP tool
+    │
+    ├──→ Resources      Reference layer: guide + OpenAPI spec for LLM discovery
+    │
+    └──→ SKILL.md       (opencode agent only) Orchestration strategies
+```
 
-## Developing locally
-
-To test this MCP server from source code (locally) without using a built MCP server package, you can configure your IDE to run the project directly using `dotnet run`.
+## Local development
 
 ```json
 {
@@ -39,61 +40,13 @@ To test this MCP server from source code (locally) without using a built MCP ser
     "TianShiTools.McpServer": {
       "type": "stdio",
       "command": "dotnet",
-      "args": [
-        "run",
-        "--project",
-        "<PATH TO PROJECT DIRECTORY>"
-      ]
+      "args": ["run", "--project", "<path-to>/TianShiTools.McpServer"]
     }
   }
 }
 ```
 
-Refer to the VS Code or Visual Studio documentation for more information on configuring and using MCP servers:
+## Dependencies
 
-- [Use MCP servers in VS Code (Preview)](https://code.visualstudio.com/docs/copilot/chat/mcp-servers)
-- [Use MCP servers in Visual Studio (Preview)](https://learn.microsoft.com/visualstudio/ide/mcp-servers)
-
-## Testing the MCP Server
-
-Once configured, you can ask Copilot Chat for a random number, for example, `Give me 3 random numbers`. It should prompt you to use the `get_random_number` tool on the `TianShiTools.McpServer` MCP server and show you the results.
-
-## Publishing to NuGet.org
-
-1. Run `dotnet pack -c Release` to create the NuGet package
-2. Publish to NuGet.org with `dotnet nuget push bin/Release/*.nupkg --api-key <your-api-key> --source https://api.nuget.org/v3/index.json`
-
-## Using the MCP Server from NuGet.org
-
-Once the MCP server package is published to NuGet.org, you can configure it in your preferred IDE. Both VS Code and Visual Studio use the `dnx` command to download and install the MCP server package from NuGet.org.
-
-- **VS Code**: Create a `<WORKSPACE DIRECTORY>/.vscode/mcp.json` file
-- **Visual Studio**: Create a `<SOLUTION DIRECTORY>\.mcp.json` file
-
-For both VS Code and Visual Studio, the configuration file uses the following server definition:
-
-```json
-{
-  "servers": {
-    "TianShiTools.McpServer": {
-      "type": "stdio",
-      "command": "dnx",
-      "args": [
-        "<your package ID here>",
-        "--version",
-        "<your package version here>",
-        "--yes"
-      ]
-    }
-  }
-}
-```
-
-## More information
-
-.NET MCP servers use the [ModelContextProtocol](https://www.nuget.org/packages/ModelContextProtocol) C# SDK. For more information about MCP:
-
-- [Official Documentation](https://modelcontextprotocol.io/)
-- [Protocol Specification](https://spec.modelcontextprotocol.io/)
-- [GitHub Organization](https://github.com/modelcontextprotocol)
-- [MCP C# SDK](https://modelcontextprotocol.github.io/csharp-sdk)
+- [ModelContextProtocol](https://www.nuget.org/packages/ModelContextProtocol) — MCP C# SDK
+- [TianShiTools.Database](../TianShiTools.Database) — HTTP client with retry handling
