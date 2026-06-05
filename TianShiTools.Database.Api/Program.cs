@@ -95,8 +95,8 @@ app.MapGet("/game/network-config", async () => Results.JsonAsFile(
     $"{bootstrapper.CurrentVersion}-network-config"))
     .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(10)))
     .AddResponseCacheHeader((int)TimeSpan.SecondsPerMinute * 10)
-    .WithName("Game Config")
-    .WithDescription("Game Config")
+    .WithName("Game Network Config")
+    .WithDescription("Game Network Config")
     .WithTags("Game");
 
 
