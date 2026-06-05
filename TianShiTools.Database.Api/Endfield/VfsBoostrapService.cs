@@ -84,10 +84,11 @@ public partial class VfsBoostrapService(
     
     private static async Task<string> DownloadManifestAsync(Func<string, Task<Stream>> downloader, EndfieldLatestResource file, CancellationToken cancellationToken = default)
     {
-        var downloadStream = await downloader($"index_{file.name}.json");
-        var targetFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}");
-        var targetOldFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}.old");
-        var targetDownloadPath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}.download");
+        var fileName = $"index_{file.name}.json";
+        var downloadStream = await downloader(fileName);
+        var targetFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{fileName}");
+        var targetOldFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{fileName}.old");
+        var targetDownloadPath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{fileName}.download");
         {
             await using var fileStream = File.OpenWrite(targetDownloadPath);
             await downloadStream.CopyToAsync(fileStream, cancellationToken);
