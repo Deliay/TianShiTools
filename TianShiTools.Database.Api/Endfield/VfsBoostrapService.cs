@@ -81,6 +81,24 @@ public partial class VfsBoostrapService(
         // 其他情况都进行一次hash比对，或者是文件不存在，返回false
         return existsInPersistent && await ChecksumCoreAsync(file.md5, persistentPath, cancellationToken);
     }
+    
+    private static async Task<string> DownloadManifestAsync(Func<string, Task<Stream>> downloader, EndfieldLatestResource file, CancellationToken cancellationToken = default)
+    {
+        var downloadStream = await downloader(file.name);
+        var targetFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}");
+        var targetOldFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}.old");
+        var targetDownloadPath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}.download");
+        {
+            await using var fileStream = File.OpenWrite(targetDownloadPath);
+            await downloadStream.CopyToAsync(fileStream, cancellationToken);
+        }
+        
+        if (File.Exists(targetOldFilePath)) File.Delete(targetOldFilePath);
+        if (File.Exists(targetFilePath)) File.Move(targetFilePath, targetOldFilePath);
+        File.Move(targetDownloadPath, targetFilePath);
+
+        return targetFilePath;
+    }
 
     private static async Task DownloadAsync(Func<string, Task<Stream>> downloader, IndexFile file, CancellationToken cancellationToken = default)
     {
@@ -103,7 +121,8 @@ public partial class VfsBoostrapService(
     {
         LogUpdatingResourceTypeToVersionVer(endfieldLatestResource.name, endfieldLatestResource.version);
         var downloader = GetDownloader(endfieldLatestResource.path);
-        var indexStream = await downloader($"index_{endfieldLatestResource.name}.json");
+        var path = await DownloadManifestAsync(downloader, endfieldLatestResource, cancellationToken);
+        await using var indexStream = File.OpenRead(path);
         var index = await IndexJsonContentDecrypter.Parse(indexStream, cancellationToken);
         
         LogLoadedFilecountInVersionVer(index.files.Count, index.version);
