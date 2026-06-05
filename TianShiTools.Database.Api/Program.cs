@@ -101,7 +101,7 @@ app.MapGet("/game/network-config", async () => Results.JsonAsFile(
 
 
 app.MapGet("/game/game-config", async () => Results.JsonAsFile(
-        await game.GetGameConfigAsync(),
+        await game.GetGameConfigAsync(), 
         "game-game-config.json",
         $"{bootstrapper.CurrentVersion}-game-config"))
     .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(10)))
