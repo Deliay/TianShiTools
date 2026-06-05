@@ -69,6 +69,7 @@ const int cacheExpireTimes = (int)TimeSpan.SecondsPerHour * 2;
 var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
 var tables = app.Services.GetRequiredService<TableManager>();
 var bootstrapper = app.Services.GetRequiredService<VfsBootstrapService>();
+var game = app.Services.GetRequiredService<GameVersionService>();
 var extractableTypes = ExtractContext.Extensions;
 var extractableTypesStr = string.Join(",", ExtractContext.Extensions);
 
@@ -86,6 +87,27 @@ app.MapGet("/version", () => Results.TextAsFile(bootstrapper.CurrentVersion, "ve
     .AddResponseCacheHeader(cacheExpireTimes)
     .WithName("游戏版本")
     .WithDescription("获取API对应的明日方舟终末地游戏版本")
+    .WithTags("Game");
+
+app.MapGet("/game/network-config", async () => Results.JsonAsFile(
+    await game.GetNetworkConfigAsync(),
+    "game-network-config.json",
+    $"{bootstrapper.CurrentVersion}-network-config"))
+    .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(10)))
+    .AddResponseCacheHeader((int)TimeSpan.SecondsPerMinute * 10)
+    .WithName("Game Config")
+    .WithDescription("Game Config")
+    .WithTags("Game");
+
+
+app.MapGet("/game/game-config", async () => Results.JsonAsFile(
+        await game.GetGameConfigAsync(),
+        "game-game-config.json",
+        $"{bootstrapper.CurrentVersion}-game-config"))
+    .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(10)))
+    .AddResponseCacheHeader((int)TimeSpan.SecondsPerMinute * 10)
+    .WithName("Game Config")
+    .WithDescription("Game Config")
     .WithTags("Game");
 
 app.MapGet("/table", () => Results.JsonAsFile(tables.TableNames, 
