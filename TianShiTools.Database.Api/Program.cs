@@ -83,8 +83,8 @@ app.UseExceptionHandler();
 app.UseCors();
 
 app.MapGet("/version", () => Results.TextAsFile(bootstrapper.CurrentVersion, "version.txt", $"{bootstrapper.CurrentVersion}-version"))
-    .CacheOutput(cfg => cfg.Expire(TimeSpan.FromHours(2)))
-    .AddResponseCacheHeader(cacheExpireTimes)
+    .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(10)))
+    .AddResponseCacheHeader((int)TimeSpan.SecondsPerMinute * 10)
     .WithName("游戏版本")
     .WithDescription("获取API对应的明日方舟终末地游戏版本")
     .WithTags("Game");
