@@ -20,7 +20,6 @@ builder.Services.AddSingleton<HttpClient>(_ => new HttpClient(new EndfieldMessag
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()
-    .WithTools<RandomNumberTools>()
     .WithTools<EndfieldTools>()
     .WithResources<EndfieldSkillResources>();
 
