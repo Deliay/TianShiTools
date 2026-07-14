@@ -56,7 +56,7 @@ public class I18N : Dictionary<long, string>, II18N
 {
     private static readonly Dictionary<KnownLanguages, I18N> LoadedI18N = new();
     
-    public string Locale { get; private set; }
+    public virtual string Locale { get; private set; }
     
     public static async ValueTask<I18N> LoadFromTableCfgFolder(string dir, KnownLanguages language,
         CancellationToken cancellationToken = default)
@@ -97,8 +97,8 @@ public class I18N : Dictionary<long, string>, II18N
     }
 
     public string this[I18nRef index] => this[index.id];
-    public IEnumerable<string> Keys => base.Keys.Select(k => k.ToString());
-    public IEnumerable<object> Values => base.Values;
+    IEnumerable<string> IDataTableInFile.Keys => base.Keys.Select(k => k.ToString());
+    IEnumerable<object> IDataTableInFile.Values => base.Values;
     public object? GetTableValue(string key) => this[long.Parse(key)];
     public bool ContainsKey(string key) => ContainsKey(long.Parse(key));
 
@@ -114,10 +114,10 @@ public class I18N : Dictionary<long, string>, II18N
     }
 }
 
-public class I18N<T> : I18N, IDataTableInFile<I18N<T>>, II18N where T : ILocale
+public class I18N<T> : I18N, IDataTableInFile<I18N<T>> where T : ILocale
 {
     public string TypeLocale => T.Locale;
-    public string Locale => T.Locale;
+    public override string Locale => T.Locale;
     
     public static async ValueTask<I18N<T>> LoadFromTableCfgFolder(string dir, CancellationToken cancellationToken = default)
     {
@@ -140,19 +140,6 @@ public class I18N<T> : I18N, IDataTableInFile<I18N<T>>, II18N where T : ILocale
     {
         return JsonSerializer.Deserialize<I18N<T>>(json)
                ?? throw new InvalidOperationException($"stream includes invalid content!");
-    }
-
-    IEnumerable<string> IDataTableInFile.Keys => base.Keys.Select(k => k.ToString());
-    public new IEnumerable<object> Values => base.Values;
-    public object? GetTableValue(string key) => this[long.Parse(key)];
-
-    public bool ContainsKey(string key) => this.ContainsKey(long.Parse(key));
-
-    public bool TryGetTableValue(string key, out object? value)
-    {
-        var res = this.TryGetValue(long.Parse(key), out var strValue);
-        value = strValue;
-        return res;
     }
 }
 
