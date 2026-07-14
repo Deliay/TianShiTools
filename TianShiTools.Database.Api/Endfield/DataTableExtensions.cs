@@ -111,6 +111,7 @@ public static partial class DataTableExtensions
 
             return table.Values.SelectMany(i => i.WalkI18NElement())
                 .Where(i => !i.IsEmpty)
+                .Distinct()
                 .ToDictionary(i => i.id, i => tables.I18nTables.GetText(locale, i)!);
         }
 
@@ -123,6 +124,7 @@ public static partial class DataTableExtensions
 
             return value.WalkI18NElement()
                 .Where(i => !i.IsEmpty)
+                .Distinct()
                 .ToDictionary(i => i.id, i => tables.I18nTables.GetText(locale, i)!);
         }
     }
