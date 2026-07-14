@@ -66,15 +66,18 @@ public partial class VfsBoostrapService(
         return currentMd5 == md5;
     }
 
-    private static async Task<bool> ChecksumAsync(IndexFile file, CancellationToken cancellationToken = default)
+    private async Task<bool> ChecksumAsync(IndexFile file, CancellationToken cancellationToken = default)
     {
         var persistentPath = Path.Combine(Environment.EndfieldDirectory, "Persistent", file.name);
         var streamingAssetsPath = Path.Combine(Environment.EndfieldDirectory, "StreamingAssets", file.name);
         var existsInPersistent = File.Exists(persistentPath);
         var existsInStreaming = File.Exists(streamingAssetsPath);
+        var lookupResult = TryLookupInStreamAssetsIndexes(file.name, out var srcFile);
         // 如果文件StreamingAssets有，则看最新Persistent  hash和原始hash，相同则没有改变
-        if (existsInStreaming && TryLookupInStreamAssetsIndexes(file.name, out var srcFile))
+        LogFileNameStreamingfolderexistsFileexistsPathPathIndexlookupIndexexists(file.name, existsInStreaming, streamingAssetsPath, lookupResult);
+        if (existsInStreaming && lookupResult)
         {
+            LogFileMd5StreamingindexStreamingmd5PersistentindexPersistentmd5(srcFile.md5, file.md5);
             if (file.md5 == srcFile.md5) return true;
             // 已经不同了则对比Persistent中的hash
         }
@@ -262,4 +265,10 @@ public partial class VfsBoostrapService(
 
     [LoggerMessage(LogLevel.Information, "Next check update at: {time} UTC+0")]
     partial void LogNextCheckUpdateAtTimeUtc(DateTimeOffset time);
+
+    [LoggerMessage(LogLevel.Information, "File {name}, StreamingFolderExists: {fileExists} (Path: {path}), IndexLookup: {indexExists}")]
+    partial void LogFileNameStreamingfolderexistsFileexistsPathPathIndexlookupIndexexists(string name, bool fileExists, string path, bool indexExists);
+
+    [LoggerMessage(LogLevel.Information, "File MD5 StreamingIndex: {streamingMd5}, PersistentIndex: {persistentMd5}")]
+    partial void LogFileMd5StreamingindexStreamingmd5PersistentindexPersistentmd5(string streamingMd5, string persistentMd5);
 }
