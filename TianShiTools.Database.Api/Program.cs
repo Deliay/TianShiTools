@@ -217,9 +217,10 @@ app.MapGet("/i18n/dict/{locale}/table/{table}/all", ([FromRoute] string locale, 
     .WithDescription("获取指定数据表的完整数据的语言字典")
     .WithTags("I18n");
 
-app.MapGet("/{locale}/table/{table}/{key}", ([FromRoute] string locale, [FromRoute] string table, [FromRoute] string key) =>
+app.MapGet("/i18n/dict/{locale}/table/{table}/{key}", ([FromRoute] string locale, [FromRoute] string table, [FromRoute] string key) =>
     {
-        if (!tables.HasTable(table)) return Results.NotFound();
+        if (!tables.I18nTables.HasTable(locale) 
+            || !tables.HasTable(table)) return Results.NotFound();
         var data = tables.GetTableKeyTranslateDict(locale, table, key);
         return Results.JsonAsFile(data, 
             fileName: $"language-dict-{locale}-{table}_{key}.json", 
