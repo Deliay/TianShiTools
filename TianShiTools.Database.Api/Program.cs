@@ -27,6 +27,11 @@ builder.Services.AddOpenApi(options =>
             new OpenApiServer()
             {
                 Url = "https://endfield-assets.fffdan.com/",
+            },
+            
+            new OpenApiServer()
+            {
+                Url = "http://localhost:5298/",
             }
         ];
         return Task.CompletedTask;
@@ -155,19 +160,10 @@ app.MapGet("/table/{table}/all", ([FromRoute] string table) =>
     .WithDescription("获取指定数据表的完整数据")
     .WithTags("DataTable");
 
-app.MapGet("/table/{table}/{key}", ([FromRoute] string table, [FromRoute] string key) =>
-{
-    if (!tables.HasTable(table)) return Results.NotFound();
-    var data = tables.GetTableValue(table, key);
-    return Results.JsonAsFile(data, 
-        fileName: $"{table}_{key}.json", 
-        etag: $"{bootstrapper.CurrentVersion}-{table}-{key}");
-}).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
-    .WithName("数据表单条记录")
-    .WithDescription("获取指定数据表中指定键的单条记录数据")
-    .WithTags("DataTable");
-
-app.MapGet("/i18n", () => Results.JsonAsFile(I18N().TableNames, "i18n.json", $"{bootstrapper.CurrentVersion}-i18n"))
+app.MapGet("/i18n", () => Results.JsonAsFile(
+        tables.I18nTables.TableNames, 
+        "i18n.json", 
+        $"{bootstrapper.CurrentVersion}-i18n"))
     .WithName("国际化语言列表")
     .WithDescription("获取所有可用的国际化语言列表")
     .WithTags("I18n");
@@ -196,8 +192,8 @@ app.MapGet("/i18n/search/{searchTables}/{*criteria}", ([FromRoute] string criter
 
 app.MapGet("/i18n/{locale}/{key}", ([FromRoute] string locale, [FromRoute] string key) =>
 {
-    if (!I18N().HasTable(locale)) return Results.NotFound();
-    var data = I18N().GetTableValue(locale, key);
+    if (!tables.I18nTables.HasTable(locale)) return Results.NotFound();
+    var data = tables.I18nTables.GetTableValue(locale, key);
     return data is null
         ? Results.NotFound()
         : Results.File(Encoding.UTF8.GetBytes($"{data}"),
@@ -206,6 +202,32 @@ app.MapGet("/i18n/{locale}/{key}", ([FromRoute] string locale, [FromRoute] strin
 }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("国际化文本查询")
     .WithDescription("根据语言和键值获取对应的国际化文本")
+    .WithTags("I18n");
+
+
+app.MapGet("/i18n/dict/{locale}/table/{table}/all", ([FromRoute] string locale, [FromRoute] string table) =>
+    {
+        if (!tables.HasTable(table)) return Results.NotFound();
+    
+        return Results.JsonAsFile(tables.GetTableAllTranslateDict(locale, table),
+            fileName: $"language-dict-{locale}-{table}.json",
+            etag: $"{bootstrapper.CurrentVersion}-{locale}-{table}-all");
+    }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
+    .WithName("某数据表完整数据所有语言字典")
+    .WithDescription("获取指定数据表的完整数据的语言字典")
+    .WithTags("I18n");
+
+app.MapGet("/{locale}/table/{table}/{key}", ([FromRoute] string locale, [FromRoute] string table, [FromRoute] string key) =>
+    {
+        if (!tables.HasTable(table)) return Results.NotFound();
+        var data = tables.GetTableKeyTranslateDict(locale, table, key);
+        return Results.JsonAsFile(data, 
+            fileName: $"language-dict-{locale}-{table}_{key}.json", 
+            etag: $"{bootstrapper.CurrentVersion}-{locale}-{table}-{key}");
+    
+    }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
+    .WithName("数据表单条记录的语言字典")
+    .WithDescription("获取数据表中指定键的单条记录数据的语言字典")
     .WithTags("I18n");
 
 app.MapGet("/vfs", () 
@@ -297,4 +319,4 @@ app.MapGet("/vfs/{blockType}", ([FromRoute] string blockType) =>
 
 app.Run();
 return;
-I18NTableList I18N() => tables.I18nTables;
+I18NTableList GetI18N() => tables.I18nTables;

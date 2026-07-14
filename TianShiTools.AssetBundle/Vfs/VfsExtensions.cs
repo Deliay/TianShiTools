@@ -1,6 +1,7 @@
 using AnimeStudio;
 using BydTools.Utils.Extensions;
 using BydTools.VFS;
+using BydTools.VFS.SparkBuffer;
 using SixLabors.ImageSharp;
 using TianShiTools.AssetBundle.Vfs.Streams;
 using TianShiTools.AssetBundle.Vfs.Visitor;
@@ -57,6 +58,12 @@ public static class VfsExtensions
             raw.CopyTo(ms);
             ms.Seek(0, SeekOrigin.Begin);
             return ms;
+        }
+
+        public string ExtractAsSparkBuffer(in FVFBlockFileInfo file)
+        {
+            using var stream = block.OpenVfsFulfilledStream(file);
+            return stream.DecryptSparkBuffer();
         }
     }
 

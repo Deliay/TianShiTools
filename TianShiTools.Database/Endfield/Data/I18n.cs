@@ -52,9 +52,11 @@ public interface II18N : IDataTableInFile
     public bool TryGetValue(long id, [NotNullWhen(true)]out string? value);
 }
 
-public class I18N : Dictionary<long, string>
+public class I18N : Dictionary<long, string>, II18N
 {
     private static readonly Dictionary<KnownLanguages, I18N> LoadedI18N = new();
+    
+    public string Locale { get; private set; }
     
     public static async ValueTask<I18N> LoadFromTableCfgFolder(string dir, KnownLanguages language,
         CancellationToken cancellationToken = default)
@@ -68,10 +70,48 @@ public class I18N : Dictionary<long, string>
         instance = await JsonSerializer.DeserializeAsync<I18N>(readStream, cancellationToken: cancellationToken)
                ?? throw new InvalidOperationException($"{path} includes invalid content!");
         LoadedI18N[language] = instance;
+        instance.Locale = language.ToString();
+        return instance;
+    }
+
+    private static string PathToLocale(string path) => Path.GetFileNameWithoutExtension(path)[^2..];
+
+    public static async ValueTask<I18N> LoadFromStream(Stream stream, string path, CancellationToken cancellationToken = default)
+    {
+        var instance = await JsonSerializer.DeserializeAsync<I18N>(stream, cancellationToken: cancellationToken)
+               ?? throw new InvalidOperationException($"stream includes invalid content!");
+        
+        instance.Locale = PathToLocale(path);
+
+        return instance;
+    }
+
+    public static I18N LoadFromString(string path, string json)
+    {
+        var instance = JsonSerializer.Deserialize<I18N>(json)
+               ?? throw new InvalidOperationException($"stream includes invalid content!");
+        
+        instance.Locale = PathToLocale(path);
+        
         return instance;
     }
 
     public string this[I18nRef index] => this[index.id];
+    public IEnumerable<string> Keys => base.Keys.Select(k => k.ToString());
+    public IEnumerable<object> Values => base.Values;
+    public object? GetTableValue(string key) => this[long.Parse(key)];
+    public bool ContainsKey(string key) => ContainsKey(long.Parse(key));
+
+    public bool TryGetTableValue(string key, out object? value)
+    {
+        if (TryGetValue(long.Parse(key), out var rawValue))
+        {
+            value = rawValue;
+            return true;
+        }
+        value = null;
+        return false;
+    }
 }
 
 public class I18N<T> : I18N, IDataTableInFile<I18N<T>>, II18N where T : ILocale

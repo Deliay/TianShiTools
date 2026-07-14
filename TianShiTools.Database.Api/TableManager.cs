@@ -1,5 +1,3 @@
-using System.Text.Json;
-using Microsoft.Extensions.Caching.Memory;
 using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.Database.Api.Endfield;
 
@@ -22,6 +20,7 @@ public class TableManager(VfsDirectory vfs)
         IServiceCollection services = new ServiceCollection();
         
         services.AddDataTables();
+        services.AddI18NTables(vfs);
         services.AddSingleton(vfs);
         services.AddMemoryCache();
         
