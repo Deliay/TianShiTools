@@ -58,13 +58,8 @@ public partial class VfsBoostrapService(
     {
         return async (file, destPath) =>
         {
-            await using var package = new DownloadPackage()
-            {
-                FileName = destPath,
-                DownloadingFileExtension = ".downloading"
-            };
-            
-            await downloadService.DownloadFileTaskAsync(package, $"{path}/{file}", cancellationToken);
+            await downloadService.DownloadFileTaskAsync($"{path}/{file}", destPath, cancellationToken);
+            await downloadService.Package.FlushAsync();
         };
     }
 
