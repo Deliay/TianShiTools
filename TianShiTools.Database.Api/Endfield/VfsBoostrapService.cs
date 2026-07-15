@@ -44,8 +44,6 @@ public partial class VfsBoostrapService(
     
     private static async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        
-        
         _streamAssetsIndexes.Clear();
         var path = Path.Combine(Environment.EndfieldDirectory, "StreamingAssets");
         var initialStream = File.OpenRead(Path.Combine(path, "index_initial.json"));
@@ -67,7 +65,6 @@ public partial class VfsBoostrapService(
             };
             
             await downloadService.DownloadFileTaskAsync(package, $"{path}/{file}", cancellationToken);
-            await package.FlushAsync();
         };
     }
 
