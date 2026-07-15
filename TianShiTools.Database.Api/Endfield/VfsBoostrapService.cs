@@ -1,6 +1,8 @@
+using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Cronos;
+using Downloader;
 using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.Database.Api.Endfield.GameVersion;
 
@@ -10,7 +12,8 @@ public partial class VfsBoostrapService(
     GameVersionService versionService, 
     VfsDirectory vfs,
     TableManager table,
-    ILogger<VfsBoostrapService> logger)
+    ILogger<VfsBoostrapService> logger,
+    DownloadService downloadService)
 {
     private static readonly CronExpression CronExpr = CronExpression.Parse("0 */2 * * *");
 
@@ -41,6 +44,8 @@ public partial class VfsBoostrapService(
     
     private static async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
+        
+        
         _streamAssetsIndexes.Clear();
         var path = Path.Combine(Environment.EndfieldDirectory, "StreamingAssets");
         var initialStream = File.OpenRead(Path.Combine(path, "index_initial.json"));
@@ -51,9 +56,9 @@ public partial class VfsBoostrapService(
         IndexIndexFile(main);
     }
 
-    private static Func<string, Task<Stream>> GetDownloader(string path)
+    private Func<string, Task<Stream>> GetDownloader(string path)
     {
-        return (file) => Client.GetStreamAsync($"{path}/{file}");
+        return (file) => downloadService.DownloadFileTaskAsync($"{path}/{file}");
     }
 
     private static async Task<bool> ChecksumCoreAsync(string md5, string filePath, CancellationToken cancellationToken = default)
@@ -131,18 +136,24 @@ public partial class VfsBoostrapService(
         
         LogLoadedFilecountInVersionVer(index.files.Count, index.version);
 
-        foreach (var file in index.files.AsParallel().WithDegreeOfParallelism(Math.Min(Environment.ProcessorCount, 4)))
+        var parallelOptions = new ParallelOptions
         {
-            if (await ChecksumAsync(file, cancellationToken))
+            MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8),
+            CancellationToken = cancellationToken
+        };
+
+        await Parallel.ForEachAsync(index.files, parallelOptions, async (file, ct) =>
+        {
+            if (await ChecksumAsync(file, ct))
             {
                 LogFileFileIsUpToDate(file.name);
-                continue;
+                return;
             }
             
             LogDownloadingFile(file.name);
-            await DownloadAsync(downloader, file, cancellationToken);
+            await DownloadAsync(downloader, file, ct);
             
-            if (await ChecksumAsync(file, cancellationToken))
+            if (await ChecksumAsync(file, ct))
             {
                 LogDownloadedAndVerifiedFile(file.name);
             }
@@ -150,7 +161,7 @@ public partial class VfsBoostrapService(
             {
                 throw new InvalidOperationException("Downloaded file checksum failed!");
             }
-        }
+        });
     }
     
     private async Task CheckUpdateAsync(CancellationToken cancellationToken = default)
@@ -236,6 +247,16 @@ public partial class VfsBoostrapService(
 
     public async Task PrepareAsync(CancellationToken cancellationToken = default)
     {
+        downloadService.DownloadStarted += (sender, args) =>
+        {
+            LogDownloadStartedFile(args.FileName);
+        };
+
+        downloadService.DownloadProgressChanged += (sender, args) =>
+        {
+            LogDownloadingTaskFilePercentageSpeedMbytesS(args.ProgressId, args.ProgressPercentage, args.AverageBytesPerSecondSpeed / 1024);
+        };
+        
         await InitializeAsync(cancellationToken);
         await CheckUpdateAsync(cancellationToken);
         
@@ -271,4 +292,10 @@ public partial class VfsBoostrapService(
 
     [LoggerMessage(LogLevel.Information, "File MD5 StreamingIndex: {streamingMd5}, PersistentIndex: {persistentMd5}")]
     partial void LogFileMd5StreamingindexStreamingmd5PersistentindexPersistentmd5(string streamingMd5, string persistentMd5);
+
+    [LoggerMessage(LogLevel.Information, "Download started: {file}")]
+    partial void LogDownloadStartedFile(string file);
+
+    [LoggerMessage(LogLevel.Information, "Downloading task: {file}, {percentage}%, {speed}MBytes/s")]
+    partial void LogDownloadingTaskFilePercentageSpeedMbytesS(string file, double percentage, double speed);
 }

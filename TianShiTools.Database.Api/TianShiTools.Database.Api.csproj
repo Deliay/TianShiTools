@@ -8,6 +8,7 @@
 
     <ItemGroup>
         <PackageReference Include="Cronos" />
+        <PackageReference Include="Downloader" />
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
         <PackageReference Include="Scalar.AspNetCore" />
     </ItemGroup>
