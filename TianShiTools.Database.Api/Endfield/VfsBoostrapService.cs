@@ -131,7 +131,7 @@ public partial class VfsBoostrapService(
         CancellationToken cancellationToken = default)
     {
         LogUpdatingResourceTypeToVersionVer(endfieldLatestResource.name, endfieldLatestResource.version);
-        var downloader = GetDownloader(endfieldLatestResource.path);
+        var downloader = GetDownloader(endfieldLatestResource.path, cancellationToken);
         var path = await DownloadManifestAsync(downloader, endfieldLatestResource, cancellationToken);
         await using var indexStream = File.OpenRead(path);
         var index = await IndexJsonContentDecrypter.Parse(indexStream, cancellationToken);
