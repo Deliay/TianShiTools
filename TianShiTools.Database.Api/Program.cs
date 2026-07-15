@@ -51,7 +51,7 @@ builder.Services.AddSingleton(new DownloadService(new DownloadConfiguration()
     // download chunks as parallel (fast)        
     ParallelDownload = true,
     // cap concurrent connections to be a good citizen
-    ParallelCount = 2,              
+    ParallelCount = 4,              
     // retry transient network errors before giving up
     MaxTryAgainOnFailure = 5,       
     // survive crashes/network drops with zero extra code
