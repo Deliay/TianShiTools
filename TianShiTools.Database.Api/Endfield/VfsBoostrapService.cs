@@ -257,7 +257,7 @@ public partial class VfsBoostrapService(
         downloadService.DownloadProgressChanged += (sender, args) =>
         {
             
-            LogDownloadingTaskFilePercentageSpeedMbytesS(downloadService.Package.FileName, args.ProgressPercentage, args.AverageBytesPerSecondSpeed / 1024, args.ReceivedBytesSize / 1024d, args.TotalBytesToReceive / 1024d);
+            LogDownloadingTaskFilePercentageSpeedMbytesS(downloadService.Package.FileName, args.ProgressPercentage, args.AverageBytesPerSecondSpeed / 1048576, args.ReceivedBytesSize / 1048576d, args.TotalBytesToReceive / 1048576d);
         };
 
         await InitializeAsync(cancellationToken);
