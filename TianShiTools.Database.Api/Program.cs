@@ -51,7 +51,7 @@ builder.Services.AddSingleton(new DownloadService(new DownloadConfiguration()
     // download chunks as parallel (fast)        
     ParallelDownload = true,
     // cap concurrent connections to be a good citizen
-    ParallelCount = 4,              
+    ParallelCount = 2,              
     // retry transient network errors before giving up
     MaxTryAgainOnFailure = 5,       
     // survive crashes/network drops with zero extra code
@@ -61,7 +61,7 @@ builder.Services.AddSingleton(new DownloadService(new DownloadConfiguration()
     // fail early if there isn't enough disk space
     CheckDiskSizeBeforeDownload = true, 
     // 0 = unlimited; set a value to limit speed B/s
-    MaximumBytesPerSecond = 0,   
+    MaximumBytesPerSecond = 0,
 }));
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression();

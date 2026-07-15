@@ -56,9 +56,9 @@ public partial class VfsBoostrapService(
         IndexIndexFile(main);
     }
 
-    private Func<string, Task<Stream>> GetDownloader(string path)
+    private Func<string, string, Task> GetDownloader(string path, CancellationToken cancellationToken = default)
     {
-        return (file) => downloadService.DownloadFileTaskAsync($"{path}/{file}");
+        return (file, destPath) => downloadService.DownloadFileTaskAsync($"{path}/{file}", destPath, cancellationToken);
     }
 
     private static async Task<bool> ChecksumCoreAsync(string md5, string filePath, CancellationToken cancellationToken = default)
@@ -90,17 +90,13 @@ public partial class VfsBoostrapService(
         return existsInPersistent && await ChecksumCoreAsync(file.md5, persistentPath, cancellationToken);
     }
     
-    private static async Task<string> DownloadManifestAsync(Func<string, Task<Stream>> downloader, EndfieldLatestResource file, CancellationToken cancellationToken = default)
+    private static async Task<string> DownloadManifestAsync(Func<string, string, Task> downloader, EndfieldLatestResource file, CancellationToken cancellationToken = default)
     {
         var fileName = $"index_{file.name}.json";
-        var downloadStream = await downloader(fileName);
         var targetFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{fileName}");
         var targetOldFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{fileName}.old");
         var targetDownloadPath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{fileName}.download");
-        {
-            await using var fileStream = File.OpenWrite(targetDownloadPath);
-            await downloadStream.CopyToAsync(fileStream, cancellationToken);
-        }
+        await downloader(fileName, targetDownloadPath);
         
         if (File.Exists(targetOldFilePath)) File.Delete(targetOldFilePath);
         if (File.Exists(targetFilePath)) File.Move(targetFilePath, targetOldFilePath);
@@ -109,16 +105,12 @@ public partial class VfsBoostrapService(
         return targetFilePath;
     }
 
-    private static async Task DownloadAsync(Func<string, Task<Stream>> downloader, IndexFile file, CancellationToken cancellationToken = default)
+    private static async Task DownloadAsync(Func<string, string, Task> downloader, IndexFile file, CancellationToken cancellationToken = default)
     {
-        var downloadStream = await downloader(file.name);
         var targetFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}");
         var targetOldFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}.old");
         var targetDownloadPath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}.download");
-        {
-            await using var fileStream = File.OpenWrite(targetDownloadPath);
-            await downloadStream.CopyToAsync(fileStream, cancellationToken);
-        }
+        await downloader(file.name, targetDownloadPath);
         
         if (File.Exists(targetOldFilePath)) File.Delete(targetOldFilePath);
         if (File.Exists(targetFilePath)) File.Move(targetFilePath, targetOldFilePath);
