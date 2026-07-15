@@ -58,9 +58,16 @@ public partial class VfsBoostrapService(
 
     private Func<string, string, Task> GetDownloader(string path, CancellationToken cancellationToken = default)
     {
-        return (file, destPath) =>
+        return async (file, destPath) =>
         {
-            return downloadService.DownloadFileTaskAsync($"{path}/{file}", destPath, cancellationToken);
+            await using var package = new DownloadPackage()
+            {
+                FileName = destPath,
+                DownloadingFileExtension = ".downloading"
+            };
+            
+            await downloadService.DownloadFileTaskAsync(package, $"{path}/{file}", cancellationToken);
+            await package.FlushAsync();
         };
     }
 

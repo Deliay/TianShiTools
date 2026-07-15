@@ -60,6 +60,7 @@ builder.Services.AddSingleton(new DownloadService(new DownloadConfiguration()
     CheckDiskSizeBeforeDownload = true, 
     // 0 = unlimited; set a value to limit speed B/s
     MaximumBytesPerSecond = 0,
+    DownloadFileExtension = ".downloading"
 }));
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression();
