@@ -138,24 +138,18 @@ public partial class VfsBoostrapService(
         
         LogLoadedFilecountInVersionVer(index.files.Count, index.version);
 
-        var parallelOptions = new ParallelOptions
+        foreach (var file in index.files)
         {
-            MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8),
-            CancellationToken = cancellationToken
-        };
-
-        await Parallel.ForEachAsync(index.files, parallelOptions, async (file, ct) =>
-        {
-            if (await ChecksumAsync(file, ct))
+            if (await ChecksumAsync(file, cancellationToken))
             {
                 LogFileFileIsUpToDate(file.name);
                 return;
             }
             
             LogDownloadingFile(file.name);
-            await DownloadAsync(downloader, file, ct);
+            await DownloadAsync(downloader, file, cancellationToken);
             
-            if (await ChecksumAsync(file, ct))
+            if (await ChecksumAsync(file, cancellationToken))
             {
                 LogDownloadedAndVerifiedFile(file.name);
             }
@@ -163,7 +157,7 @@ public partial class VfsBoostrapService(
             {
                 throw new InvalidOperationException("Downloaded file checksum failed!");
             }
-        });
+        }
     }
     
     private async Task CheckUpdateAsync(CancellationToken cancellationToken = default)
@@ -249,10 +243,6 @@ public partial class VfsBoostrapService(
 
     public async Task PrepareAsync(CancellationToken cancellationToken = default)
     {
-        downloadService.DownloadStarted += (sender, args) =>
-        {
-            LogDownloadStartedFile(args.FileName);
-        };
         downloadService.AddLogger(logger);
 
         await InitializeAsync(cancellationToken);
