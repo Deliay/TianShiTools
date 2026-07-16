@@ -139,18 +139,23 @@ public partial class VfsBoostrapService(
         
         LogLoadedFilecountInVersionVer(index.files.Count, index.version);
 
-        foreach (var file in index.files)
+        await Parallel.ForEachAsync(index.files, new ParallelOptions()
         {
-            if (await ChecksumAsync(file, cancellationToken))
+            CancellationToken = cancellationToken,
+            MaxDegreeOfParallelism = Environment.ProcessorCount / 2,
+        }, async (file, ct) =>
+        {
+
+            if (await ChecksumAsync(file, ct))
             {
                 LogFileFileIsUpToDate(file.name);
-                continue;
+                return;
             }
-            
+
             LogDownloadingFile(file.name);
-            await DownloadAsync(downloader, file, cancellationToken);
-            
-            if (await ChecksumAsync(file, cancellationToken))
+            await DownloadAsync(downloader, file, ct);
+
+            if (await ChecksumAsync(file, ct))
             {
                 LogDownloadedAndVerifiedFile(file.name);
             }
@@ -158,7 +163,7 @@ public partial class VfsBoostrapService(
             {
                 throw new InvalidOperationException("Downloaded file checksum failed!");
             }
-        }
+        });
     }
     
     private async Task CheckUpdateAsync(CancellationToken cancellationToken = default)
@@ -259,7 +264,7 @@ public partial class VfsBoostrapService(
     [LoggerMessage(LogLevel.Information, "Updating resource '{type}' to version '{ver}'")]
     partial void LogUpdatingResourceTypeToVersionVer(string type, string ver);
 
-    [LoggerMessage(LogLevel.Information, "Loaded {fileCount} files in version {ver}")]
+    [LoggerMessage(LogLevel.Information, "Loaded {fileCount} in version {ver}")]
     partial void LogLoadedFilecountInVersionVer(int fileCount, string ver);
 
     [LoggerMessage(LogLevel.Information, "File {file} is up to date")]
