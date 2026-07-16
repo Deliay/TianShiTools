@@ -247,8 +247,18 @@ public partial class VfsBoostrapService(
         _ = UpdatePeriodicTask(cancellationToken);
     }
 
+    private DateTimeOffset _lastProgressLoggingAt = DateTimeOffset.Now;    
     public async Task PrepareAsync(CancellationToken cancellationToken = default)
     {
+        downloadService.DownloadProgressChanged += (sender, args) =>
+        {
+            if (DateTimeOffset.Now - _lastProgressLoggingAt < TimeSpan.FromSeconds(5)) return;
+            LogDownloadingTaskFilePercentageSpeedMbytesS(downloadService.Package.DownloadingFileName,
+                args.ProgressPercentage, args.AverageBytesPerSecondSpeed / 1048576d, args.ReceivedBytesSize / 1048576d,
+                args.TotalBytesToReceive / 1048576d);
+            _lastProgressLoggingAt = DateTimeOffset.Now;
+        };
+        
         await InitializeAsync(cancellationToken);
         await CheckUpdateAsync(cancellationToken);
         
@@ -288,6 +298,6 @@ public partial class VfsBoostrapService(
     [LoggerMessage(LogLevel.Information, "Download started: {file}")]
     partial void LogDownloadStartedFile(string file);
 
-    [LoggerMessage(LogLevel.Information, "Downloading task: {file}, {percentage:F}%, {speed:F}MBytes/s, {current:F}/{total:F}")]
+    [LoggerMessage(LogLevel.Information, "Downloading {file}, {percentage:F}%, {speed:F}MBytes/s, {current:F}MiB/{total:F}MiB")]
     partial void LogDownloadingTaskFilePercentageSpeedMbytesS(string file, double percentage, double speed, double current, double total);
 }
