@@ -62,6 +62,16 @@ public partial class VfsBoostrapService(
             var tcs = new TaskCompletionSource();
             downloadService.DownloadFileCompleted += Handler;
             await downloadService.DownloadFileTaskAsync($"{path}/{file}", destPath, cancellationToken);
+            var retryCount = 10;
+            while (!File.Exists(destPath) && retryCount > 0)
+            {
+                await Task.Delay(100, cancellationToken);
+                retryCount -= 1;
+            }
+
+            if (File.Exists(destPath)) return;
+            throw new Exception("Download failed, wait library process exceed max retired count!");
+            
             return;
 
             void Handler(object? sender, AsyncCompletedEventArgs args)
