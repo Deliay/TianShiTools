@@ -53,38 +53,41 @@ public partial class VfsBoostrapService(
         IndexIndexFile(main);
     }
 
+    private SemaphoreSlim _downloadLock = new(4);
     private Func<string, string, Task> GetDownloader(string path, CancellationToken cancellationToken = default)
     {
         return async (file, destPath) =>
         {
-            await using var downloadService = serviceProvider.GetRequiredService<DownloadService>();
-            var tcs = new TaskCompletionSource();
-            var lastProgressLoggingAt = DateTimeOffset.Now;    
-            downloadService.DownloadFileCompleted += Handler;
-            downloadService.DownloadProgressChanged += (sender, args) =>
+            await _downloadLock.WaitAsync(cancellationToken);
+            try
             {
-                if (DateTimeOffset.Now - lastProgressLoggingAt < TimeSpan.FromSeconds(5)) return;
-                LogDownloadingTaskFilePercentageSpeedMbytesS(destPath,
-                    args.ProgressPercentage, args.AverageBytesPerSecondSpeed / 1048576d, args.ReceivedBytesSize / 1048576d,
-                    args.TotalBytesToReceive / 1048576d);
-                lastProgressLoggingAt = DateTimeOffset.Now;
-            };
-            await downloadService.DownloadFileTaskAsync($"{path}/{file}", destPath, cancellationToken);
-            var retryCount = 10;
-            while (!File.Exists(destPath) && retryCount > 0)
-            {
-                await Task.Delay(1000, cancellationToken);
-                retryCount -= 1;
+                await using var downloadService = serviceProvider.GetRequiredService<DownloadService>();
+                var tcs = new TaskCompletionSource();
+                var lastProgressLoggingAt = DateTimeOffset.Now;
+                downloadService.DownloadFileCompleted += (sender, args) => { tcs.SetResult(); };
+                downloadService.DownloadProgressChanged += (sender, args) =>
+                {
+                    if (DateTimeOffset.Now - lastProgressLoggingAt < TimeSpan.FromSeconds(5)) return;
+                    LogDownloadingTaskFilePercentageSpeedMbytesS(destPath,
+                        args.ProgressPercentage, args.AverageBytesPerSecondSpeed / 1048576d,
+                        args.ReceivedBytesSize / 1048576d,
+                        args.TotalBytesToReceive / 1048576d);
+                    lastProgressLoggingAt = DateTimeOffset.Now;
+                };
+                await downloadService.DownloadFileTaskAsync($"{path}/{file}", destPath, cancellationToken);
+                var retryCount = 10;
+                while (!File.Exists(destPath) && retryCount > 0)
+                {
+                    await Task.Delay(1000, cancellationToken);
+                    retryCount -= 1;
+                }
+
+                if (File.Exists(destPath)) return;
+                throw new Exception("Download failed, wait library process exceed max retired count!");
             }
-
-            if (File.Exists(destPath)) return;
-            throw new Exception("Download failed, wait library process exceed max retired count!");
-            
-            return;
-
-            void Handler(object? sender, AsyncCompletedEventArgs args)
+            finally
             {
-                tcs.SetResult();
+                _downloadLock.Release();
             }
         };
     }
