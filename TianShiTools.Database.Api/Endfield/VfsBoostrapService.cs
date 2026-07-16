@@ -60,6 +60,14 @@ public partial class VfsBoostrapService(
             await using var downloadService = serviceProvider.GetRequiredService<DownloadService>();
             var tcs = new TaskCompletionSource();
             downloadService.DownloadFileCompleted += Handler;
+            downloadService.DownloadProgressChanged += (sender, args) =>
+            {
+                if (DateTimeOffset.Now - _lastProgressLoggingAt < TimeSpan.FromSeconds(5)) return;
+                LogDownloadingTaskFilePercentageSpeedMbytesS(destPath,
+                    args.ProgressPercentage, args.AverageBytesPerSecondSpeed / 1048576d, args.ReceivedBytesSize / 1048576d,
+                    args.TotalBytesToReceive / 1048576d);
+                _lastProgressLoggingAt = DateTimeOffset.Now;
+            };
             await downloadService.DownloadFileTaskAsync($"{path}/{file}", destPath, cancellationToken);
             var retryCount = 10;
             while (!File.Exists(destPath) && retryCount > 0)
@@ -258,14 +266,6 @@ public partial class VfsBoostrapService(
     private DateTimeOffset _lastProgressLoggingAt = DateTimeOffset.Now;    
     public async Task PrepareAsync(CancellationToken cancellationToken = default)
     {
-        downloadService.DownloadProgressChanged += (sender, args) =>
-        {
-            if (DateTimeOffset.Now - _lastProgressLoggingAt < TimeSpan.FromSeconds(5)) return;
-            LogDownloadingTaskFilePercentageSpeedMbytesS(downloadService.Package.DownloadingFileName,
-                args.ProgressPercentage, args.AverageBytesPerSecondSpeed / 1048576d, args.ReceivedBytesSize / 1048576d,
-                args.TotalBytesToReceive / 1048576d);
-            _lastProgressLoggingAt = DateTimeOffset.Now;
-        };
         
         await InitializeAsync(cancellationToken);
         await CheckUpdateAsync(cancellationToken);
