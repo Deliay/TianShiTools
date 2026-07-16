@@ -44,26 +44,29 @@ builder.Services.AddDataTableManager();
 builder.Services.AddSingleton<I18nSearchService>();
 builder.Services.AddSingleton<GameVersionService>();
 builder.Services.AddSingleton<VfsBootstrapService>();
-builder.Services.AddSingleton(new DownloadService(new DownloadConfiguration()
+builder.Services.AddTransient(_ =>
 {
-    // split into 8 parts
-    ChunkCount = 8,         
-    // download chunks as parallel (fast)        
-    ParallelDownload = true,
-    // cap concurrent connections to be a good citizen
-    ParallelCount = 8,              
-    // retry transient network errors before giving up
-    MaxTryAgainOnFailure = 5,       
-    // survive crashes/network drops with zero extra code
-    EnableAutoResumeDownload = true,
-    // cap RAM used for buffering (50MB)
-    MaximumMemoryBufferBytes = 100 * 1024 * 1024, 
-    // fail early if there isn't enough disk space
-    CheckDiskSizeBeforeDownload = true, 
-    // 0 = unlimited; set a value to limit speed B/s
-    MaximumBytesPerSecond = 0,
-    DownloadFileExtension = ".downloading"
-}));
+    return new DownloadService(new DownloadConfiguration()
+    {
+        // split into 8 parts
+        ChunkCount = 8,
+        // download chunks as parallel (fast)        
+        ParallelDownload = true,
+        // cap concurrent connections to be a good citizen
+        ParallelCount = 8,
+        // retry transient network errors before giving up
+        MaxTryAgainOnFailure = 5,
+        // survive crashes/network drops with zero extra code
+        EnableAutoResumeDownload = true,
+        // cap RAM used for buffering (50MB)
+        MaximumMemoryBufferBytes = 100 * 1024 * 1024,
+        // fail early if there isn't enough disk space
+        CheckDiskSizeBeforeDownload = true,
+        // 0 = unlimited; set a value to limit speed B/s
+        MaximumBytesPerSecond = 0,
+        DownloadFileExtension = ".downloading"
+    });
+});
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression();
 builder.Services.AddCors((cfg) =>

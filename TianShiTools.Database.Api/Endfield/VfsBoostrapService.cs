@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using System.Net.Http.Headers;
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Cronos;
 using Downloader;
@@ -14,7 +12,7 @@ public partial class VfsBoostrapService(
     VfsDirectory vfs,
     TableManager table,
     ILogger<VfsBoostrapService> logger,
-    DownloadService downloadService)
+    IServiceProvider serviceProvider)
 {
     private static readonly CronExpression CronExpr = CronExpression.Parse("0 */2 * * *");
 
@@ -59,6 +57,7 @@ public partial class VfsBoostrapService(
     {
         return async (file, destPath) =>
         {
+            await using var downloadService = serviceProvider.GetRequiredService<DownloadService>();
             var tcs = new TaskCompletionSource();
             downloadService.DownloadFileCompleted += Handler;
             await downloadService.DownloadFileTaskAsync($"{path}/{file}", destPath, cancellationToken);
@@ -77,7 +76,6 @@ public partial class VfsBoostrapService(
             void Handler(object? sender, AsyncCompletedEventArgs args)
             {
                 tcs.SetResult();
-                downloadService.DownloadFileCompleted -= Handler;
             }
         };
     }
