@@ -65,7 +65,7 @@ public partial class VfsBoostrapService(
             var retryCount = 10;
             while (!File.Exists(destPath) && retryCount > 0)
             {
-                await Task.Delay(100, cancellationToken);
+                await Task.Delay(1000, cancellationToken);
                 retryCount -= 1;
             }
 
