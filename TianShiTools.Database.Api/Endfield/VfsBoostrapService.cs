@@ -144,7 +144,7 @@ public partial class VfsBoostrapService(
             if (await ChecksumAsync(file, cancellationToken))
             {
                 LogFileFileIsUpToDate(file.name);
-                return;
+                continue;
             }
             
             LogDownloadingFile(file.name);
@@ -259,7 +259,7 @@ public partial class VfsBoostrapService(
     [LoggerMessage(LogLevel.Information, "Updating resource '{type}' to version '{ver}'")]
     partial void LogUpdatingResourceTypeToVersionVer(string type, string ver);
 
-    [LoggerMessage(LogLevel.Information, "Loaded {fileCount} in version {ver}")]
+    [LoggerMessage(LogLevel.Information, "Loaded {fileCount} files in version {ver}")]
     partial void LogLoadedFilecountInVersionVer(int fileCount, string ver);
 
     [LoggerMessage(LogLevel.Information, "File {file} is up to date")]
