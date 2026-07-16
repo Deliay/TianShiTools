@@ -59,14 +59,15 @@ public partial class VfsBoostrapService(
         {
             await using var downloadService = serviceProvider.GetRequiredService<DownloadService>();
             var tcs = new TaskCompletionSource();
+            var lastProgressLoggingAt = DateTimeOffset.Now;    
             downloadService.DownloadFileCompleted += Handler;
             downloadService.DownloadProgressChanged += (sender, args) =>
             {
-                if (DateTimeOffset.Now - _lastProgressLoggingAt < TimeSpan.FromSeconds(5)) return;
+                if (DateTimeOffset.Now - lastProgressLoggingAt < TimeSpan.FromSeconds(5)) return;
                 LogDownloadingTaskFilePercentageSpeedMbytesS(destPath,
                     args.ProgressPercentage, args.AverageBytesPerSecondSpeed / 1048576d, args.ReceivedBytesSize / 1048576d,
                     args.TotalBytesToReceive / 1048576d);
-                _lastProgressLoggingAt = DateTimeOffset.Now;
+                lastProgressLoggingAt = DateTimeOffset.Now;
             };
             await downloadService.DownloadFileTaskAsync($"{path}/{file}", destPath, cancellationToken);
             var retryCount = 10;
@@ -263,7 +264,6 @@ public partial class VfsBoostrapService(
         _ = UpdatePeriodicTask(cancellationToken);
     }
 
-    private DateTimeOffset _lastProgressLoggingAt = DateTimeOffset.Now;    
     public async Task PrepareAsync(CancellationToken cancellationToken = default)
     {
         
