@@ -244,8 +244,6 @@ public partial class VfsBoostrapService(
 
     public async Task PrepareAsync(CancellationToken cancellationToken = default)
     {
-        downloadService.AddLogger(logger);
-
         await InitializeAsync(cancellationToken);
         await CheckUpdateAsync(cancellationToken);
         
