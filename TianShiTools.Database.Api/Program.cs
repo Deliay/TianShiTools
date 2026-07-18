@@ -202,16 +202,14 @@ app.MapGet("/i18n", () => Results.JsonAsFile(
     .WithDescription("获取所有可用的国际化语言列表")
     .WithTags("I18n");
 
-app.MapGet("/json-data/raw/{path}", ([FromRoute] string path) =>
+app.MapGet("/json-data-raw/{*path}", ([FromRoute] string path) =>
     {
         if (!vfsDir.TryGetValue(EVFSBlockType.JsonData, out var jsonDataBlock)
-            || vfsDir.Manifest is not { } manifest
-            || !manifest.TryGetAssetInfo(path, out var assetInfo)
             || !jsonDataBlock.TryGetFile(path, out var fileInfo)) return Results.NotFound();
-        
+            
         var fileName = Path.GetFileName(path);
         var md5 = fileInfo.fileDataMD5.ToHexStringLittleEndian();
-        var stream = fileInfo.Extract(jsonDataBlock, assetInfo);
+        var stream = jsonDataBlock.OpenVfsExtractStream(in fileInfo);
         return Results.StreamAsFile(stream, fileName, $"Json-Raw-{bootstrapper.CurrentVersion}-{path}-{md5}");
     }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("获得单条json原始数据")

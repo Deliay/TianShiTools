@@ -202,10 +202,13 @@ public partial class VfsBoostrapService(
                 return;
             }
 
-            LogUpdateAvailableFromCurrentToLatest(CurrentVersion, latestVersion);
-            foreach (var endfieldLatestResource in latest.resources)
+            if (Environment.GetEnvironmentVariable("TIANSHITOOLS_DISABLE_UPDATE") is not { Length: > 0 })
             {
-                await UpdateResource(endfieldLatestResource, cancellationToken);
+                LogUpdateAvailableFromCurrentToLatest(CurrentVersion, latestVersion);
+                foreach (var endfieldLatestResource in latest.resources)
+                {
+                    await UpdateResource(endfieldLatestResource, cancellationToken);
+                }
             }
 
             logger.LogInformation("Update complete, initializing VFS and DataTable");
