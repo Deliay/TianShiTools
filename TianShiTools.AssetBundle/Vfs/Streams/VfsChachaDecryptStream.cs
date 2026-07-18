@@ -49,10 +49,11 @@ public class VfsChachaDecryptStream : Stream
     public override int Read(byte[] buffer, int offset, int count)
     {
         if (_chkStream.Position - _file.offset >= _file.len) return 0;
-        var workBuffer = ArrayPool<byte>.Shared.Rent(count);
+        var safeCount = Math.Min((int)_file.len, count);
+        var workBuffer = ArrayPool<byte>.Shared.Rent(safeCount);
         try
         {
-            var read = _chkStream.Read(workBuffer, 0, count);
+            var read = _chkStream.Read(workBuffer, 0, safeCount);
             var decryptBytes = _chaCha20.DecryptBytes(workBuffer);
             Buffer.BlockCopy(decryptBytes, 0, buffer, offset, read);
             return read;

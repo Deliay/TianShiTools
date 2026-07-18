@@ -209,7 +209,7 @@ app.MapGet("/json-data-raw/{*path}", ([FromRoute] string path) =>
             
         var fileName = Path.GetFileName(path);
         var md5 = fileInfo.fileDataMD5.ToHexStringLittleEndian();
-        var stream = jsonDataBlock.OpenVfsExtractStream(in fileInfo);
+        var stream = jsonDataBlock.OpenVfsFulfilledStream(in fileInfo);
         return Results.StreamAsFile(stream, fileName, $"Json-Raw-{bootstrapper.CurrentVersion}-{path}-{md5}");
     }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
     .WithName("获得单条json原始数据")
