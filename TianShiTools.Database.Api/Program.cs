@@ -44,29 +44,26 @@ builder.Services.AddDataTableManager();
 builder.Services.AddSingleton<I18nSearchService>();
 builder.Services.AddSingleton<GameVersionService>();
 builder.Services.AddSingleton<VfsBootstrapService>();
-builder.Services.AddTransient(_ =>
+builder.Services.AddTransient(_ => new DownloadService(new DownloadConfiguration()
 {
-    return new DownloadService(new DownloadConfiguration()
-    {
-        // split into 8 parts
-        ChunkCount = 8,
-        // download chunks as parallel (fast)        
-        ParallelDownload = true,
-        // cap concurrent connections to be a good citizen
-        ParallelCount = 8,
-        // retry transient network errors before giving up
-        MaxTryAgainOnFailure = 5,
-        // survive crashes/network drops with zero extra code
-        EnableAutoResumeDownload = true,
-        // cap RAM used for buffering (50MB)
-        MaximumMemoryBufferBytes = 100 * 1024 * 1024,
-        // fail early if there isn't enough disk space
-        CheckDiskSizeBeforeDownload = true,
-        // 0 = unlimited; set a value to limit speed B/s
-        MaximumBytesPerSecond = 0,
-        DownloadFileExtension = ".downloading"
-    });
-});
+    // split into 8 parts
+    ChunkCount = 8,
+    // download chunks as parallel (fast)        
+    ParallelDownload = true,
+    // cap concurrent connections to be a good citizen
+    ParallelCount = 8,
+    // retry transient network errors before giving up
+    MaxTryAgainOnFailure = 5,
+    // survive crashes/network drops with zero extra code
+    EnableAutoResumeDownload = true,
+    // cap RAM used for buffering (50MB)
+    MaximumMemoryBufferBytes = 100 * 1024 * 1024,
+    // fail early if there isn't enough disk space
+    CheckDiskSizeBeforeDownload = true,
+    // 0 = unlimited; set a value to limit speed B/s
+    MaximumBytesPerSecond = 0,
+    DownloadFileExtension = ".downloading"
+}));
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression();
 builder.Services.AddCors((cfg) =>
@@ -204,6 +201,22 @@ app.MapGet("/i18n", () => Results.JsonAsFile(
     .WithName("国际化语言列表")
     .WithDescription("获取所有可用的国际化语言列表")
     .WithTags("I18n");
+
+app.MapGet("/json-data/raw/{path}", ([FromRoute] string path) =>
+    {
+        if (!vfsDir.TryGetValue(EVFSBlockType.JsonData, out var jsonDataBlock)
+            || vfsDir.Manifest is not { } manifest
+            || !manifest.TryGetAssetInfo(path, out var assetInfo)
+            || !jsonDataBlock.TryGetFile(path, out var fileInfo)) return Results.NotFound();
+        
+        var fileName = Path.GetFileName(path);
+        var md5 = fileInfo.fileDataMD5.ToHexStringLittleEndian();
+        var stream = fileInfo.Extract(jsonDataBlock, assetInfo);
+        return Results.StreamAsFile(stream, fileName, $"Json-Raw-{bootstrapper.CurrentVersion}-{path}-{md5}");
+    }).CacheOutput().AddResponseCacheHeader(cacheExpireTimes)
+    .WithName("获得单条json原始数据")
+    .WithDescription("获得单条json原始数据（原始MemoryPack）")
+    .WithTags("JsonData");
 
 app.MapGet("/i18n/search/{searchTables}/{*criteria}", ([FromRoute] string criteria, [FromRoute] string searchTables) =>
     {

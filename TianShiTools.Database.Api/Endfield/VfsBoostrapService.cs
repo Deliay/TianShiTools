@@ -53,7 +53,7 @@ public partial class VfsBoostrapService(
         IndexIndexFile(main);
     }
 
-    private SemaphoreSlim _downloadLock = new(4);
+    private readonly SemaphoreSlim _downloadLock = new(4);
     private Func<string, string, Task> GetDownloader(string path, CancellationToken cancellationToken = default)
     {
         return async (file, destPath) =>

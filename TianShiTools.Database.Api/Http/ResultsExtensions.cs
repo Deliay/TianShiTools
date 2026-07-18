@@ -24,5 +24,13 @@ public static class ResultsExtensions
                 fileName,
                 entityTag: etag is { Length: > 0 } ? EntityTagHeaderValue.Parse($"\"{etag}\"") : null);
         }
+        
+        public static IResult StreamAsFile(Stream stream, string? fileName, string? etag = null)
+        {
+            return Results.Stream(
+                stream,
+                fileName,
+                entityTag: etag is { Length: > 0 } ? EntityTagHeaderValue.Parse($"\"{etag}\"") : null);
+        }
     }
 }
