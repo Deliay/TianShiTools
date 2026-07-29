@@ -150,7 +150,7 @@ public static partial class DataTableExtensions
         public IServiceCollection AddDataTables()
         {
             services.AddLogging();
-            foreach (var type in EndfieldDataExtensions.GetAllDataTableTypes())
+            foreach (var type in Database.Endfield.Extensions.EndfieldDataExtensions.GetAllDataTableTypes())
             {
                 services.AddSingleton(type, sp => LoadDataTable(type, sp));
                 services.AddSingleton(typeof(IDataTableInFile), sp => sp.GetRequiredService(type));
