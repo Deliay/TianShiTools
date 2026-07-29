@@ -32,7 +32,20 @@ public class VfsFilePassthroughStream : Stream
 
     public override long Seek(long offset, SeekOrigin origin)
     {
-        throw new NotImplementedException();
+        var realOffset = origin switch
+        {
+            SeekOrigin.Begin => offset,
+            SeekOrigin.Current => Position + offset,
+            SeekOrigin.End => Length + offset,
+            _ => throw new ArgumentOutOfRangeException(nameof(origin))
+        };
+
+        if (realOffset < 0 || realOffset > Length || realOffset < Position || realOffset > Length)
+            throw new ArgumentOutOfRangeException(nameof(offset));
+        
+        if (realOffset == Position) return Position;
+        
+        return _chkStream.Seek(_file.offset + realOffset, SeekOrigin.Begin);
     }
 
     public override void SetLength(long value)

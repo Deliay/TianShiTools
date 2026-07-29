@@ -9,7 +9,8 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "ENDFIELD_DATA_PATH": "/mnt/games/Endfield/Endfield Game/Endfield_Data/",
-        "TIANSHITOOLS_DISABLE_UPDATE": "1"
+        "TIANSHITOOLS_DISABLE_UPDATE": "1",
+        "VGM_LOG_OUTPUT": "true"
       }
     }
   }
