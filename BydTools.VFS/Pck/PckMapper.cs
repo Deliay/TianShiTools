@@ -46,17 +46,24 @@ public class PckMapper : Dictionary<string, string>
         return hash;
     }
 
-    private static ulong GetAudioHash(string soundType, string language, string path)
+    private static ulong GetHash(string input)
     {
-        var hashInput = $"{soundType}/{language}/{path}"
-            .ToLowerInvariant();
+        var hashInput = input.ToLowerInvariant();
         var hash = Fnv1A64(Encoding.UTF8.GetBytes(hashInput));
         return hash;
+    }
+    private static ulong GetAudioHash(params string[] paths)
+    {
+        return GetHash(string.Join('/', paths));
     }
 
     public static IEnumerable<ulong> GetAudioHashes(string language, string path)
     {
-        return KnownSoundTypes.Select(t => GetAudioHash(t, language, path));
+        return KnownSoundTypes.SelectMany(t => (IEnumerable<ulong>)[
+            GetAudioHash(t, language, path),
+            GetAudioHash(t, path),
+            GetAudioHash(path)
+        ]).Distinct();
     }
     
     public static PckMapper ParseAudioDialog(IReadOnlyDictionary<string, JsonElement> root, string language)

@@ -34,8 +34,9 @@ public static class AudioRouter
                 {
                     if (!audioManager.TryExtractAudioFile(language, path, out var file)) return Results.NotFound();
                     var fileName = Path.GetFileName(path);
-                    return Results.Stream(file, $"{language}-{fileName}.mp3",
-                        $"{bootstrapper.CurrentVersion}-audio-languages-{language}");
+                    return Results.StreamAsFile(file, $"{language}-{fileName}.mp3",
+                        contentType: "audio/mp3",
+                        etag: $"{bootstrapper.CurrentVersion}-audio-languages-{language}");
                 })
                 .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("某个语言的对话文件")

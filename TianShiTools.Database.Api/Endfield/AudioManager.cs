@@ -62,7 +62,7 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         
         await foreach (var vfsAudioPck in GetAudioPckContentAsync())
         {
-            foreach (var contentLanguage in vfsAudioPck.Content.Languages.Where(l => l.Name != "sfx"))
+            foreach (var contentLanguage in vfsAudioPck.Content.Languages)
             {
                 logger.LogInformation("Indexing audio package [{block}]:[{lang}] {path}", vfsAudioPck.Block, contentLanguage.Name, vfsAudioPck.Path);
                 AddToListDict(_languageToPck, contentLanguage.Name, vfsAudioPck);
@@ -80,7 +80,7 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
     public bool TryExtractAudioFile(string language, string path, [NotNullWhen(true)] out Stream? data)
     {
         data = null;
-        if (_languageToPck.FirstOrDefault(k => k.Value.Count > 1 && k.Key == language) is not { Value.Count: > 0 } pair) return false;
+        if (_languageToPck.FirstOrDefault(k => k.Key == language) is not { Value.Count: > 0 } pair) return false;
         foreach (var vfsAudioPck in pair.Value)
         {
             if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
@@ -102,15 +102,13 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
                     var magic = buffer[..4];
                     if (magic.SequenceEqual("BKHD"u8) || magic.SequenceEqual("PLUG"u8))
                     {
+                        logger.LogWarning("Not supported codec: {codec}", Encoding.ASCII.GetString(magic));
                         return false;
                     }
 
                     if (magic.SequenceEqual("RIFF"u8) || magic.SequenceEqual("RIFX"u8))
                     {
-                        var fileName = Path.GetFileNameWithoutExtension(path) + ".mp3";
-                        var codec = WemFormatReader.DetectCodec(span);
-                        var wemInfo = WemFormatReader.Parse(span);
-                        data = WemExtractor.DecodeToMp3(span, fileName);
+                        data = WemExtractor.DecodeToMp3(span, path);
                         return true;
                     }
 
