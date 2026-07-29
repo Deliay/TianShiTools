@@ -141,6 +141,8 @@ namespace BydTools.VFS
         /// Hash: F151B649
         /// </summary>
         HotfixAudio = 21,
+        
+        Terrain = 22,
 
         /// <summary>
         /// Raw assets
