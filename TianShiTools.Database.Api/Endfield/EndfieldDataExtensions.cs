@@ -15,6 +15,7 @@ public static class EndfieldDataExtensions
             service.AddSingleton<I18nSearchService>();
             service.AddSingleton<GameVersionService>();
             service.AddSingleton<VfsBoostrapService>();
+            service.AddSingleton<AudioManager>();
             service.AddTransient(_ => new DownloadService(new DownloadConfiguration()
             {
                 // split into 8 parts

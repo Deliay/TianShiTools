@@ -11,6 +11,7 @@ public partial class VfsBoostrapService(
     GameVersionService versionService, 
     VfsDirectory vfs,
     TableManager table,
+    AudioManager audio,
     ILogger<VfsBoostrapService> logger,
     IServiceProvider serviceProvider)
 {
@@ -214,6 +215,7 @@ public partial class VfsBoostrapService(
             logger.LogInformation("Update complete, initializing VFS and DataTable");
             vfs.Initialize();
             table.Initialize();
+            await audio.InitializeAsync();
             CurrentVersion = latestVersion;
         }
         finally

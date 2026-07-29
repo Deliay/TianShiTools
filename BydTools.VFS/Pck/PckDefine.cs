@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace BydTools.VFS.Pck;
 
 /// <summary>
@@ -34,4 +36,14 @@ public record PckFileEntry(
 /// <summary>
 /// Complete parsed result of a PCK archive header.
 /// </summary>
-public record PckContent(List<PckLanguage> Languages, List<PckFileEntry> Entries);
+public class PckContent(List<PckLanguage> languages, List<PckFileEntry> entries, bool encrypted)
+{
+    private readonly Dictionary<uint, PckLanguage> _languageById = languages.ToDictionary(l => l.Id);
+    private readonly Dictionary<ulong, PckFileEntry> _fileById = entries.ToDictionary(e => e.FileId);
+    public bool Encrypted => encrypted;
+    public bool TryGetLanguage(uint id, [NotNullWhen(true)]out PckLanguage? language) => _languageById.TryGetValue(id, out language);
+    public bool TryGetEntry(ulong id, [NotNullWhen(true)]out PckFileEntry? entry) => _fileById.TryGetValue(id, out entry);
+    
+    public IEnumerable<PckFileEntry> Entries => _fileById.Values;
+    public IEnumerable<PckLanguage> Languages => _languageById.Values;
+}

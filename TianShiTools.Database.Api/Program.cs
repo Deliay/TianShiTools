@@ -17,5 +17,6 @@ app.RegisterGameVersionRouters();
 app.RegisterTableCfgRouters();
 app.RegisterI18nRouter();
 app.RegisterVfsRouter();
+app.RegisterAutoRouters();
 
 app.Run();

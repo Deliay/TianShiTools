@@ -1,0 +1,46 @@
+using Microsoft.AspNetCore.Mvc;
+using TianShiTools.AssetBundle.Vfs;
+using TianShiTools.AssetBundle.Vfs.Pck;
+using TianShiTools.Database.Api.Endfield;
+using TianShiTools.Database.Api.Http;
+
+namespace TianShiTools.Database.Api.Router;
+
+public static class AudioRouter
+{
+    extension(WebApplication app)
+    {
+        public void RegisterAutoRouters()
+        {
+            var audioManager = app.Services.GetRequiredService<AudioManager>();
+            var bootstrapper = app.Services.GetRequiredService<VfsBoostrapService>();
+            app.MapGet("/audios/dialogs",
+                    async () => Results.JsonAsFile(audioManager.Languages, "audio-languages.json",
+                        $"{bootstrapper.CurrentVersion}-audio-languages"))
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("当前支持的对话音频语言列表")
+                .WithDescription("列出当前支持的音频语言列表")
+                .WithTags("Audio");
+            
+            app.MapGet("/audios/dialogs/files",
+                    async () => Results.JsonAsFile(audioManager.AudioFiles, "audio-languages.json",
+                        $"{bootstrapper.CurrentVersion}-audio-languages"))
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("对话音频列表")
+                .WithDescription("对话音频列表")
+                .WithTags("Audio");
+
+            app.MapGet("/audios/dialogs/file/{language}/{*path}", ([FromRoute] string language, [FromRoute] string path) =>
+                {
+                    if (!audioManager.TryExtractAudioFile(language, path, out var file)) return Results.NotFound();
+                    var fileName = Path.GetFileName(path);
+                    return Results.Stream(file, $"{language}-{fileName}.mp3",
+                        $"{bootstrapper.CurrentVersion}-audio-languages-{language}");
+                })
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("某个语言的对话文件")
+                .WithDescription("某个语言的对话文件")
+                .WithTags("Audio");
+        }
+    }
+}

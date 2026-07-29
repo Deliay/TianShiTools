@@ -32,9 +32,9 @@ public class PckParser
     /// <summary>
     /// XOR-deciphers data in-place using a counter-based key derived from <paramref name="seed"/>.
     /// </summary>
-    public static void DecipherInplace(Span<byte> data, uint seed, int size, int offsetToFileStart)
+    public static void DecipherInplace(Span<byte> data, uint seed, int offsetToFileStart)
     {
-        if (size == 0)
+        if (data.Length == 0)
             return;
 
         static uint GenerateKey(uint counter)
@@ -56,14 +56,14 @@ public class PckParser
             uint key = GenerateKey(baseCounter);
             Span<byte> keyBytes = stackalloc byte[4];
             BinaryPrimitives.WriteUInt32LittleEndian(keyBytes, key);
-            int bytesLeading = Math.Min(4 - alignedOffset, size);
+            int bytesLeading = Math.Min(4 - alignedOffset, data.Length);
             for (int i = 0; i < bytesLeading; i++)
                 data[pos++] ^= keyBytes[alignedOffset + i];
             baseCounter++;
         }
 
         // Body: aligned 4-byte blocks
-        int alignedSize = (size - pos) & ~0b11;
+        int alignedSize = (data.Length - pos) & ~0b11;
         int numBlocks = alignedSize / 4;
         Span<byte> bodyKeyBytes = stackalloc byte[4];
         for (int blockIdx = 0; blockIdx < numBlocks; blockIdx++)
@@ -76,12 +76,12 @@ public class PckParser
         }
 
         // Tail: remaining bytes
-        if (pos < size)
+        if (pos < data.Length)
         {
             uint key = GenerateKey(baseCounter + (uint)numBlocks);
             Span<byte> keyBytes = stackalloc byte[4];
             BinaryPrimitives.WriteUInt32LittleEndian(keyBytes, key);
-            int bytesRemaining = size - pos;
+            int bytesRemaining = data.Length - pos;
             for (int i = 0; i < bytesRemaining; i++)
                 data[pos + i] ^= keyBytes[i];
         }
@@ -122,7 +122,7 @@ public class PckParser
         if (externalsSectorSize > 0)
             ParseSector(reader, externalsSectorSize, PckSectorType.External, entries);
 
-        return new PckContent(languages, entries);
+        return new PckContent(languages, entries, _isVfsEncrypted);
     }
 
     /// <summary>
@@ -135,7 +135,7 @@ public class PckParser
         _file.ReadExactly(data);
 
         if (_isVfsEncrypted)
-            DecipherInplace(data, (uint)entry.FileId, data.Length, 0);
+            DecipherInplace(data, (uint)entry.FileId, 0);
 
         return data;
     }
@@ -174,7 +174,7 @@ public class PckParser
             if (size == 0 || offset > pckBytes.Length - size)
                 continue;
 
-            DecipherInplace(pckBytes.Span[offset..size], (uint)entry.FileId, size, 0);
+            DecipherInplace(pckBytes.Span[offset..size], (uint)entry.FileId, 0);
         }
 
         return pckBytes;
@@ -214,7 +214,7 @@ public class PckParser
         Memory<byte> decryptedPayload = new byte[headerSize - 4];
         headerContent[4..].CopyTo(decryptedPayload);
         
-        DecipherInplace(decryptedPayload.Span, headerSize, decryptedPayload.Length, 0);
+        DecipherInplace(decryptedPayload.Span, headerSize, 0);
 
         // Reconstruct: flag(1, LE) + decrypted sector data
         Memory<byte> result = new byte[4 + decryptedPayload.Length];

@@ -33,7 +33,43 @@ public class VfsChachaDecryptStream : Stream
 
     public override long Seek(long offset, SeekOrigin origin)
     {
-        throw new NotImplementedException();
+        var realOffset = origin switch
+        {
+            SeekOrigin.Begin => offset,
+            SeekOrigin.Current => Position + offset,
+            SeekOrigin.End => Length + offset,
+            _ => throw new ArgumentOutOfRangeException(nameof(origin))
+        };
+
+        if (realOffset < 0 || realOffset > Length)
+            throw new ArgumentOutOfRangeException(nameof(offset));
+
+        if (realOffset < Position) throw new NotImplementedException();
+        
+        if (realOffset > Length) throw new ArgumentOutOfRangeException(nameof(offset));
+        
+        if (realOffset == Position) return Position;
+        
+        var bytesSeek = realOffset - Position;
+
+        var remainder = (int)(bytesSeek % 1024);
+        var rounds = bytesSeek / 1024;
+
+        var buffer = ArrayPool<byte>.Shared.Rent(1024);
+        try
+        {
+            for (var i = 0; i < rounds; i++)
+            {
+                ReadExactly(buffer, 0, 1024);
+            }
+            ReadExactly(buffer, 0, remainder);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+
+        return Position;
     }
 
     public override void SetLength(long value)

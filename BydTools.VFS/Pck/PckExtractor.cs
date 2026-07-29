@@ -38,10 +38,6 @@ public class PckExtractor
         var parser = new PckParser(fileStream);
         var content = await parser.ParseAsync();
 
-        _logger.Info(
-            $"Parsed {content.Entries.Count} entries, {content.Languages.Count} languages"
-        );
-
         int savedCount = 0;
 
         foreach (var entry in content.Entries)
@@ -99,7 +95,7 @@ public class PckExtractor
         PckFileEntry bankEntry,
         string outputDir,
         PckMapper? mapper,
-        List<PckLanguage> languages
+        IEnumerable<PckLanguage> languages
     )
     {
         var wemEntries = BnkParser.Parse(bnkData);
@@ -124,7 +120,7 @@ public class PckExtractor
         ulong fileId,
         PckMapper? mapper,
         string extension,
-        List<PckLanguage>? languages = null,
+        IEnumerable<PckLanguage>? languages = null,
         uint languageId = 0
     )
     {
@@ -133,7 +129,7 @@ public class PckExtractor
 
         if (languageId != 0 && languages != null)
         {
-            var lang = languages.Find(l => l.Id == languageId);
+            var lang = languages.FirstOrDefault(l => l.Id == languageId);
             if (lang != null)
                 return Path.Combine("unmapped", lang.Name, $"{fileId}{extension}");
         }
@@ -161,14 +157,10 @@ public class PckExtractor
         out string result
     )
     {
-        if (mapper != null)
+        if (mapper != null && mapper.TryGetMappedPath(key, out var mapped))
         {
-            string? mapped = mapper.GetMappedPath(key);
-            if (mapped != null)
-            {
-                result = Path.ChangeExtension(mapped, extension);
-                return true;
-            }
+            result = Path.ChangeExtension(mapped, extension);
+            return true;
         }
 
         result = "";

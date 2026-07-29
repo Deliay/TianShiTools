@@ -73,7 +73,6 @@ public class PckConverter
             var parser = new PckParser(fileStream);
             var content = await parser.ParseAsync();
 
-            _logger.Info($"Parsed {content.Entries.Count} entries");
 
             var wemJobs = new List<ConvertJob>();
             var plgJobs = new List<CopyJob>();

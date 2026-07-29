@@ -6,17 +6,26 @@ public static class PckExtensions
 {
     extension(VfsBlock block)
     {
-        public async IAsyncEnumerable<PckContent> ParseFromBlock()
+        public async IAsyncEnumerable<(string, PckContent)> ParseAudioPckFromBlockAsync()
         {
             foreach (var file in block.Files.Where(f => f.EndsWith(".pck")))
             {
                 if (!block.TryGetFile(file, out var fileInfo)) continue;
 
-                await using var stream = block.OpenVfsExtractStream(in fileInfo);
+                PckContent? result;
+                try
+                {
+                    await using var stream = block.OpenVfsExtractStream(in fileInfo);
 
-                var parser = new PckParser(stream);
+                    var parser = new PckParser(stream);
+                    result = await parser.ParseAsync();
+                }
+                catch(Exception e)
+                {
+                    continue;
+                }
                 
-                yield return await parser.ParseAsync();
+                yield return (file, result);
             }
         }
     }
