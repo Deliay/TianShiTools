@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using System.Text.Json;
 using BydTools.VFS;
 using BydTools.VFS.Pck;
 using BydTools.VFS.Wwise;
@@ -75,6 +76,37 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         return vfs.BlockTypes.Intersect(KnownAudioBlocks).ToAsyncEnumerable()
             .SelectMany(blockType => vfs[blockType].ParseAudioPckFromBlockAsync()
                 .Select(c => new VfsAudioPck(blockType, c.Item1, c.Item2)));
+    }
+    
+    private static uint ComputeFNV1Hash(string input) 
+    { 
+        const uint prime = 0x01000193; 
+        const uint offsetBasis = 0x811C9DC5; 
+   
+        uint hash = offsetBasis; 
+   
+        foreach (char c in input) 
+        { 
+            uint ch = c; 
+            if (ch - 'A' <= 'Z' - 'A') 
+                ch += 0x20u; 
+            hash = (hash * prime) ^ ch; 
+        } 
+   
+        return hash; 
+    }
+
+    public bool TryExtractAudioByVoiceId(string language, string voId, [NotNullWhen(true)] out Stream? data)
+    {
+        data = null;
+        var hash = ((int)ComputeFNV1Hash(voId)).ToString();
+        
+        var table = tableManager.GetGenericTable("AudioDialog");
+        if (!table.TryGetValue(hash, out var json)
+            || !json.TryGetProperty("path", out var pathProperty)
+            || pathProperty.GetString() is not { Length: > 0 } path) return false;
+
+        return TryExtractAudioFile(language, path, out data);
     }
 
     public bool TryExtractAudioFile(string language, string path, [NotNullWhen(true)] out Stream? data)
