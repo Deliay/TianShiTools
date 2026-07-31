@@ -6,7 +6,7 @@ public class FileTree
 {
     private readonly SortedDictionary<string, HashSet<string>> _treeFolder = new()
     {
-        { "", [] },
+        { Root, [] },
     };
 
     private readonly SortedDictionary<string, HashSet<string>> _treeFiles = [];
@@ -16,7 +16,7 @@ public class FileTree
 
     public void AddFile(string path)
     {
-        var dir = Path.GetDirectoryName(path) ?? "";
+        var dir = Path.GetDirectoryName(path) ?? Root;
         if (!_treeFiles.TryGetValue(dir, out var files)) _treeFiles.Add(dir, files = []);
         files.Add(path);
         _files.Add(path);
@@ -35,12 +35,12 @@ public class FileTree
         _treeFolder[string.Empty].Add(folder);
     }
 
-    public IEnumerable<string> GetFolders(string path = "")
+    public IEnumerable<string> GetFolders(string path = Root)
     {
         return _treeFolder.TryGetValue(path, out var folders) ? folders : [];
     }
 
-    public IEnumerable<string> GetFiles(string path = "")
+    public IEnumerable<string> GetFiles(string path = Root)
     {
         return _treeFiles.TryGetValue(path, out var files) ? files : [];
     }

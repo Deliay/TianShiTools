@@ -29,12 +29,12 @@ public class VfsManifest
         return manifest;
     }
 
-    public IEnumerable<string> GetFolders(string path = "")
+    public IEnumerable<string> GetFolders(string path = FileTree.Root)
     {
         return tree.GetFolders(path);
     }
 
-    public IEnumerable<string> GetFiles(string path = "")
+    public IEnumerable<string> GetFiles(string path = FileTree.Root)
     {
         return tree.GetFiles(path);
     }
