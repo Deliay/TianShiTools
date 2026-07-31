@@ -12,6 +12,16 @@ public partial class VfsBlock(ILogger<VfsBlock> logger)
 
     private IReadOnlyDictionary<string, FVFBlockFileInfo> _files = null!;
 
+    public FileTree Tree
+    {
+        get
+        {
+            field ??= [..Files];
+
+            return field;
+        }
+    } = null;
+
     public string PersistentDirectory { get; private set; }
     public string StreamingAssetsDirectory { get; private set; }
 
@@ -24,6 +34,11 @@ public partial class VfsBlock(ILogger<VfsBlock> logger)
 
     public bool ContainsKey(string key) => _files.ContainsKey(key);
 
+    public void InitializeFileTree()
+    {
+        _ = Tree;
+    }
+    
     public void Initialize(string basePath, string blockPath)
     {
         PersistentDirectory = Path.Combine(basePath, "Persistent", "VFS", blockPath);

@@ -20,7 +20,7 @@ public class VfsManifest
         Dictionary<string, AssetInfo> tempAssets = [];
         foreach (var assetInfo in scheme.Assets.Where(a => a.AssetSize > 0))
         {
-            manifest.tree.AddFile(assetInfo.Path);
+            manifest.tree.Add(assetInfo.Path);
             tempAssets.Add(assetInfo.Path, assetInfo);
         }
 

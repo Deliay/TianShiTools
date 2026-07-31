@@ -41,9 +41,10 @@ public partial class VfsDirectory(ILogger<VfsDirectory> logger, IServiceProvider
                 LogLoadingVfsBlockBlockdir(blockDir);
                 var block = serviceProvider.GetRequiredService<VfsBlock>();
                 block.Initialize(path, Path.GetFileName(blockDir));
+                block.InitializeFileTree();
                 _vfsBlocks.TryAdd(block.Info.blockType, block);
             });
-        
+
         if (!TryGetValue(EVFSBlockType.BundleManifest, out var manifestBlock) 
             || !manifestBlock.TryGetFile("Data/Bundles/Windows/manifest.hgmmap", out var manifestFile)) return;
         

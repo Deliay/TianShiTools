@@ -1,9 +1,14 @@
+using System.Collections;
 using System.Text.RegularExpressions;
 
 namespace TianShiTools.AssetBundle.Vfs;
 
-public class FileTree
+public class FileTree : IEnumerable<string>
 {
+    public IEnumerator<string> GetEnumerator() => _files.GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => _files.GetEnumerator();
+    
     private readonly SortedDictionary<string, HashSet<string>> _treeFolder = new()
     {
         { Root, [] },
@@ -14,7 +19,15 @@ public class FileTree
 
     public const string Root = "";
 
-    public void AddFile(string path)
+    public void AddRange(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            Add(path);
+        }
+    }
+    
+    public void Add(string path)
     {
         var dir = Path.GetDirectoryName(path) ?? Root;
         if (!_treeFiles.TryGetValue(dir, out var files)) _treeFiles.Add(dir, files = []);

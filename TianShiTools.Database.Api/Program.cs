@@ -18,5 +18,7 @@ app.RegisterTableCfgRouters();
 app.RegisterI18nRouter();
 app.RegisterVfsRouter();
 app.RegisterAutoRouters();
+app.RegisterBundleRouters();
+app.RegisterJsonRouter();
 
 app.Run();

@@ -15,7 +15,8 @@ public static class JsonRouter
         {
             var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
             var bootstrapper = app.Services.GetRequiredService<VfsBoostrapService>();
-            app.MapGet("/json/raw/{*path}", ([FromRoute] string path) =>
+
+            app.MapGet("/vfs/Json/raw/{*path}", ([FromRoute] string path) =>
                 {
                     if (!vfsDir.TryGetValue(EVFSBlockType.JsonData, out var jsonDataBlock)
                         || !jsonDataBlock.TryGetFile(path, out var fileInfo)) return Results.NotFound();
@@ -28,6 +29,22 @@ public static class JsonRouter
                 }).CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("获得单条json原始数据")
                 .WithDescription("获得单条json原始数据（原始MemoryPack）")
+                .WithTags("JsonData");
+            
+            
+            app.MapGet("/json-data-raw/{*path}", ([FromRoute] string path) =>
+                {
+                    if (!vfsDir.TryGetValue(EVFSBlockType.JsonData, out var jsonDataBlock)
+                        || !jsonDataBlock.TryGetFile(path, out var fileInfo)) return Results.NotFound();
+
+                    var fileName = Path.GetFileName(path);
+                    var md5 = fileInfo.fileDataMD5.ToHexStringLittleEndian();
+                    var stream = jsonDataBlock.OpenVfsFulfilledStream(in fileInfo);
+                    return Results.StreamAsFile(stream, fileName,
+                        $"Json-Raw-{bootstrapper.CurrentVersion}-{path}-{md5}");
+                }).CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("获得单条json原始数据(deprecated)")
+                .WithDescription("获得单条json原始数据（原始MemoryPack）(deprecated)")
                 .WithTags("JsonData");
 
         }
