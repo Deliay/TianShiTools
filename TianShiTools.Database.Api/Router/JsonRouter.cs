@@ -16,7 +16,7 @@ public static class JsonRouter
             var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
             var bootstrapper = app.Services.GetRequiredService<VfsBoostrapService>();
 
-            app.MapGet("/vfs/Json/raw/{*path}", ([FromRoute] string path) =>
+            app.MapGet("/vfs/JsonData/raw/{*path}", ([FromRoute] string path) =>
                 {
                     if (!vfsDir.TryGetValue(EVFSBlockType.JsonData, out var jsonDataBlock)
                         || !jsonDataBlock.TryGetFile(path, out var fileInfo)) return Results.NotFound();
