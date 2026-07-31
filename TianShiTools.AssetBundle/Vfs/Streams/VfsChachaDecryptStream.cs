@@ -85,7 +85,7 @@ public class VfsChachaDecryptStream : Stream
     public override int Read(byte[] buffer, int offset, int count)
     {
         if (_chkStream.Position - _file.offset >= _file.len) return 0;
-        var safeCount = Math.Min((int)_file.len, count);
+        var safeCount = Math.Min((int)(Length - Position), count);
         var workBuffer = ArrayPool<byte>.Shared.Rent(safeCount);
         try
         {
