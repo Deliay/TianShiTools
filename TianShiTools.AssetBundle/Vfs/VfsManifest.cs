@@ -8,8 +8,7 @@ public class VfsManifest
     private VfsManifest() {}
     
     private IReadOnlyDictionary<string, AssetInfo> _assets = null!;
-    private SortedDictionary<string, HashSet<string>> _treeFolder = [];
-    private SortedDictionary<string, HashSet<string>> _treeFiles = [];
+    private readonly FileTree tree = new();
     private IReadOnlyList<Bundle> _bundles = null!;
 
     public static VfsManifest Of(ManifestScheme scheme)
@@ -18,41 +17,26 @@ public class VfsManifest
         {
             _bundles = scheme.Bundles,
         };
-        Dictionary<string, AssetInfo> _tempAssets = [];
-        manifest._treeFolder.Add(string.Empty, []);
+        Dictionary<string, AssetInfo> tempAssets = [];
         foreach (var assetInfo in scheme.Assets.Where(a => a.AssetSize > 0))
         {
-            _tempAssets.Add(assetInfo.Path, assetInfo);
-            var dir = Path.GetDirectoryName(assetInfo.Path);
-            if (!manifest._treeFiles.TryGetValue(dir, out var files)) manifest._treeFiles.Add(dir, files = []);
-            files.Add(assetInfo.Path);
-            
-            var folder = dir;
-            var parent = Path.GetDirectoryName(dir) ?? string.Empty;
-            while (parent != string.Empty)
-            {
-                if (!manifest._treeFolder.TryGetValue(parent, out var parentDirs)) manifest._treeFolder.Add(parent, parentDirs = []);
-                parentDirs.Add(folder);
-                
-                folder = parent;
-                parent = Path.GetDirectoryName(parent) ?? string.Empty;
-            }
-            manifest._treeFolder[string.Empty].Add(folder);
+            manifest.tree.AddFile(assetInfo.Path);
+            tempAssets.Add(assetInfo.Path, assetInfo);
         }
 
-        manifest._assets = _tempAssets;
+        manifest._assets = tempAssets;
 
         return manifest;
     }
 
     public IEnumerable<string> GetFolders(string path = "")
     {
-        return _treeFolder.TryGetValue(path, out var folders) ? folders : [];
+        return tree.GetFolders(path);
     }
 
     public IEnumerable<string> GetFiles(string path = "")
     {
-        return _treeFiles.TryGetValue(path, out var files) ? files : [];
+        return tree.GetFiles(path);
     }
 
     public bool TryGetAssetInfo(string path, [NotNullWhen(true)]out AssetInfo? info)
