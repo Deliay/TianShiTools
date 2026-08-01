@@ -31,6 +31,16 @@ public static class JsonRouter
                 .WithDescription("获得单条json原始数据（原始MemoryPack）")
                 .WithTags("JsonData");
             
+            app.MapGet("/vfs/JsonData/AllBrief/{type}", ([FromRoute] string type) =>
+                {
+                    if (!vfsDir.TryGetValue(EVFSBlockType.JsonData, out var jsonDataBlock)) return Results.NotFound();
+                    
+                    return Results.JsonAsFile(jsonDataBlock.GetJsonBriefInfoOf(type), $"brief-{type}.json",
+                        $"Json-Brief-{bootstrapper.CurrentVersion}-{type}");
+                }).CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("获得某类json数据的brief信息")
+                .WithDescription("获得某类json数据的brief信息（目前只支持MissionRuntimeAsset）")
+                .WithTags("JsonData");
             
             app.MapGet("/json-data-raw/{*path}", ([FromRoute] string path) =>
                 {
