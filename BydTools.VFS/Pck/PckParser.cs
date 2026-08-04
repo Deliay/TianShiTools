@@ -11,7 +11,7 @@ namespace BydTools.VFS.Pck;
 /// </summary>
 public class PckParser
 {
-    private const uint AKPK_MAGIC = 0x4B504B41; // "AKPK" little-endian
+    public const uint AKPK_MAGIC = 0x4B504B41; // "AKPK" little-endian
     private const uint CONST_M = 0x04E11C23;
     private const uint CONST_X = 0x9C5A0B29;
 
@@ -114,13 +114,12 @@ public class PckParser
         )
             externalsSectorSize = reader.ReadUInt32();
 
-        var languages = ParseLanguages(reader, languagesSectorSize);
+        var languages = ParseLanguages(reader, languagesSectorSize).ToDictionary(l => l.Id);
 
-        var entries = new List<PckFileEntry>();
-        ParseSector(reader, banksSectorSize, PckSectorType.Bank, entries);
-        ParseSector(reader, soundsSectorSize, PckSectorType.Sound, entries);
-        if (externalsSectorSize > 0)
-            ParseSector(reader, externalsSectorSize, PckSectorType.External, entries);
+        var entries = ParseSector(reader, banksSectorSize, PckSectorType.Bank)
+            .Concat(ParseSector(reader, soundsSectorSize, PckSectorType.Sound))
+            .Concat(externalsSectorSize > 0 ? ParseSector(reader, externalsSectorSize, PckSectorType.External) : [])
+            .ToDictionary(e => e.FileId);
 
         return new PckContent(languages, entries, _isVfsEncrypted);
     }
@@ -138,46 +137,6 @@ public class PckParser
             DecipherInplace(data, (uint)entry.FileId, 0);
 
         return data;
-    }
-
-    /// <summary>
-    /// Returns full PCK bytes with VFS-layer encryption removed.
-    /// If the source is already plain AKPK, returns the original bytes.
-    /// </summary>
-    public async ValueTask<Memory<byte>> GetDecryptedPckBytes(bool autoResetStream = false)
-    {
-        if (autoResetStream) _file.Seek(0, SeekOrigin.Begin);
-        Memory<byte> pckBytes = new byte[_file.Length];
-        await _file.ReadExactlyAsync(pckBytes);
-
-        var content = await ParseAsync();
-        if (!_isVfsEncrypted)
-            return pckBytes;
-
-        var decryptedHeader = await ReadDecryptedHeaderAsync();
-        if (pckBytes.Length < 8 + decryptedHeader.Length)
-            throw new InvalidDataException("PCK buffer is too small for decrypted header");
-
-        BinaryPrimitives.WriteUInt32LittleEndian(pckBytes.Span[..4], AKPK_MAGIC);
-        decryptedHeader.CopyTo(pckBytes[8..decryptedHeader.Length]);
-
-        foreach (var entry in content.Entries)
-        {
-            if (entry.Offset < 0)
-                continue;
-
-            if (entry.Size > int.MaxValue || entry.Offset > int.MaxValue)
-                continue;
-
-            int offset = (int)entry.Offset;
-            int size = (int)entry.Size;
-            if (size == 0 || offset > pckBytes.Length - size)
-                continue;
-
-            DecipherInplace(pckBytes.Span[offset..size], (uint)entry.FileId, 0);
-        }
-
-        return pckBytes;
     }
 
     // ── private helpers ──────────────────────────────────────────────
@@ -223,14 +182,13 @@ public class PckParser
         return result;
     }
 
-    private static List<PckLanguage> ParseLanguages(BinaryReader reader, uint sectorSize)
+    public static List<PckLanguage> ParseLanguages(BinaryReader reader, uint sectorSize)
     {
-        if (sectorSize == 0)
-            return [];
+        if (sectorSize == 0) return [];
 
         long sectorStart = reader.BaseStream.Position;
         uint count = reader.ReadUInt32();
-        var languages = new List<PckLanguage>((int)count);
+        var languages = new List<PckLanguage>();
 
         for (int i = 0; i < count; i++)
         {
@@ -265,6 +223,7 @@ public class PckParser
         }
 
         reader.BaseStream.Position = sectorStart + sectorSize;
+
         return languages;
     }
 
@@ -272,22 +231,20 @@ public class PckParser
     /// Parses one file-entry sector (banks, sounds, or externals).
     /// Entry size is auto-detected: 20 bytes (normal) or 24 bytes (alt mode).
     /// </summary>
-    private static void ParseSector(
+    public static IEnumerable<PckFileEntry> ParseSector(
         BinaryReader reader,
         uint sectorSize,
-        PckSectorType sectorType,
-        List<PckFileEntry> entries
+        PckSectorType sectorType
     )
     {
-        if (sectorSize == 0)
-            return;
+        if (sectorSize == 0) yield break;
 
         long sectorStart = reader.BaseStream.Position;
         uint fileCount = reader.ReadUInt32();
         if (fileCount == 0)
         {
             reader.BaseStream.Position = sectorStart + sectorSize;
-            return;
+            yield break;
         }
 
         uint entrySize = (sectorSize - 4) / fileCount;
@@ -326,7 +283,7 @@ public class PckParser
 
             long offset = blockSize != 0 ? (long)rawOffset * blockSize : rawOffset;
 
-            entries.Add(new PckFileEntry(fileId, size, offset, languageId, sectorType));
+            yield return new PckFileEntry(fileId, size, offset, languageId, sectorType);
         }
 
         reader.BaseStream.Position = sectorStart + sectorSize;

@@ -15,6 +15,8 @@
     <PackageVersion Include="CommunityToolkit.Aspire.Minio.Client" Version="13.1.1" />
     <PackageVersion Include="Cronos" Version="0.13.0" />
     <PackageVersion Include="Downloader" Version="5.9.4" />
+    <PackageVersion Include="Hawkynt.Compression.Core" Version="1.0.0.776" />
+    <PackageVersion Include="Hawkynt.FileFormats.Audio" Version="1.0.0.776" />
     <PackageVersion Include="Microsoft.DotNet.HotReload.WebAssembly.Browser" Version="10.0.204" />
     <PackageVersion Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.7" />
     <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.9" />
@@ -50,5 +52,6 @@
     <PackageVersion Include="Scalar.AspNetCore" Version="2.16.11" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.9" />
     <PackageVersion Include="ModelContextProtocol" Version="1.4.1" />
+    <PackageVersion Include="ZeroAsh.Private.WwiseParserLib" Version="1.0.0" />
   </ItemGroup>
 </Project>

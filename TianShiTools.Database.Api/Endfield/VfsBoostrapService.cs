@@ -214,8 +214,10 @@ public partial class VfsBoostrapService(
 
             logger.LogInformation("Update complete, initializing VFS and DataTable");
             vfs.Initialize();
-            table.Initialize();
             await audio.InitializeAsync();
+            table.Initialize();
+            audio.InitializeAudioDialog();
+            vfs.InitializeBundle();
             CurrentVersion = latestVersion;
         }
         finally

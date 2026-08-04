@@ -44,11 +44,14 @@ public partial class VfsDirectory(ILogger<VfsDirectory> logger, IServiceProvider
                 block.InitializeFileTree();
                 _vfsBlocks.TryAdd(block.Info.blockType, block);
             });
+    }
 
+    public void InitializeBundle()
+    {
         if (!TryGetValue(EVFSBlockType.BundleManifest, out var manifestBlock) 
             || !manifestBlock.TryGetFile("Data/Bundles/Windows/manifest.hgmmap", out var manifestFile)) return;
         
-        LogLoadingManifest(path);
+        LogLoadingManifest();
         using var stream = manifestBlock.OpenVfsExtractStream(manifestFile);
         Manifest = VfsManifest.Of(ManifestDataBinary.ReadFromVfsStream(stream));
     }
@@ -59,6 +62,6 @@ public partial class VfsDirectory(ILogger<VfsDirectory> logger, IServiceProvider
     [LoggerMessage(LogLevel.Information, "Loading VFS block: {blockDir}")]
     partial void LogLoadingVfsBlockBlockdir(string blockDir);
 
-    [LoggerMessage(LogLevel.Information, "Loading bundle manifest for vfs {path}")]
-    partial void LogLoadingManifest(string path);
+    [LoggerMessage(LogLevel.Information, "Loading bundle manifest")]
+    partial void LogLoadingManifest();
 }

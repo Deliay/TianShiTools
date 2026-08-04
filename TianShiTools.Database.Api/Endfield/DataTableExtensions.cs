@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BydTools.VFS;
@@ -29,13 +30,18 @@ public static partial class DataTableExtensions
         public IEnumerable<II18N> InitializeAllLanguageTable()
         {
             var vfsBlock = vfsDir[EVFSBlockType.Table];
-        
-            foreach (var path in vfsBlock.Files.Where(f => f.StartsWith("Data/TableCfg/I18nTextTable_")))
+
+            ConcurrentBag<II18N> bag = [];
+
+            Parallel.ForEach(vfsBlock.Files.Where(f => f.StartsWith("Data/TableCfg/I18nTextTable_")), (path) =>
             {
                 if (!vfsBlock.TryGetFile(path, out var vfsFile))
                     throw new FileNotFoundException($"{path} not found in VFS");
-                yield return I18N.LoadFromString(path, vfsBlock.ExtractAsSparkBuffer(vfsFile));
-            }
+
+                bag.Add(I18N.LoadFromString(path, vfsBlock.ExtractAsSparkBuffer(vfsFile)));
+            });
+
+            return bag;
         }
     }
     
@@ -150,23 +156,23 @@ public static partial class DataTableExtensions
         public IServiceCollection AddDataTables()
         {
             services.AddLogging();
-            foreach (var type in Database.Endfield.Extensions.EndfieldDataExtensions.GetAllDataTableTypes())
-            {
-                services.AddSingleton(type, sp => LoadDataTable(type, sp));
-                services.AddSingleton(typeof(IDataTableInFile), sp => sp.GetRequiredService(type));
-            }
-            
-            Dictionary<string, Type> localeTypes = new()
-            {
-                { Languages.Chinese.Locale, typeof(I18N<Languages.Chinese>) },
-                { Languages.English.Locale, typeof(I18N<Languages.English>) },
-                { Languages.Japanese.Locale, typeof(I18N<Languages.Japanese>) },
-            };
-
-            foreach (var (locale, type) in localeTypes)
-            {
-                services.AddSingleton(type, sp => LoadDataTable(type, sp, $"I18nTextTable_{locale}"));
-            }
+            // foreach (var type in Database.Endfield.Extensions.EndfieldDataExtensions.GetAllDataTableTypes())
+            // {
+            //     services.AddSingleton(type, sp => LoadDataTable(type, sp));
+            //     services.AddSingleton(typeof(IDataTableInFile), sp => sp.GetRequiredService(type));
+            // }
+            //
+            // Dictionary<string, Type> localeTypes = new()
+            // {
+            //     { Languages.Chinese.Locale, typeof(I18N<Languages.Chinese>) },
+            //     { Languages.English.Locale, typeof(I18N<Languages.English>) },
+            //     { Languages.Japanese.Locale, typeof(I18N<Languages.Japanese>) },
+            // };
+            //
+            // foreach (var (locale, type) in localeTypes)
+            // {
+            //     services.AddSingleton(type, sp => LoadDataTable(type, sp, $"I18nTextTable_{locale}"));
+            // }
 
             services
                 .AddSingleton<GenericTableFactory>();

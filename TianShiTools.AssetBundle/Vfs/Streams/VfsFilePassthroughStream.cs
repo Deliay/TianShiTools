@@ -27,7 +27,8 @@ public class VfsFilePassthroughStream : Stream
 
     public override int Read(byte[] buffer, int offset, int count)
     {
-        return _chkStream.Read(buffer, offset, count);
+        var safeCount = Math.Min((int)(Length - Position), count);
+        return _chkStream.Read(buffer, offset, safeCount);
     }
 
     public override long Seek(long offset, SeekOrigin origin)
@@ -40,7 +41,7 @@ public class VfsFilePassthroughStream : Stream
             _ => throw new ArgumentOutOfRangeException(nameof(origin))
         };
 
-        if (realOffset < 0 || realOffset > Length || realOffset < Position || realOffset > Length)
+        if (realOffset < 0 || realOffset > Length || realOffset > Length)
             throw new ArgumentOutOfRangeException(nameof(offset));
         
         if (realOffset == Position) return Position;
@@ -60,7 +61,7 @@ public class VfsFilePassthroughStream : Stream
 
 
     public override bool CanRead => true;
-    public override bool CanSeek => false;
+    public override bool CanSeek => true;
     public override bool CanWrite => false;
     public override long Length => _file.len;
     public override long Position 

@@ -35,6 +35,27 @@ public class PckMapper : Dictionary<string, string>
         return id32 != id64 && TryGetValue(id32.ToString(), out path);
     }
 
+    public static uint ComputeFNV1HashForVoId(params string[] inputs) 
+    { 
+        var input = string.Join('/', inputs).ToLower();
+        
+        const uint prime = 0x01000193; 
+        const uint offsetBasis = 0x811C9DC5; 
+   
+        uint hash = offsetBasis; 
+   
+        foreach (char c in input) 
+        { 
+            uint ch = c; 
+            if (ch - 'A' <= 'Z' - 'A') 
+                ch += 0x20u; 
+            hash = (hash * prime) ^ ch; 
+        } 
+   
+        return hash; 
+    }
+    
+
     private static ulong Fnv1A64(ReadOnlySpan<byte> data)
     {
         var hash = FnvOffset;
@@ -52,18 +73,30 @@ public class PckMapper : Dictionary<string, string>
         var hash = Fnv1A64(Encoding.UTF8.GetBytes(hashInput));
         return hash;
     }
+
     private static ulong GetAudioHash(params string[] paths)
     {
         return GetHash(string.Join('/', paths));
     }
 
-    public static IEnumerable<ulong> GetAudioHashes(string language, string path)
+    public static IEnumerable<ulong> GetAudioHashes(string language, string? path, string? voId)
     {
-        return KnownSoundTypes.SelectMany(t => (IEnumerable<ulong>)[
-            GetAudioHash(t, language, path),
-            GetAudioHash(t, path),
-            GetAudioHash(path)
-        ]).Distinct();
+        if (voId is { Length: > 0 }) yield return ComputeFNV1HashForVoId(voId);
+        if (path is { Length: > 0 }) yield return GetAudioHash(path);
+        foreach (var t in KnownSoundTypes)
+        {
+            if (path is { Length: > 0 })
+            {
+                yield return GetAudioHash(t, language, path);
+                yield return GetAudioHash(t, path);
+            }
+
+            if (voId is { Length: > 0 })
+            {
+                yield return ComputeFNV1HashForVoId(t, voId);
+                yield return ComputeFNV1HashForVoId(t, language, voId);
+            }
+        }
     }
     
     public static PckMapper ParseAudioDialog(IReadOnlyDictionary<string, JsonElement> root, string language)

@@ -27,14 +27,9 @@ public static class WemExtractor
             });
     }
 
-    public static Stream DecodeToMp3(Span<byte> wem, string fileName)
+    public static Stream DecodeToMp3(Stream wemStream, string fileName)
     {
-        using var rawStream = new MemoryStream();
-        rawStream.Write(wem);
-        rawStream.Position = 0;
-        var codec = WemFormatReader.DetectCodec(wem);
-        var info = WemFormatReader.Parse(wem);
-        using var vgmReader = VgmStreamReader.Open(rawStream, fileName + ".wem", config: new VgmStreamConfig()
+        using var vgmReader = VgmStreamReader.Open(wemStream, fileName + ".wem", config: new VgmStreamConfig()
         {
             ForceSampleFormat = VgmSampleFormat.Pcm16,
             IgnoreLoop = true,

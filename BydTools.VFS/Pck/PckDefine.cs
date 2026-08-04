@@ -36,14 +36,17 @@ public record PckFileEntry(
 /// <summary>
 /// Complete parsed result of a PCK archive header.
 /// </summary>
-public class PckContent(List<PckLanguage> languages, List<PckFileEntry> entries, bool encrypted)
+public class PckContent(Dictionary<uint, PckLanguage> languages, Dictionary<ulong, PckFileEntry> entries, bool encrypted)
 {
-    private readonly Dictionary<uint, PckLanguage> _languageById = languages.ToDictionary(l => l.Id);
-    private readonly Dictionary<ulong, PckFileEntry> _fileById = entries.ToDictionary(e => e.FileId);
     public bool Encrypted => encrypted;
-    public bool TryGetLanguage(uint id, [NotNullWhen(true)]out PckLanguage? language) => _languageById.TryGetValue(id, out language);
-    public bool TryGetEntry(ulong id, [NotNullWhen(true)]out PckFileEntry? entry) => _fileById.TryGetValue(id, out entry);
+    public bool TryGetLanguage(uint id, [NotNullWhen(true)]out PckLanguage? language) => languages.TryGetValue(id, out language);
+    public bool TryGetEntry(ulong id, [NotNullWhen(true)]out PckFileEntry? entry) => entries.TryGetValue(id, out entry);
     
-    public IEnumerable<PckFileEntry> Entries => _fileById.Values;
-    public IEnumerable<PckLanguage> Languages => _languageById.Values;
+    public bool HasEntry(ulong id) => entries.ContainsKey(id);
+    public bool HasLanguage(uint id) => languages.ContainsKey(id);
+
+    public PckFileEntry this[ulong index] => entries[index];
+    
+    public IEnumerable<PckFileEntry> Entries => entries.Values;
+    public IEnumerable<PckLanguage> Languages => languages.Values;
 }
