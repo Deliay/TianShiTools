@@ -1,4 +1,5 @@
-﻿using WwiseParserLib.Structures.Objects.HIRC.Structs;
+﻿using System.Text.Json.Serialization;
+using WwiseParserLib.Structures.Objects.HIRC.Structs;
 
 namespace WwiseParserLib.Structures.Objects.HIRC
 {
@@ -289,6 +290,9 @@ namespace WwiseParserLib.Structures.Objects.HIRC
         RandomCustomCue
     }
 
+    [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
+    [JsonDerivedType(typeof(AudioPathNode), "node")]
+    [JsonDerivedType(typeof(MusicPathEndpoint), "endpoint")]
     public class AudioPathElement
     {
         /// <summary>
