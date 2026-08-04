@@ -7,4 +7,5 @@
   <Project Path="TianShiTools.Playground/TianShiTools.Playground.csproj" />
   <Project Path="TianShiTools.Web.WebAssembly.Test/TianShiTools.Web.WebAssembly.Test.csproj" />
   <Project Path="TianShiTools.Web.WebAssembly/TianShiTools.Web.WebAssembly.csproj" />
+  <Project Path="WwiseParserLib/WwiseParserLib.csproj" />
 </Solution>
