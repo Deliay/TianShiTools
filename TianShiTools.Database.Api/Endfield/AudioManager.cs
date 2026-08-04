@@ -93,7 +93,6 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
     private bool TryExtractAudioFileCore(
         VfsBlock vfsBlock, 
         in FVFBlockFileInfo pck, 
-        List<VfsAudioPck> manifests, 
         VfsAudioPck manifest, 
         PckFileEntry pckEntry,
         HashSet<ulong> history,
@@ -108,7 +107,7 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
 
         if (magic.SequenceEqual("RIFF"u8) || magic.SequenceEqual("RIFX"u8))
         {
-            data = WemExtractor.DecodeTo(pckStream, "1.wem");
+            data = WemExtractor.DecodeTo(pckStream);
             return true;
         }
 
@@ -127,7 +126,7 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
             foreach (var audioHash in PckMapper.GetAudioHashes(language, path, voId))
             {
                 if (!vfsAudioPck.Content.TryGetEntry(audioHash, out var pckEntry)) continue;
-                if (TryExtractAudioFileCore(vfsBlock, in vfsFileInfo, pair.Value, vfsAudioPck, pckEntry, [], out data)) return true;
+                if (TryExtractAudioFileCore(vfsBlock, in vfsFileInfo, vfsAudioPck, pckEntry, [], out data)) return true;
             }
         }
         
@@ -149,7 +148,7 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
             var entryType = pckStream.PeekPckEntryType();
             if (!entryType.Equals(EntryType.Wem)) return false;
             
-            ogg = WemExtractor.DecodeTo(pckStream, $"{hash}.wem");
+            ogg = WemExtractor.DecodeTo(pckStream);
             return true;
         }
 

@@ -29,9 +29,9 @@ public static class WemExtractor
             });
     }
 
-    private static RawSourceWaveStream WemToPcmWav(Stream wemStream, string fileName)
+    private static RawSourceWaveStream WemToPcmWav(Stream wemStream)
     {
-        using var vgmReader = VgmStreamReader.Open(wemStream, fileName + ".wem", config: new VgmStreamConfig()
+        using var vgmReader = VgmStreamReader.Open(wemStream, "1.wem", config: new VgmStreamConfig()
         {
             ForceSampleFormat = VgmSampleFormat.Pcm16,
             IgnoreLoop = true,
@@ -45,13 +45,11 @@ public static class WemExtractor
         return new RawSourceWaveStream(pcm, format);
     }
     
-    public static Stream DecodeTo(Stream wemStream, string fileName, 
-        SoundFileMajorFormat container = SoundFileMajorFormat.Mp3, 
-        SoundFileSubtype encoder = SoundFileSubtype.Mp3)
+    public static Stream DecodeTo(Stream wemStream, LAMEPreset preset = LAMEPreset.VBR_80)
     {
-        using var wave = WemToPcmWav(wemStream, fileName);
+        using var wave = WemToPcmWav(wemStream);
         var output = new MemoryStream();
-        var mp3Encoder = new LameMP3FileWriter(output, wave.WaveFormat, LAMEPreset.VBR_80);
+        var mp3Encoder = new LameMP3FileWriter(output, wave.WaveFormat, preset);
         
         wave.CopyTo(mp3Encoder);
         wave.Flush();
