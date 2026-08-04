@@ -31,6 +31,10 @@ namespace WwiseParserLib.Structures.Objects.HIRC
         public AudioParameterPair[] ParameterPairValues { get; set; }
 
         public EventActionSettings Settings { get; set; }
+        
+        public uint GroupId { get; set; }
+        
+        public uint StateId { get; set; }
     }
 
     [AttributeUsage(AttributeTargets.Field)]

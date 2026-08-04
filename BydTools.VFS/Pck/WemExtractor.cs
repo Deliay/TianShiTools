@@ -1,7 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using BydTools.VFS.Wwise;
+using FileFormat.Ogg;
 using NAudio.Lame;
+using NAudio.SoundFile;
 using NAudio.Wave;
 using VgmSharp;
 
@@ -27,28 +29,35 @@ public static class WemExtractor
             });
     }
 
-    public static Stream DecodeToMp3(Stream wemStream, string fileName)
+    private static RawSourceWaveStream WemToPcmWav(Stream wemStream, string fileName)
     {
         using var vgmReader = VgmStreamReader.Open(wemStream, fileName + ".wem", config: new VgmStreamConfig()
         {
             ForceSampleFormat = VgmSampleFormat.Pcm16,
             IgnoreLoop = true,
         });
-        var output = new MemoryStream();
-        vgmReader.DecodeTo(output);
+        var pcm = new MemoryStream();
+        vgmReader.DecodeTo(pcm);
 
-        output.Seek(0, SeekOrigin.Begin);
+        pcm.Seek(0, SeekOrigin.Begin);
 
         var format = new WaveFormat(vgmReader.Format.SampleRate, vgmReader.Format.Channels);
-        using var wave = new RawSourceWaveStream(output, format);
-
-        var mp3Output = new MemoryStream();
-        using var mp3 = new LameMP3FileWriter(mp3Output, format, LAMEPreset.ABR_320);
-
-        wave.CopyTo(mp3);
-        mp3.Flush();
-
-        mp3Output.Seek(0, SeekOrigin.Begin);
-        return mp3Output;
+        return new RawSourceWaveStream(pcm, format);
+    }
+    
+    public static Stream DecodeTo(Stream wemStream, string fileName, 
+        SoundFileMajorFormat container = SoundFileMajorFormat.Mp3, 
+        SoundFileSubtype encoder = SoundFileSubtype.Mp3)
+    {
+        using var wave = WemToPcmWav(wemStream, fileName);
+        var output = new MemoryStream();
+        var mp3Encoder = new LameMP3FileWriter(output, wave.WaveFormat, LAMEPreset.VBR_80);
+        
+        wave.CopyTo(mp3Encoder);
+        wave.Flush();
+        mp3Encoder.Flush();
+        
+        output.Seek(0, SeekOrigin.Begin);
+        return output;
     }
 }

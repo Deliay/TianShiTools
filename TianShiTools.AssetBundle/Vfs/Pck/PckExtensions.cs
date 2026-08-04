@@ -1,11 +1,44 @@
+using System.Text;
+using System.Text.Json.Serialization;
 using BydTools.VFS;
 using BydTools.VFS.Pck;
 using TianShiTools.AssetBundle.Vfs.Streams;
 
 namespace TianShiTools.AssetBundle.Vfs.Pck;
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum EntryType
+{
+    Bank,
+    Wem,
+    Plug,
+    Unknown,
+}
 public static class PckExtensions
 {
+    extension(Stream stream)
+    {
+        public EntryType PeekPckEntryType()
+        {
+            Span<byte> magic = stackalloc byte[4];
+            stream.ReadExactly(magic);
+            stream.Seek(0, SeekOrigin.Begin);
+            return Encoding.ASCII.GetString(magic) switch
+            {
+                "BKHD" => EntryType.Bank,
+                "RIFF" or "RIFX" => EntryType.Wem,
+                "PLUG" => EntryType.Plug,
+                _ => EntryType.Unknown,
+            };
+        }
+        
+        public byte[] ReadFullPckEntry(int size)
+        {
+            using var reader = new BinaryReader(stream);
+            return reader.ReadBytes(size);
+        }
+    }
+    
     extension(VfsBlock block)
     {
         public Stream OpenPckFileStream(in FVFBlockFileInfo pckFile, PckFileEntry entry, bool decrypt)

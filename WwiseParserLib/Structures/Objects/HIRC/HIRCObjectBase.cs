@@ -1,11 +1,30 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace WwiseParserLib.Structures.Objects.HIRC
 {
     /// <summary>
     /// The base class of all HIRC section Wwise object structures.
     /// </summary>
+    [JsonDerivedType(typeof(AudioBus))]
+    [JsonDerivedType(typeof(AuxiliaryBus))]
+    [JsonDerivedType(typeof(DialogueEvent))]
+    [JsonDerivedType(typeof(EventAction))]
+    [JsonDerivedType(typeof(Event))]
+    [JsonDerivedType(typeof(MusicObject))]
+    [JsonDerivedType(typeof(MusicPlaylistContainer))]
+    [JsonDerivedType(typeof(MusicSegment))]
+    [JsonDerivedType(typeof(MusicSwitchContainer))]
+    [JsonDerivedType(typeof(MusicTrack))]
+    [JsonDerivedType(typeof(Settings))]
+    [JsonDerivedType(typeof(SoundObject))]
+    [JsonDerivedType(typeof(ActorMixer))]
+    [JsonDerivedType(typeof(BlendContainer))]
+    [JsonDerivedType(typeof(Container))]
+    [JsonDerivedType(typeof(Sound))]
+    [JsonDerivedType(typeof(SwitchContainer))]
+    [JsonDerivedType(typeof(Unknown))]
     public abstract class HIRCObjectBase : WwiseObjectBase
     {
         private HIRCObjectBase()
@@ -57,6 +76,7 @@ namespace WwiseParserLib.Structures.Objects.HIRC
         }
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum HIRCObjectType : byte
     {
         Unknown,

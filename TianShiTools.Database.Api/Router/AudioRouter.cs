@@ -10,7 +10,7 @@ public static class AudioRouter
 {
     extension(WebApplication app)
     {
-        public void RegisterAutoRouters()
+        public void RegisterAudioRouters()
         {
             var audioManager = app.Services.GetRequiredService<AudioManager>();
             var bootstrapper = app.Services.GetRequiredService<VfsBoostrapService>();
@@ -70,7 +70,31 @@ public static class AudioRouter
                 .WithDescription("音效或音乐文件(使用audio Id)")
                 .WithTags("Audio");
 
-            app.MapGet("/audios/bnk/tree/{*hash}", ([FromRoute] string hash) =>
+            app.MapGet("/audios/wem/{hash}/mp3", ([FromRoute] string hash, [FromQuery] string bitrate = "320") =>
+                {
+                    if (!audioManager.TryGetWemTo(ulong.Parse(hash), int.Parse(bitrate), out var mp3)) return Results.NotFound();
+                    var fileName = $"wem-{hash}-{bitrate}kbps.mp3";
+                    return Results.StreamAsFile(mp3, fileName,
+                        etag: $"{bootstrapper.CurrentVersion}-wem-{hash}-{bitrate}.mp3",
+                        contentType: "audio/mp3");
+                })
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("将wem转码成mp3")
+                .WithDescription("将wem转码成mp3，如果目标hash不是wem返回404")
+                .WithTags("Audio");
+
+            app.MapGet("/audios/bnk/{hash}/chunks", ([FromRoute] string hash) =>
+                {
+                    if (!audioManager.TryGetBankChunks(ulong.Parse(hash), out var chunks)) return Results.NotFound();
+                    return Results.JsonAsFile(chunks, $"bank-chunks-{hash}.json",
+                        etag: $"{bootstrapper.CurrentVersion}-chunks-bnk-{hash}.json");
+                })
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("获得某个bank的详细解析信息")
+                .WithDescription("获得某个bank的详细解析信息(非bank会404)")
+                .WithTags("Audio");
+            
+            app.MapGet("/audios/bnk/{hash}/tree", ([FromRoute] string hash) =>
             {
                 return Results.JsonAsFile(audioManager.FindHash(ulong.Parse(hash), []), $"search-bnk-{hash}.json",
                     etag: $"{bootstrapper.CurrentVersion}-search-bnk-{hash}.json");
@@ -80,7 +104,7 @@ public static class AudioRouter
             .WithDescription("按hash查找bnk及其位置，如果是wem会返回404，如果是bnk则返回解析结果")
             .WithTags("Audio");
 
-            app.MapGet("/audios/bnk/raw/{*hash}", ([FromRoute] string hash) =>
+            app.MapGet("/audios/pck/bnk/{hash}/raw", ([FromRoute] string hash) =>
                 {
                     if (!audioManager.TryExtractRawBank(ulong.Parse(hash), [], out var stream)) return Results.NotFound(); 
                     return Results.StreamAsFile(stream, $"{hash}.bnk",

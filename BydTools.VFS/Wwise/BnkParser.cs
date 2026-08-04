@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using FileFormat.WwiseBnk;
 
 namespace BydTools.VFS.Wwise;
 

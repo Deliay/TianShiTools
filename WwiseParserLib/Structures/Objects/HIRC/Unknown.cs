@@ -1,4 +1,6 @@
-﻿namespace WwiseParserLib.Structures.Objects.HIRC
+﻿using System.Text.Json.Serialization;
+
+namespace WwiseParserLib.Structures.Objects.HIRC
 {
     public class Unknown : HIRCObjectBase
     {
@@ -6,7 +8,7 @@
         {
 
         }
-
+        
         public byte[] Blob { get; set; }
     }
 }

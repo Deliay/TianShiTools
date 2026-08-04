@@ -1,8 +1,14 @@
-﻿namespace WwiseParserLib.Structures.Chunks
+﻿using System.Text.Json.Serialization;
+
+namespace WwiseParserLib.Structures.Chunks
 {
     /// <summary>
     /// Base class representing a Wwise SoundBank chunk.
     /// </summary>
+    [JsonDerivedType(typeof(SoundBankHeaderChunk))]
+    [JsonDerivedType(typeof(SoundBankHierarchyChunk))]
+    [JsonDerivedType(typeof(SoundBankStateManagerChunk))]
+    [JsonDerivedType(typeof(SoundBankIDToStringChunk))]
     public abstract class SoundBankChunk
     {
         private SoundBankChunk() { }
@@ -32,6 +38,7 @@
     /// <summary>
     /// Types of SoundBank chunks.
     /// </summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum SoundBankChunkType : uint
     {
         /// <summary>

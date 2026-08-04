@@ -1,4 +1,6 @@
 ﻿using System.IO;
+using System.Text;
+using WwiseParserLib.Streams;
 using WwiseParserLib.Structures.Chunks;
 
 namespace WwiseParserLib.Structures.SoundBanks
@@ -14,7 +16,7 @@ namespace WwiseParserLib.Structures.SoundBanks
 
         public override byte[] ReadChunkBlob(SoundBankChunkType name)
         {
-            using var reader = new BinaryReader(new MemoryStream(_blob));
+            using var reader = new BinaryReader(new MemoryStream(_blob), Encoding.UTF8, true);
             while (reader.PeekChar() > -1)
             {
                 var sectionName = reader.ReadUInt32();

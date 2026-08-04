@@ -17,7 +17,7 @@ app.RegisterGameVersionRouters();
 app.RegisterTableCfgRouters();
 app.RegisterI18nRouter();
 app.RegisterVfsRouter();
-app.RegisterAutoRouters();
+app.RegisterAudioRouters();
 app.RegisterBundleRouters();
 app.RegisterJsonRouter();
 

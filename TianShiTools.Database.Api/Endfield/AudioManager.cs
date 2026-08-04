@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 using BydTools.VFS;
 using BydTools.VFS.Pck;
 using BydTools.VFS.Wwise;
-using FileFormat.WwiseBnk;
+using NAudio.SoundFile;
 using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.AssetBundle.Vfs.Pck;
 using WwiseParserLib.Structures.Chunks;
@@ -106,33 +106,9 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         pckStream.ReadExactly(magic);
         pckStream.Seek(0, SeekOrigin.Begin);
 
-        if (magic.SequenceEqual("BKHD"u8))
-        {
-            var reader = new WwiseBnkReader(pckStream);
-            var hircIds = reader.HircObjects
-                .Where(h => h.Type > 0 && !history.Contains(h.Id))
-                .Select(h => (ulong)h.Id)
-                .ToList();
-            var files = _languageToPck.Values.SelectMany(i => i).SelectMany(e =>
-            {
-                return hircIds.Select(id =>
-                {
-                    var result = e.Content.TryGetEntry(id, out var entry)!;
-                    return (result, entry);
-                });
-            }).Where(r => r.result).Select(r => r.entry);
-            foreach (var hircSubTrack in files)
-            {
-                logger.LogWarning("sub hirc id: {}", hircSubTrack.FileId);
-                if (TryExtractAudioFileCore(vfsBlock, in pck, manifests, manifest, hircSubTrack!, history, out data)) return true;
-            }
-            logger.LogWarning("wem count: {}", reader.Wems.Count);
-            return false;
-        }
-
         if (magic.SequenceEqual("RIFF"u8) || magic.SequenceEqual("RIFX"u8))
         {
-            data = WemExtractor.DecodeToMp3(pckStream, "1.wem");
+            data = WemExtractor.DecodeTo(pckStream, "1.wem");
             return true;
         }
 
@@ -158,19 +134,56 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         return false;
     }
 
-    [JsonConverter(typeof(JsonStringEnumConverter))]
-    public enum EntryType
-    {
-        Bank,
-        Wem,
-        Plug,
-        Unknown,
-    }
     public record BankResult(ulong Id, EVFSBlockType Block, string Path, EntryType Type, List<ulong> ChildIds);
 
-    public IEnumerable<BankResult> FindHash(
-        ulong hash,
-        HashSet<ulong> history)
+    public bool TryGetWemTo(ulong hash, int bitrate, [NotNullWhen(true)] out Stream? ogg)
+    {
+        ogg = null;
+        foreach (var vfsAudioPck in _languageToPck.Values.SelectMany(i => i))
+        {
+            if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
+            if (!vfs[vfsAudioPck.Block].TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+            if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
+            
+            using var pckStream = vfsBlock.OpenPckFileStream(in vfsFileInfo, pckEntry, vfsAudioPck.Content.Encrypted);
+            var entryType = pckStream.PeekPckEntryType();
+            if (!entryType.Equals(EntryType.Wem)) return false;
+            
+            ogg = WemExtractor.DecodeTo(pckStream, $"{hash}.wem");
+            return true;
+        }
+
+        return false;
+    }
+    
+    public bool TryGetBankChunks(ulong hash, [NotNullWhen(true)]out List<SoundBankChunk>? chunks)
+    {
+        chunks = null;
+        foreach (var vfsAudioPck in _languageToPck.Values.SelectMany(i => i))
+        {
+            if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
+            if (!vfs[vfsAudioPck.Block].TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+            if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
+
+            using var pckStream = vfsBlock.OpenPckFileStream(in vfsFileInfo, pckEntry, vfsAudioPck.Content.Encrypted);
+            var entryType = pckStream.PeekPckEntryType();
+
+            if (!entryType.Equals(EntryType.Bank)) return false;
+            var sb = new InMemorySoundBank(pckStream.ReadFullPckEntry((int)pckEntry.Size));
+            
+            chunks = [];
+            foreach (var soundBankChunkType in Enum.GetValues<SoundBankChunkType>())
+            {
+                if (sb.GetChunk(soundBankChunkType) is {} chunk) chunks.Add(chunk);
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+    
+    public IEnumerable<BankResult> FindHash(ulong hash, HashSet<ulong> history)
     {
         if (!history.Add(hash)) yield break;
         
@@ -181,24 +194,11 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
             if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
 
             using var pckStream = vfsBlock.OpenPckFileStream(in vfsFileInfo, pckEntry, vfsAudioPck.Content.Encrypted);
-            Span<byte> magic = new byte[4];
-            pckStream.ReadExactly(magic);
-            pckStream.Seek(0, SeekOrigin.Begin);
-
-            var entryType = Encoding.ASCII.GetString(magic) switch
-            {
-                "BKHD" => EntryType.Bank,
-                "RIFF" or "RIFX" => EntryType.Wem,
-                "PLUG" => EntryType.Plug,
-                _ => EntryType.Unknown,
-            };
+            var entryType = pckStream.PeekPckEntryType();
             
-        
             if (entryType == EntryType.Bank)
             {
-                var data = new byte[pckEntry.Size];
-                pckStream.ReadExactly(data);
-                var sb = new InMemorySoundBank(data);
+                var sb = new InMemorySoundBank(pckStream.ReadFullPckEntry((int)pckEntry.Size));
                 List<ulong> treeEventIds = [];
                 if (sb.GetChunk(SoundBankChunkType.HIRC) is SoundBankHierarchyChunk hierarchy)
                 {
@@ -210,7 +210,19 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
                                 treeEventIds.AddRange(hierarchyEvent.ActionIds.Select(a => (ulong)a));
                                 break;
                             case EventAction hierarchyEventAction:
-                                treeEventIds.Add(hierarchyEventAction.ObjectId);
+                                if (hierarchyEventAction.ObjectId > 0) treeEventIds.Add(hierarchyEventAction.ObjectId);
+                                if (hierarchyEventAction.StateId > 0) treeEventIds.Add(hierarchyEventAction.StateId);
+                                if (hierarchyEventAction.GroupId > 0) treeEventIds.Add(hierarchyEventAction.GroupId);
+                                break;
+                            case MusicTrack track:
+                                treeEventIds.AddRange((track.ChildIds ?? []).Select(a => (ulong)a));
+                                treeEventIds.AddRange((track.Sounds ?? []).SelectMany(s => (s.ChildIds ?? []).Append(s.AudioId)).Select(a => (ulong)a));
+                                break;
+                            case MusicPlaylistContainer playlistContainer:
+                                treeEventIds.AddRange(playlistContainer.Playlist.SegmentId);
+                                break;
+                            case MusicObject musicObject:
+                                treeEventIds.AddRange(musicObject.ChildIds.Select(a => (ulong)a));
                                 break;
                         }
                     }
