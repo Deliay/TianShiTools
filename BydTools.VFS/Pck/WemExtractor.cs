@@ -1,9 +1,5 @@
 using System.Runtime.InteropServices;
-using System.Text.Json;
-using BydTools.VFS.Wwise;
-using FileFormat.Ogg;
 using NAudio.Lame;
-using NAudio.SoundFile;
 using NAudio.Wave;
 using VgmSharp;
 

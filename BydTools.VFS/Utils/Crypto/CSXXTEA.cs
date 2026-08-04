@@ -30,7 +30,6 @@
  * SOFTWARE.
  */
 
-using System;
 using System.Text;
 
 namespace BydTools.Utils.Crypto;

@@ -1,6 +1,4 @@
-﻿using System;
-
-namespace WwiseParserLib.Structures.Objects.HIRC
+﻿namespace WwiseParserLib.Structures.Objects.HIRC
 {
     public class Container : SoundObject
     {

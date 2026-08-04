@@ -1,4 +1,3 @@
-using System.Data;
 using System.Reflection;
 using AwaitableObject;
 using Microsoft.Extensions.DependencyInjection;

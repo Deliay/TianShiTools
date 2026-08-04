@@ -1,6 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using TianShiTools.AssetBundle.Vfs;
-using TianShiTools.AssetBundle.Vfs.Pck;
 using TianShiTools.Database.Api.Endfield;
 using TianShiTools.Database.Api.Http;
 

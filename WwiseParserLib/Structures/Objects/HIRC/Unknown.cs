@@ -1,6 +1,4 @@
-﻿using System.Text.Json.Serialization;
-
-namespace WwiseParserLib.Structures.Objects.HIRC
+﻿namespace WwiseParserLib.Structures.Objects.HIRC
 {
     public class Unknown : HIRCObjectBase
     {

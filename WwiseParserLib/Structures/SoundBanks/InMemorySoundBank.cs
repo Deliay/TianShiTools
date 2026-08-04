@@ -1,6 +1,4 @@
-﻿using System.IO;
-using System.Text;
-using WwiseParserLib.Streams;
+﻿using System.Text;
 using WwiseParserLib.Structures.Chunks;
 
 namespace WwiseParserLib.Structures.SoundBanks

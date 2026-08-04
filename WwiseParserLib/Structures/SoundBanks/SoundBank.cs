@@ -1,6 +1,4 @@
-﻿using System;
-using System.Linq;
-using WwiseParserLib.Parsers;
+﻿using WwiseParserLib.Parsers;
 using WwiseParserLib.Structures.Hierarchies;
 using WwiseParserLib.Structures.Objects.HIRC;
 using WwiseParserLib.Structures.Chunks;

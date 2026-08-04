@@ -1,6 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using WwiseParserLib.Structures.Objects.HIRC.Structs;
+﻿using WwiseParserLib.Structures.Objects.HIRC.Structs;
 
 namespace WwiseParserLib.Structures.Objects.HIRC
 {

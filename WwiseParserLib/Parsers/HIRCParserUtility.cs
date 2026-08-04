@@ -1,6 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using WwiseParserLib.Structures.Objects.HIRC;
 
 namespace WwiseParserLib.Parsers

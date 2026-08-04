@@ -1,6 +1,4 @@
-﻿using System;
-
-namespace WwiseParserLib.Structures.Objects.HIRC.Structs
+﻿namespace WwiseParserLib.Structures.Objects.HIRC.Structs
 {
     public enum AudioCurveShapeByte : byte
     {

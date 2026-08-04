@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
+﻿using System.Diagnostics;
 using WwiseParserLib.Structures.Objects.HIRC;
 using WwiseParserLib.Structures.Objects.HIRC.Structs;
 using WwiseParserLib.Structures.Chunks;

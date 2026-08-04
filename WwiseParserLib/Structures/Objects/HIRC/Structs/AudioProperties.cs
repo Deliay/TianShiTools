@@ -1,6 +1,4 @@
-﻿using System;
-
-namespace WwiseParserLib.Structures.Objects.HIRC.Structs
+﻿namespace WwiseParserLib.Structures.Objects.HIRC.Structs
 {
     /// <summary>
     /// The shared structure used by many Wwise objects in the Actor-Mixer or Interactive Music hierarchies.

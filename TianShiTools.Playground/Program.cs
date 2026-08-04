@@ -1,5 +1,4 @@
 ﻿using AnimeStudio;
-using SixLabors.ImageSharp;
 using TianShiTools.AssetBundle.Vfs.Visitor;
 
 var path = "/mnt/tmp/EndfieldDump4Tmp/icon_wpngem_01.png";

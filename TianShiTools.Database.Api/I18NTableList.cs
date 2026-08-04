@@ -1,4 +1,3 @@
-using TianShiTools.Database.Api.Endfield;
 using TianShiTools.Database.Endfield.Data;
 
 namespace TianShiTools.Database.Api;

@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using BydTools.VFS;
-using BydTools.VFS.Pck;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

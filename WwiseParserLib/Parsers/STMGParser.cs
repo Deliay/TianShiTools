@@ -1,5 +1,4 @@
-﻿using System.IO;
-using System.Text;
+﻿using System.Text;
 using WwiseParserLib.Structures.Objects.STMG;
 using WwiseParserLib.Structures.Chunks;
 

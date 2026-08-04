@@ -1,5 +1,3 @@
-using System.Buffers;
-
 namespace BydTools.VFS.SparkBuffer;
 
 public static class SparkBufferExtension

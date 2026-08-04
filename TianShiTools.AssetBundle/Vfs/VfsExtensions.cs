@@ -2,7 +2,6 @@ using AnimeStudio;
 using BydTools.Utils.Extensions;
 using BydTools.VFS;
 using BydTools.VFS.SparkBuffer;
-using SixLabors.ImageSharp;
 using TianShiTools.AssetBundle.Vfs.Streams;
 using TianShiTools.AssetBundle.Vfs.Visitor;
 
