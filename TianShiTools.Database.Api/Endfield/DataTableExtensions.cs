@@ -41,7 +41,7 @@ public static partial class DataTableExtensions
                 bag.Add(I18N.LoadFromString(path, vfsBlock.ExtractAsSparkBuffer(vfsFile)));
             });
 
-            return bag;
+            return bag.OrderBy(c => c.Locale);
         }
     }
     

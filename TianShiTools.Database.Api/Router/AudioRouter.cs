@@ -57,25 +57,25 @@ public static class AudioRouter
                 .WithDescription("某个语言的对话文件(使用voice Id)")
                 .WithTags("Audio");
 
-            app.MapGet("/audios/dialogs/ao/{*audioId}", ([FromRoute] string audioId) =>
+            app.MapGet("/audios/music/spaceship/{*itemId}", ([FromRoute] string itemId) =>
                 {
-                    if (!audioManager.TryExtractAudioFile("sfx", null, audioId, out var file)) return Results.NotFound();
-                    var fileName = Path.GetFileName(audioId);
+                    if (!audioManager.TryGetSpaceShipMusic(itemId, out var file)) return Results.NotFound();
+                    var fileName = Path.GetFileName(itemId);
                     return Results.StreamAsFile(file, $"sfx-{fileName}.mp3",
                         contentType: "audio/mp3",
                         etag: $"{bootstrapper.CurrentVersion}-audio-sfx-{fileName}.mp3");
                 })
                 .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
-                .WithName("音效或音乐文件（使用audio Id）")
-                .WithDescription("音效或音乐文件(使用audio Id)")
+                .WithName("获得spaceship可播放的音乐")
+                .WithDescription("音乐物品id")
                 .WithTags("Audio");
 
-            app.MapGet("/audios/wem/{hash}/mp3", ([FromRoute] string hash, [FromQuery] string bitrate = "320") =>
+            app.MapGet("/audios/pck/wem/{hash}/mp3", ([FromRoute] string hash) =>
                 {
-                    if (!audioManager.TryGetWemTo(ulong.Parse(hash), int.Parse(bitrate), out var mp3)) return Results.NotFound();
-                    var fileName = $"wem-{hash}-{bitrate}kbps.mp3";
+                    if (!audioManager.TryGetWemTo(ulong.Parse(hash), out var mp3)) return Results.NotFound();
+                    var fileName = $"wem-{hash}.mp3";
                     return Results.StreamAsFile(mp3, fileName,
-                        etag: $"{bootstrapper.CurrentVersion}-wem-{hash}-{bitrate}.mp3",
+                        etag: $"{bootstrapper.CurrentVersion}-wem-{hash}.mp3",
                         contentType: "audio/mp3");
                 })
                 .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
@@ -83,7 +83,7 @@ public static class AudioRouter
                 .WithDescription("将wem转码成mp3，如果目标hash不是wem返回404")
                 .WithTags("Audio");
 
-            app.MapGet("/audios/bnk/{hash}/chunks", ([FromRoute] string hash) =>
+            app.MapGet("/audios/pck/bnk/{hash}/chunks", ([FromRoute] string hash) =>
                 {
                     if (!audioManager.TryGetBankChunks(ulong.Parse(hash), out var chunks)) return Results.NotFound();
                     return Results.JsonAsFile(chunks, $"bank-chunks-{hash}.json",
@@ -94,7 +94,7 @@ public static class AudioRouter
                 .WithDescription("获得某个bank的详细解析信息(非bank会404)")
                 .WithTags("Audio");
             
-            app.MapGet("/audios/bnk/{hash}/tree", ([FromRoute] string hash) =>
+            app.MapGet("/audios/pck/bnk/{hash}/tree", ([FromRoute] string hash) =>
             {
                 return Results.JsonAsFile(audioManager.FindHash(ulong.Parse(hash), []), $"search-bnk-{hash}.json",
                     etag: $"{bootstrapper.CurrentVersion}-search-bnk-{hash}.json");

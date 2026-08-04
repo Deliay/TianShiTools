@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using BydTools.VFS;
 using BydTools.VFS.Pck;
 using BydTools.VFS.Wwise;
+using Microsoft.AspNetCore.Authentication;
 using NAudio.SoundFile;
 using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.AssetBundle.Vfs.Pck;
@@ -54,6 +55,24 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         var table = tableManager.GetGenericTable("AudioDialog");
         
         _audioFiles = table.Select(kv => kv.Value.GetProperty("path")!.GetString()!).ToHashSet();
+
+    }
+
+    private readonly Dictionary<ulong, HIRCObjectBase> _musicBankCache = new();
+    private MusicSwitchContainer MusicSwitchContainer => _musicBankCache.Values.OfType<MusicSwitchContainer>().First();
+    
+    private void InitializeMusicBank()
+    {
+        if (!TryGetBankChunks(PckMapper.ComputeFNV1HashForVoId(MusicPlayBank), out var list)) return;
+
+        _musicBankCache.Clear();
+        foreach (var soundBankChunk in list.OfType<SoundBankHierarchyChunk>())
+        {
+            foreach (var hircObjectBase in soundBankChunk.Objects)
+            {
+                _musicBankCache.Add(hircObjectBase.Id, hircObjectBase);
+            }
+        }
     }
     
     public async ValueTask InitializeAsync()
@@ -68,6 +87,7 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
                 AddToListDict(_languageToPck, contentLanguage.Name, vfsAudioPck);
             }
         }
+        InitializeMusicBank();
     }
     
     private IAsyncEnumerable<VfsAudioPck> GetAudioPckContentAsync()
@@ -114,6 +134,41 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         logger.LogWarning("Not supported codec: {codec}", Encoding.ASCII.GetString(magic));
         return false;
     }
+
+    private const string MusicPlayBank = MusicPlayPrefix + "play";
+    private const string MusicPlayPrefix = "au_music_dijiang_player_";
+    
+    public bool TryGetSpaceShipMusic(string itemId, [NotNullWhen(true)] out Stream? data)
+    {
+        data = null;
+        if (!tableManager.GenericFactory.TryGetGenericValue("SpaceshipMusicTable", out var table)
+            || !table.TryGetValue(itemId, out var musicItem)
+            || !musicItem.TryGetProperty("musicEvent", out var musicEventProperty)
+            || musicEventProperty.GetString() is not { Length: > 0} musicEvent) return false;
+        
+        var stateHash = PckMapper.ComputeFNV1HashForVoId(musicEvent);
+
+        if (!TryGetBankChunks(stateHash, out var eventChunks)
+            || eventChunks.OfType<SoundBankHierarchyChunk>().FirstOrDefault() is not {} hircChunk
+            || hircChunk.Objects.OfType<EventAction>().FirstOrDefault(e => e.StateId > 0) is not {} action) return false;
+
+        var targetStateId = action.StateId;
+
+        if (MusicSwitchContainer.Paths.Children
+                .OfType<MusicPathEndpoint>()
+                .FirstOrDefault(c => c.FromStateOrSwitchId == targetStateId) is not {} state
+            || !_musicBankCache.TryGetValue(state.AudioId, out var rawMusicObject)
+            || rawMusicObject is not MusicPlaylistContainer container
+            || container.ChildIds.Length == 0
+            || !_musicBankCache.TryGetValue(container.ChildIds[0], out var rawMusicSeg)
+            || rawMusicSeg is not MusicSegment segment
+            || segment.ChildIds.Length == 0
+            || !_musicBankCache.TryGetValue(segment.ChildIds[0], out var rawTrack)
+            || rawTrack is not MusicTrack track
+            || track.Sounds.Length == 0) return false;
+        
+        return TryGetWemTo(track.Sounds[0].AudioId, out data);
+    }
     
     public bool TryExtractAudioFile(string language, string? path, string? voId, [NotNullWhen(true)] out Stream? data)
     {
@@ -135,9 +190,9 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
 
     public record BankResult(ulong Id, EVFSBlockType Block, string Path, EntryType Type, List<ulong> ChildIds);
 
-    public bool TryGetWemTo(ulong hash, int bitrate, [NotNullWhen(true)] out Stream? ogg)
+    public bool TryGetWemTo(ulong hash, [NotNullWhen(true)] out Stream? mp3)
     {
-        ogg = null;
+        mp3 = null;
         foreach (var vfsAudioPck in _languageToPck.Values.SelectMany(i => i))
         {
             if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
@@ -148,7 +203,7 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
             var entryType = pckStream.PeekPckEntryType();
             if (!entryType.Equals(EntryType.Wem)) return false;
             
-            ogg = WemExtractor.DecodeTo(pckStream);
+            mp3 = WemExtractor.DecodeTo(pckStream);
             return true;
         }
 

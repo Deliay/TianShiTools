@@ -58,8 +58,6 @@ public static class PckExtensions
                     await using var stream = block.OpenVfsExtractStream(in fileInfo);
                     await using var reader = new VfsPckReader(stream);
                     result.AddRange(reader.ReadPckContents());
-                    // var parser = new PckParser(stream);
-                    // result.Add(await parser.ParseAsync());
                 }
                 catch(Exception e)
                 {
