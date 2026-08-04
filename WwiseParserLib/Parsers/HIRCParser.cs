@@ -5,6 +5,7 @@ using System.IO;
 using WwiseParserLib.Structures.Objects.HIRC;
 using WwiseParserLib.Structures.Objects.HIRC.Structs;
 using WwiseParserLib.Structures.Chunks;
+using WwiseParserLib.Streams;
 using System.Text;
 
 namespace WwiseParserLib.Parsers
@@ -22,99 +23,111 @@ namespace WwiseParserLib.Parsers
         /// <returns>The parsed chunk.</returns>
         public static SoundBankHierarchyChunk Parse(byte[] blob, bool noParse = false)
         {
-            using (var reader = new BinaryReader(new MemoryStream(blob)))
+            using var stream = new MemoryStream(blob);
+            return Parse(stream, noParse);
+        }
+
+        /// <summary>
+        /// Parses a HIRC chunk.
+        /// </summary>
+        /// <param name="stream">Chunk data to parse, without the leading type magic.</param>
+        /// <param name="noParse">Whether to only extract blobs and not parse fields.</param>
+        /// <returns>The parsed chunk.</returns>
+        public static SoundBankHierarchyChunk Parse(Stream stream, bool noParse = false)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var hircSection = new SoundBankHierarchyChunk((int)stream.Length);
+            hircSection.ObjectCount = reader.ReadUInt32();
+            hircSection.Objects = new HIRCObjectBase[hircSection.ObjectCount];
+            var objects = new Dictionary<byte, int>();
+            for (var i = 0; i < hircSection.ObjectCount; i++)
             {
-                var hircSection = new SoundBankHierarchyChunk(blob.Length);
-                hircSection.ObjectCount = reader.ReadUInt32();
-                hircSection.Objects = new HIRCObjectBase[hircSection.ObjectCount];
-                var objects = new Dictionary<byte, int>();
-                for (var i = 0; i < hircSection.ObjectCount; i++)
+                var objectType = reader.ReadByte();
+                var objectLength = reader.ReadUInt32();
+                var objectStart = (int)reader.BaseStream.Position;
+                using var objectStream = new SlicedViewStream(reader.BaseStream, objectStart, objectLength);
+
+                HIRCObjectBase hircObject;
+
+                if (noParse)
                 {
-                    var objectType = reader.ReadByte();
-                    var objectLength = reader.ReadUInt32();
-                    var objectBlob = reader.ReadBytes((int)objectLength);
-
-                    HIRCObjectBase hircObject;
-
-                    if (noParse)
+                    hircObject = ParseUnknown(objectType, objectStream);
+                }
+                else
+                {
+                    switch ((HIRCObjectType)objectType)
                     {
-                        hircObject = ParseUnknown(objectType, objectBlob);
+                        case HIRCObjectType.Settings:
+                            hircObject = ParseSettings(objectStream);
+                            break;
+
+                        case HIRCObjectType.Sound:
+                            hircObject = ParseSound(objectStream);
+                            break;
+
+                        case HIRCObjectType.EventAction:
+                            hircObject = ParseEventAction(objectStream);
+                            break;
+
+                        case HIRCObjectType.Event:
+                            hircObject = ParseEvent(objectStream);
+                            break;
+
+                        case HIRCObjectType.Container:
+                            hircObject = ParseContainer(objectStream);
+                            break;
+
+                        case HIRCObjectType.SwitchContainer:
+                            hircObject = ParseSwitchContainer(objectStream);
+                            break;
+
+                        case HIRCObjectType.ActorMixer:
+                            hircObject = ParseActorMixer(objectStream);
+                            break;
+
+                        case HIRCObjectType.AudioBus:
+                            hircObject = ParseAudioBus(objectStream, false);
+                            break;
+
+                        case HIRCObjectType.BlendContainer:
+                            hircObject = ParseBlendContainer(objectStream);
+                            break;
+
+                        case HIRCObjectType.MusicSegment:
+                            hircObject = ParseMusicSegment(objectStream);
+                            break;
+
+                        case HIRCObjectType.MusicTrack:
+                            hircObject = ParseMusicTrack(objectStream);
+                            break;
+
+                        case HIRCObjectType.MusicSwitchContainer:
+                            hircObject = ParseMusicSwitchContainer(objectStream);
+                            break;
+
+                        case HIRCObjectType.MusicPlaylistContainer:
+                            hircObject = ParseMusicPlaylistContainer(objectStream);
+                            break;
+
+                        case HIRCObjectType.DialogueEvent:
+                            hircObject = ParseDialogueEvent(objectStream);
+                            break;
+
+                        case HIRCObjectType.AuxiliaryBus:
+                            hircObject = ParseAudioBus(objectStream, true) as AuxiliaryBus;
+                            break;
+
+                        default:
+                            hircObject = ParseUnknown(objectType, objectStream);
+                            break;
                     }
-                    else
-                    {
-                        switch ((HIRCObjectType)objectType)
-                        {
-                            case HIRCObjectType.Settings:
-                                hircObject = ParseSettings(objectBlob);
-                                break;
-
-                            case HIRCObjectType.Sound:
-                                hircObject = ParseSound(objectBlob);
-                                break;
-
-                            case HIRCObjectType.EventAction:
-                                hircObject = ParseEventAction(objectBlob);
-                                break;
-
-                            case HIRCObjectType.Event:
-                                hircObject = ParseEvent(objectBlob);
-                                break;
-
-                            case HIRCObjectType.Container:
-                                hircObject = ParseContainer(objectBlob);
-                                break;
-
-                            case HIRCObjectType.SwitchContainer:
-                                hircObject = ParseSwitchContainer(objectBlob);
-                                break;
-
-                            case HIRCObjectType.ActorMixer:
-                                hircObject = ParseActorMixer(objectBlob);
-                                break;
-
-                            case HIRCObjectType.AudioBus:
-                                hircObject = ParseAudioBus(objectBlob, false);
-                                break;
-
-                            case HIRCObjectType.BlendContainer:
-                                hircObject = ParseBlendContainer(objectBlob);
-                                break;
-
-                            case HIRCObjectType.MusicSegment:
-                                hircObject = ParseMusicSegment(objectBlob);
-                                break;
-
-                            case HIRCObjectType.MusicTrack:
-                                hircObject = ParseMusicTrack(objectBlob);
-                                break;
-
-                            case HIRCObjectType.MusicSwitchContainer:
-                                hircObject = ParseMusicSwitchContainer(objectBlob);
-                                break;
-
-                            case HIRCObjectType.MusicPlaylistContainer:
-                                hircObject = ParseMusicPlaylistContainer(objectBlob);
-                                break;
-
-                            case HIRCObjectType.DialogueEvent:
-                                hircObject = ParseDialogueEvent(objectBlob);
-                                break;
-
-                            case HIRCObjectType.AuxiliaryBus:
-                                hircObject = ParseAudioBus(objectBlob, true) as AuxiliaryBus;
-                                break;
-
-                            default:
-                                hircObject = ParseUnknown(objectType, objectBlob);
-                                break;
-                        }
-                    }
-
-                    hircSection.Objects[i] = hircObject;
                 }
 
-                return hircSection;
+                hircSection.Objects[i] = hircObject;
+                reader.BaseStream.Position = objectStart + objectLength;
             }
+
+            return hircSection;
         }
 
         /// <summary>
@@ -126,55 +139,68 @@ namespace WwiseParserLib.Parsers
         /// <returns>The parsed chunk.</returns>
         public static SoundBankHierarchyChunk Parse2013(byte[] blob, bool noParse = false)
         {
-            using (var reader = new BinaryReader(new MemoryStream(blob)))
+            using var stream = new MemoryStream(blob);
+            return Parse2013(stream, noParse);
+        }
+
+        /// <summary>
+        /// Parses a HIRC chunk from a Wwise 2013 SoundBank.
+        /// Support for Wwise 2013 is incomplete - currently only the Interactive Music Hierarchy is implemented.
+        /// </summary>
+        /// <param name="stream">Chunk data to parse, without the leading type magic.</param>
+        /// <param name="noParse">Whether to only extract blobs and not parse fields.</param>
+        /// <returns>The parsed chunk.</returns>
+        public static SoundBankHierarchyChunk Parse2013(Stream stream, bool noParse = false)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var hircSection = new SoundBankHierarchyChunk((int)stream.Length);
+            hircSection.ObjectCount = reader.ReadUInt32();
+            hircSection.Objects = new HIRCObjectBase[hircSection.ObjectCount];
+            var objects = new Dictionary<byte, int>();
+            for (var i = 0; i < hircSection.ObjectCount; i++)
             {
-                var hircSection = new SoundBankHierarchyChunk(blob.Length);
-                hircSection.ObjectCount = reader.ReadUInt32();
-                hircSection.Objects = new HIRCObjectBase[hircSection.ObjectCount];
-                var objects = new Dictionary<byte, int>();
-                for (var i = 0; i < hircSection.ObjectCount; i++)
+                var objectType = reader.ReadByte();
+                var objectLength = reader.ReadUInt32();
+                var objectStart = (int)reader.BaseStream.Position;
+                using var objectStream = new SlicedViewStream(reader.BaseStream, objectStart, objectLength);
+
+                HIRCObjectBase hircObject;
+
+                if (noParse)
                 {
-                    var objectType = reader.ReadByte();
-                    var objectLength = reader.ReadUInt32();
-                    var objectBlob = reader.ReadBytes((int)objectLength);
-
-                    HIRCObjectBase hircObject;
-
-                    if (noParse)
+                    hircObject = ParseUnknown(objectType, objectStream);
+                }
+                else
+                {
+                    switch ((HIRCObjectType)objectType)
                     {
-                        hircObject = ParseUnknown(objectType, objectBlob);
+                        case HIRCObjectType.MusicSegment:
+                            hircObject = ParseMusicSegment2013(objectStream);
+                            break;
+
+                        case HIRCObjectType.MusicTrack:
+                            hircObject = ParseMusicTrack2013(objectStream);
+                            break;
+
+                        case HIRCObjectType.MusicSwitchContainer:
+                            hircObject = ParseMusicSwitchContainer2013(objectStream);
+                            break;
+
+                        case HIRCObjectType.MusicPlaylistContainer:
+                            hircObject = ParseMusicPlaylistContainer2013(objectStream);
+                            break;
+
+                        default:
+                            hircObject = ParseUnknown(objectType, objectStream);
+                            break;
                     }
-                    else
-                    {
-                        switch ((HIRCObjectType)objectType)
-                        {
-                            case HIRCObjectType.MusicSegment:
-                                hircObject = ParseMusicSegment2013(objectBlob);
-                                break;
-
-                            case HIRCObjectType.MusicTrack:
-                                hircObject = ParseMusicTrack2013(objectBlob);
-                                break;
-
-                            case HIRCObjectType.MusicSwitchContainer:
-                                hircObject = ParseMusicSwitchContainer2013(objectBlob);
-                                break;
-
-                            case HIRCObjectType.MusicPlaylistContainer:
-                                hircObject = ParseMusicPlaylistContainer2013(objectBlob);
-                                break;
-
-                            default:
-                                hircObject = ParseUnknown(objectType, objectBlob);
-                                break;
-                        }
-                    }
-
-                    hircSection.Objects[i] = hircObject;
                 }
 
-                return hircSection;
+                hircSection.Objects[i] = hircObject;
+                reader.BaseStream.Position = objectStart + objectLength;
             }
+
+            return hircSection;
         }
 
         /// <summary>
@@ -186,43 +212,56 @@ namespace WwiseParserLib.Parsers
         /// <returns>The parsed chunk.</returns>
         public static SoundBankHierarchyChunk Parse2019(byte[] blob, bool noParse = false)
         {
-            using (var reader = new BinaryReader(new MemoryStream(blob)))
+            using var stream = new MemoryStream(blob);
+            return Parse2019(stream, noParse);
+        }
+
+        /// <summary>
+        /// Parses a HIRC chunk from a Wwise 2019 SoundBank.
+        /// Support for Wwise 2019 is incomplete - currently only the Interactive Music Hierarchy is implemented.
+        /// </summary>
+        /// <param name="stream">Chunk data to parse, without the leading type magic.</param>
+        /// <param name="noParse">Whether to only extract blobs and not parse fields.</param>
+        /// <returns>The parsed chunk.</returns>
+        public static SoundBankHierarchyChunk Parse2019(Stream stream, bool noParse = false)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var hircSection = new SoundBankHierarchyChunk((int)stream.Length);
+            hircSection.ObjectCount = reader.ReadUInt32();
+            hircSection.Objects = new HIRCObjectBase[hircSection.ObjectCount];
+            var objects = new Dictionary<byte, int>();
+            for (var i = 0; i < hircSection.ObjectCount; i++)
             {
-                var hircSection = new SoundBankHierarchyChunk(blob.Length);
-                hircSection.ObjectCount = reader.ReadUInt32();
-                hircSection.Objects = new HIRCObjectBase[hircSection.ObjectCount];
-                var objects = new Dictionary<byte, int>();
-                for (var i = 0; i < hircSection.ObjectCount; i++)
+                var objectType = reader.ReadByte();
+                var objectLength = reader.ReadUInt32();
+                var objectStart = (int)reader.BaseStream.Position;
+                using var objectStream = new SlicedViewStream(reader.BaseStream, objectStart, objectLength);
+
+                HIRCObjectBase hircObject;
+
+                if (noParse)
                 {
-                    var objectType = reader.ReadByte();
-                    var objectLength = reader.ReadUInt32();
-                    var objectBlob = reader.ReadBytes((int)objectLength);
-
-                    HIRCObjectBase hircObject;
-
-                    if (noParse)
+                    hircObject = ParseUnknown(objectType, objectStream);
+                }
+                else
+                {
+                    hircObject = (HIRCObjectType) objectType switch
                     {
-                        hircObject = ParseUnknown(objectType, objectBlob);
-                    }
-                    else
-                    {
-                        hircObject = (HIRCObjectType) objectType switch
-                        {
-                            HIRCObjectType.Event => ParseEvent2019(objectBlob),
-                            HIRCObjectType.EventAction => ParseEventAction(objectBlob),
-                            HIRCObjectType.MusicSegment => ParseMusicSegment2019(objectBlob),
-                            HIRCObjectType.MusicTrack => ParseMusicTrack2019(objectBlob),
-                            HIRCObjectType.MusicSwitchContainer => ParseMusicSwitchContainer2019(objectBlob),
-                            HIRCObjectType.MusicPlaylistContainer => ParseMusicPlaylistContainer2019(objectBlob),
-                            _ => ParseUnknown(objectType, objectBlob)
-                        };
-                    }
-
-                    hircSection.Objects[i] = hircObject;
+                        HIRCObjectType.Event => ParseEvent2019(objectStream),
+                        HIRCObjectType.EventAction => ParseEventAction(objectStream),
+                        HIRCObjectType.MusicSegment => ParseMusicSegment2019(objectStream),
+                        HIRCObjectType.MusicTrack => ParseMusicTrack2019(objectStream),
+                        HIRCObjectType.MusicSwitchContainer => ParseMusicSwitchContainer2019(objectStream),
+                        HIRCObjectType.MusicPlaylistContainer => ParseMusicPlaylistContainer2019(objectStream),
+                        _ => ParseUnknown(objectType, objectStream)
+                    };
                 }
 
-                return hircSection;
+                hircSection.Objects[i] = hircObject;
+                reader.BaseStream.Position = objectStart + objectLength;
             }
+
+            return hircSection;
         }
 
         /// <summary>
@@ -234,43 +273,56 @@ namespace WwiseParserLib.Parsers
         /// <returns>The parsed chunk.</returns>
         public static SoundBankHierarchyChunk Parse2021(byte[] blob, bool noParse = false)
         {
-            using (var reader = new BinaryReader(new MemoryStream(blob)))
+            using var stream = new MemoryStream(blob);
+            return Parse2021(stream, noParse);
+        }
+
+        /// <summary>
+        /// Parses a HIRC chunk from a Wwise 2021 SoundBank.
+        /// Support for Wwise 2021 is incomplete - currently only the Interactive Music Hierarchy is implemented.
+        /// </summary>
+        /// <param name="stream">Chunk data to parse, without the leading type magic.</param>
+        /// <param name="noParse">Whether to only extract blobs and not parse fields.</param>
+        /// <returns>The parsed chunk.</returns>
+        public static SoundBankHierarchyChunk Parse2021(Stream stream, bool noParse = false)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var hircSection = new SoundBankHierarchyChunk((int)stream.Length);
+            hircSection.ObjectCount = reader.ReadUInt32();
+            hircSection.Objects = new HIRCObjectBase[hircSection.ObjectCount];
+            var objects = new Dictionary<byte, int>();
+            for (var i = 0; i < hircSection.ObjectCount; i++)
             {
-                var hircSection = new SoundBankHierarchyChunk(blob.Length);
-                hircSection.ObjectCount = reader.ReadUInt32();
-                hircSection.Objects = new HIRCObjectBase[hircSection.ObjectCount];
-                var objects = new Dictionary<byte, int>();
-                for (var i = 0; i < hircSection.ObjectCount; i++)
+                var objectType = reader.ReadByte();
+                var objectLength = reader.ReadUInt32();
+                var objectStart = (int)reader.BaseStream.Position;
+                using var objectStream = new SlicedViewStream(reader.BaseStream, objectStart, objectLength);
+
+                HIRCObjectBase hircObject;
+
+                if (noParse)
                 {
-                    var objectType = reader.ReadByte();
-                    var objectLength = reader.ReadUInt32();
-                    var objectBlob = reader.ReadBytes((int)objectLength);
-
-                    HIRCObjectBase hircObject;
-
-                    if (noParse)
+                    hircObject = ParseUnknown(objectType, objectStream);
+                }
+                else
+                {
+                    hircObject = (HIRCObjectType)objectType switch
                     {
-                        hircObject = ParseUnknown(objectType, objectBlob);
-                    }
-                    else
-                    {
-                        hircObject = (HIRCObjectType)objectType switch
-                        {
-                            HIRCObjectType.Event => ParseEvent2019(objectBlob),
-                            HIRCObjectType.EventAction => ParseEventAction(objectBlob),
-                            HIRCObjectType.MusicSegment => ParseMusicSegment2021(objectBlob),
-                            HIRCObjectType.MusicTrack => ParseMusicTrack2021(objectBlob),
-                            HIRCObjectType.MusicSwitchContainer => ParseMusicSwitchContainer2021(objectBlob),
-                            HIRCObjectType.MusicPlaylistContainer => ParseMusicPlaylistContainer2021(objectBlob),
-                            _ => ParseUnknown(objectType, objectBlob)
-                        };
-                    }
-
-                    hircSection.Objects[i] = hircObject;
+                        HIRCObjectType.Event => ParseEvent2019(objectStream),
+                        HIRCObjectType.EventAction => ParseEventAction(objectStream),
+                        HIRCObjectType.MusicSegment => ParseMusicSegment2021(objectStream),
+                        HIRCObjectType.MusicTrack => ParseMusicTrack2021(objectStream),
+                        HIRCObjectType.MusicSwitchContainer => ParseMusicSwitchContainer2021(objectStream),
+                        HIRCObjectType.MusicPlaylistContainer => ParseMusicPlaylistContainer2021(objectStream),
+                        _ => ParseUnknown(objectType, objectStream)
+                    };
                 }
 
-                return hircSection;
+                hircSection.Objects[i] = hircObject;
+                reader.BaseStream.Position = objectStart + objectLength;
             }
+
+            return hircSection;
         }
 
         /// <summary>
@@ -282,2246 +334,2387 @@ namespace WwiseParserLib.Parsers
         /// <returns>The parsed chunk.</returns>
         public static SoundBankHierarchyChunk Parse2023(byte[] blob, bool noParse = false)
         {
-            using (var reader = new BinaryReader(new MemoryStream(blob)))
+            using var stream = new MemoryStream(blob);
+            return Parse2023(stream, noParse);
+        }
+
+        /// <summary>
+        /// Parses a HIRC chunk from a Wwise 2023 SoundBank.
+        /// Support for Wwise 2023 is incomplete - currently only the Interactive Music Hierarchy is implemented.
+        /// </summary>
+        /// <param name="stream">Chunk data to parse, without the leading type magic.</param>
+        /// <param name="noParse">Whether to only extract blobs and not parse fields.</param>
+        /// <returns>The parsed chunk.</returns>
+        public static SoundBankHierarchyChunk Parse2023(Stream stream, bool noParse = false)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var hircSection = new SoundBankHierarchyChunk((int)stream.Length);
+            hircSection.ObjectCount = reader.ReadUInt32();
+            hircSection.Objects = new HIRCObjectBase[hircSection.ObjectCount];
+            var objects = new Dictionary<byte, int>();
+            for (var i = 0; i < hircSection.ObjectCount; i++)
             {
-                var hircSection = new SoundBankHierarchyChunk(blob.Length);
-                hircSection.ObjectCount = reader.ReadUInt32();
-                hircSection.Objects = new HIRCObjectBase[hircSection.ObjectCount];
-                var objects = new Dictionary<byte, int>();
-                for (var i = 0; i < hircSection.ObjectCount; i++)
+                var objectType = reader.ReadByte();
+                var objectLength = reader.ReadUInt32();
+                var objectStart = (int)reader.BaseStream.Position;
+                using var objectStream = new SlicedViewStream(reader.BaseStream, objectStart, objectLength);
+
+                HIRCObjectBase hircObject;
+
+                if (noParse)
                 {
-                    var objectType = reader.ReadByte();
-                    var objectLength = reader.ReadUInt32();
-                    var objectBlob = reader.ReadBytes((int) objectLength);
-
-                    HIRCObjectBase hircObject;
-
-                    if (noParse)
+                    hircObject = ParseUnknown(objectType, objectStream);
+                }
+                else
+                {
+                    hircObject = (HIRCObjectType) objectType switch
                     {
-                        hircObject = ParseUnknown(objectType, objectBlob);
-                    }
-                    else
-                    {
-                        hircObject = (HIRCObjectType) objectType switch
-                        {
-                            HIRCObjectType.Event => ParseEvent2019(objectBlob),
-                            HIRCObjectType.EventAction => ParseEventAction(objectBlob),
-                            HIRCObjectType.MusicSegment => ParseMusicSegment2023(objectBlob),
-                            HIRCObjectType.MusicTrack => ParseMusicTrack2023(objectBlob),
-                            HIRCObjectType.MusicSwitchContainer => ParseMusicSwitchContainer2023(objectBlob),
-                            HIRCObjectType.MusicPlaylistContainer => ParseMusicPlaylistContainer2023(objectBlob),
-                            _ => ParseUnknown(objectType, objectBlob)
-                        };
-                    }
-
-                    hircSection.Objects[i] = hircObject;
+                        HIRCObjectType.Event => ParseEvent2019(objectStream),
+                        HIRCObjectType.EventAction => ParseEventAction(objectStream),
+                        HIRCObjectType.MusicSegment => ParseMusicSegment2023(objectStream),
+                        HIRCObjectType.MusicTrack => ParseMusicTrack2023(objectStream),
+                        HIRCObjectType.MusicSwitchContainer => ParseMusicSwitchContainer2023(objectStream),
+                        HIRCObjectType.MusicPlaylistContainer => ParseMusicPlaylistContainer2023(objectStream),
+                        _ => ParseUnknown(objectType, objectStream)
+                    };
                 }
 
-                return hircSection;
+                hircSection.Objects[i] = hircObject;
+                reader.BaseStream.Position = objectStart + objectLength;
             }
+
+            return hircSection;
         }
 
         public static AudioBus ParseAudioBus(byte[] data, bool auxiliary)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
+            using var stream = new MemoryStream(data);
+            return ParseAudioBus(stream, auxiliary);
+        }
+
+        public static AudioBus ParseAudioBus(Stream stream, bool auxiliary)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var audioBus = auxiliary ? new AuxiliaryBus((int)stream.Length) : new AudioBus((int)stream.Length);
+            audioBus.Id = reader.ReadUInt32();
+            audioBus.ParentId = reader.ReadUInt32();
+            audioBus.ParameterCount = reader.ReadByte();
+            audioBus.ParameterTypes = new AudioParameterType[audioBus.ParameterCount];
+            for (var i = 0; i < audioBus.ParameterCount; i++)
             {
-                var audioBus = auxiliary ? new AuxiliaryBus(data.Length) : new AudioBus(data.Length);
-                audioBus.Id = reader.ReadUInt32();
-                audioBus.ParentId = reader.ReadUInt32();
-                audioBus.ParameterCount = reader.ReadByte();
-                audioBus.ParameterTypes = new AudioParameterType[audioBus.ParameterCount];
-                for (var i = 0; i < audioBus.ParameterCount; i++)
-                {
-                    audioBus.ParameterTypes[i] = (AudioParameterType)reader.ReadByte();
-                }
-                audioBus.ParameterValues = new float[audioBus.ParameterCount];
-                for (var i = 0; i < audioBus.ParameterCount; i++)
-                {
-                    audioBus.ParameterValues[i] = reader.ReadSingle();
-                }
-                audioBus.Positioning = (AudioBusPositioningBehavior)reader.ReadByte();
-                audioBus.OnPlaybackLimitReached = (AudioBusLimitBehavior)reader.ReadByte();
-                audioBus.SoundInstanceLimit = reader.ReadUInt16();
-                audioBus.Channel = (AudioBusChannelType)reader.ReadUInt32();
-                audioBus.HdrReleaseMode = (AudioBusHdrReleaseMode)reader.ReadByte();
-                audioBus.AutoDuckingRecoveryTime = reader.ReadUInt32();
-                audioBus.AutoDuckingMaxVolume = reader.ReadSingle();
-
-                audioBus.DuckedBusCount = reader.ReadUInt32();
-                audioBus.DuckedBuses = new AudioBusDuckedBus[audioBus.DuckedBusCount];
-                for (var i = 0; i < audioBus.DuckedBusCount; i++)
-                {
-                    AudioBusDuckedBus duckedBus = default;
-                    duckedBus.Id = reader.ReadUInt32();
-                    duckedBus.Volume = reader.ReadSingle();
-                    duckedBus.FadeOut = reader.ReadUInt32();
-                    duckedBus.FadeIn = reader.ReadUInt32();
-                    duckedBus.CurveShape = (AudioCurveShapeByte)reader.ReadByte();
-                    duckedBus.Target = (AudioBusDuckTarget)reader.ReadByte();
-                    audioBus.DuckedBuses[i] = duckedBus;
-                }
-
-                audioBus.EffectCount = reader.ReadByte();
-                if (audioBus.EffectCount > 0)
-                {
-                    audioBus.BypassedEffects = (AudioBypassedEffects)reader.ReadByte();
-                }
-                audioBus.Effects = new AudioEffect[audioBus.EffectCount];
-                for (var i = 0; i < audioBus.EffectCount; i++)
-                {
-                    AudioEffect effect = default;
-                    effect.Index = reader.ReadByte();
-                    effect.Id = reader.ReadUInt32();
-                    effect.ShouldUseShareSets = reader.ReadBoolean();
-                    effect.IsRendered = reader.ReadBoolean();
-                    audioBus.Effects[i] = effect;
-                }
-
-                audioBus.UnknownBytes = reader.ReadBytes(6);
-                audioBus.RtpcCount = reader.ReadUInt16();
-                audioBus.Rtpcs = new AudioRtpc[audioBus.RtpcCount];
-                for (var i = 0; i < audioBus.RtpcCount; i++)
-                {
-                    AudioRtpc rtpc = new AudioRtpc();
-                    rtpc.X = reader.ReadUInt32();
-                    rtpc.IsMidi = reader.ReadBoolean();
-                    rtpc.IsGeneralSettings = reader.ReadBoolean();
-                    rtpc.Parameter = (RtpcParameterType)reader.ReadByte();
-                    rtpc.UnknownId = reader.ReadUInt32();
-                    rtpc.CurveScalingType = (RtpcCurveType)reader.ReadByte();
-                    rtpc.PointCount = reader.ReadUInt16();
-                    rtpc.Points = new RtpcPoint[rtpc.PointCount];
-                    for (var j = 0; j < rtpc.PointCount; j++)
-                    {
-                        RtpcPoint rtpcPoint = new RtpcPoint();
-                        rtpcPoint.X = reader.ReadSingle();
-                        rtpcPoint.Y = reader.ReadSingle();
-                        rtpcPoint.FollowingCurveShape = (AudioCurveShapeByte)reader.ReadByte();
-                        rtpcPoint.Unknown = reader.ReadBytes(3);
-                        rtpc.Points[j] = rtpcPoint;
-                    }
-                    audioBus.Rtpcs[i] = rtpc;
-                }
-
-                audioBus.StateGroupCount = reader.ReadUInt32();
-                audioBus.StateGroups = new AudioStateGroup[audioBus.StateGroupCount];
-                for (var i = 0; i < audioBus.StateGroupCount; i++)
-                {
-                    AudioStateGroup stateGroup = new AudioStateGroup();
-                    stateGroup.Id = reader.ReadUInt32();
-                    stateGroup.MusicChangeAt = (MusicKeyPointByte)reader.ReadByte();
-                    stateGroup.StateWithSettingsCount = reader.ReadUInt16();
-                    stateGroup.StatesWithSettings = new AudioStateWithSettings[stateGroup.StateWithSettingsCount];
-                    for (var j = 0; j < stateGroup.StateWithSettingsCount; j++)
-                    {
-                        AudioStateWithSettings AudioStateWithSettings = default;
-                        AudioStateWithSettings.StateId = reader.ReadUInt32();
-                        AudioStateWithSettings.SettingsId = reader.ReadUInt32();
-                        stateGroup.StatesWithSettings[j] = AudioStateWithSettings;
-                    }
-                    audioBus.StateGroups[i] = stateGroup;
-                }
-
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return audioBus;
+                audioBus.ParameterTypes[i] = (AudioParameterType)reader.ReadByte();
             }
+            audioBus.ParameterValues = new float[audioBus.ParameterCount];
+            for (var i = 0; i < audioBus.ParameterCount; i++)
+            {
+                audioBus.ParameterValues[i] = reader.ReadSingle();
+            }
+            audioBus.Positioning = (AudioBusPositioningBehavior)reader.ReadByte();
+            audioBus.OnPlaybackLimitReached = (AudioBusLimitBehavior)reader.ReadByte();
+            audioBus.SoundInstanceLimit = reader.ReadUInt16();
+            audioBus.Channel = (AudioBusChannelType)reader.ReadUInt32();
+            audioBus.HdrReleaseMode = (AudioBusHdrReleaseMode)reader.ReadByte();
+            audioBus.AutoDuckingRecoveryTime = reader.ReadUInt32();
+            audioBus.AutoDuckingMaxVolume = reader.ReadSingle();
+
+            audioBus.DuckedBusCount = reader.ReadUInt32();
+            audioBus.DuckedBuses = new AudioBusDuckedBus[audioBus.DuckedBusCount];
+            for (var i = 0; i < audioBus.DuckedBusCount; i++)
+            {
+                AudioBusDuckedBus duckedBus = default;
+                duckedBus.Id = reader.ReadUInt32();
+                duckedBus.Volume = reader.ReadSingle();
+                duckedBus.FadeOut = reader.ReadUInt32();
+                duckedBus.FadeIn = reader.ReadUInt32();
+                duckedBus.CurveShape = (AudioCurveShapeByte)reader.ReadByte();
+                duckedBus.Target = (AudioBusDuckTarget)reader.ReadByte();
+                audioBus.DuckedBuses[i] = duckedBus;
+            }
+
+            audioBus.EffectCount = reader.ReadByte();
+            if (audioBus.EffectCount > 0)
+            {
+                audioBus.BypassedEffects = (AudioBypassedEffects)reader.ReadByte();
+            }
+            audioBus.Effects = new AudioEffect[audioBus.EffectCount];
+            for (var i = 0; i < audioBus.EffectCount; i++)
+            {
+                AudioEffect effect = default;
+                effect.Index = reader.ReadByte();
+                effect.Id = reader.ReadUInt32();
+                effect.ShouldUseShareSets = reader.ReadBoolean();
+                effect.IsRendered = reader.ReadBoolean();
+                audioBus.Effects[i] = effect;
+            }
+
+            audioBus.UnknownBytes = reader.ReadBytes(6);
+            audioBus.RtpcCount = reader.ReadUInt16();
+            audioBus.Rtpcs = new AudioRtpc[audioBus.RtpcCount];
+            for (var i = 0; i < audioBus.RtpcCount; i++)
+            {
+                AudioRtpc rtpc = new AudioRtpc();
+                rtpc.X = reader.ReadUInt32();
+                rtpc.IsMidi = reader.ReadBoolean();
+                rtpc.IsGeneralSettings = reader.ReadBoolean();
+                rtpc.Parameter = (RtpcParameterType)reader.ReadByte();
+                rtpc.UnknownId = reader.ReadUInt32();
+                rtpc.CurveScalingType = (RtpcCurveType)reader.ReadByte();
+                rtpc.PointCount = reader.ReadUInt16();
+                rtpc.Points = new RtpcPoint[rtpc.PointCount];
+                for (var j = 0; j < rtpc.PointCount; j++)
+                {
+                    RtpcPoint rtpcPoint = new RtpcPoint();
+                    rtpcPoint.X = reader.ReadSingle();
+                    rtpcPoint.Y = reader.ReadSingle();
+                    rtpcPoint.FollowingCurveShape = (AudioCurveShapeByte)reader.ReadByte();
+                    rtpcPoint.Unknown = reader.ReadBytes(3);
+                    rtpc.Points[j] = rtpcPoint;
+                }
+                audioBus.Rtpcs[i] = rtpc;
+            }
+
+            audioBus.StateGroupCount = reader.ReadUInt32();
+            audioBus.StateGroups = new AudioStateGroup[audioBus.StateGroupCount];
+            for (var i = 0; i < audioBus.StateGroupCount; i++)
+            {
+                AudioStateGroup stateGroup = new AudioStateGroup();
+                stateGroup.Id = reader.ReadUInt32();
+                stateGroup.MusicChangeAt = (MusicKeyPointByte)reader.ReadByte();
+                stateGroup.StateWithSettingsCount = reader.ReadUInt16();
+                stateGroup.StatesWithSettings = new AudioStateWithSettings[stateGroup.StateWithSettingsCount];
+                for (var j = 0; j < stateGroup.StateWithSettingsCount; j++)
+                {
+                    AudioStateWithSettings AudioStateWithSettings = default;
+                    AudioStateWithSettings.StateId = reader.ReadUInt32();
+                    AudioStateWithSettings.SettingsId = reader.ReadUInt32();
+                    stateGroup.StatesWithSettings[j] = AudioStateWithSettings;
+                }
+                audioBus.StateGroups[i] = stateGroup;
+            }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return audioBus;
         }
 
         public static Sound ParseSound(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var sound = new Sound(data.Length);
-                sound.Id = reader.ReadUInt32();
-                sound.Unknown_04 = reader.ReadByte();
-                sound.Unknown_05 = reader.ReadByte();
-                if (sound.Unknown_04 > 1)
-                {
-                    Console.WriteLine("Encountered sound object with Unknown_04 > 1. Skipping to AudioProperties.");
-                    reader.BaseStream.Seek(0x10, SeekOrigin.Current);
-                }
-                else
-                {
-                    sound.Conversion = (SoundConversionType)reader.ReadByte();
-                    sound.Unknown_07 = reader.ReadByte();
-                    sound.Source = (SoundSource)reader.ReadByte();
-                    sound.AudioId = reader.ReadUInt32();
-                    sound.AudioLength = reader.ReadUInt32();
-                    sound.AudioType = (SoundType)reader.ReadByte();
-                }
-                sound.Properties = reader.ReadAudioProperties();
+            using var stream = new MemoryStream(data);
+            return ParseSound(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return sound;
+        public static Sound ParseSound(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var sound = new Sound((int)stream.Length);
+            sound.Id = reader.ReadUInt32();
+            sound.Unknown_04 = reader.ReadByte();
+            sound.Unknown_05 = reader.ReadByte();
+            if (sound.Unknown_04 > 1)
+            {
+                Console.WriteLine("Encountered sound object with Unknown_04 > 1. Skipping to AudioProperties.");
+                reader.BaseStream.Seek(0x10, SeekOrigin.Current);
             }
+            else
+            {
+                sound.Conversion = (SoundConversionType)reader.ReadByte();
+                sound.Unknown_07 = reader.ReadByte();
+                sound.Source = (SoundSource)reader.ReadByte();
+                sound.AudioId = reader.ReadUInt32();
+                sound.AudioLength = reader.ReadUInt32();
+                sound.AudioType = (SoundType)reader.ReadByte();
+            }
+            sound.Properties = reader.ReadAudioProperties();
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return sound;
         }
 
         public static Container ParseContainer(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var container = new Container(data.Length);
-                container.Id = reader.ReadUInt32();
-                container.Properties = reader.ReadAudioProperties();
-                container.LoopCount = reader.ReadUInt16();
-                container.Unknown_1 = reader.ReadUInt32();
-                container.TransitionDuration = reader.ReadSingle();
-                container.Unknown_2 = reader.ReadSingle();
-                container.Unknown_3 = reader.ReadSingle();
-                container.AvoidLastPlayedCount = reader.ReadUInt16();
-                container.Transition = (ContainerTransitionType)reader.ReadByte();
-                container.Shuffle = reader.ReadBoolean();
-                container.PlayType = (ContainerPlayType)reader.ReadByte();
-                container.Behavior = (ContainerSequenceBehavior)reader.ReadByte();
-                container.ChildCount = reader.ReadUInt32();
-                container.ChildIds = new uint[container.ChildCount];
-                for (var i = 0; i < container.ChildCount; i++)
-                {
-                    container.ChildIds[i] = reader.ReadUInt32();
-                }
-                container.UnknownParameterCount = reader.ReadUInt16();
-                container.UnknownParameters = new ContainerUnknownParameter[container.UnknownParameterCount];
-                for (var i = 0; i < container.UnknownParameterCount; i++)
-                {
-                    ContainerUnknownParameter containerUnknownParameter = default;
-                    containerUnknownParameter.Id = reader.ReadUInt32();
-                    containerUnknownParameter.Parameter = reader.ReadUInt32();
-                    container.UnknownParameters[i] = containerUnknownParameter;
-                }
+            using var stream = new MemoryStream(data);
+            return ParseContainer(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return container;
+        public static Container ParseContainer(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var container = new Container((int)stream.Length);
+            container.Id = reader.ReadUInt32();
+            container.Properties = reader.ReadAudioProperties();
+            container.LoopCount = reader.ReadUInt16();
+            container.Unknown_1 = reader.ReadUInt32();
+            container.TransitionDuration = reader.ReadSingle();
+            container.Unknown_2 = reader.ReadSingle();
+            container.Unknown_3 = reader.ReadSingle();
+            container.AvoidLastPlayedCount = reader.ReadUInt16();
+            container.Transition = (ContainerTransitionType)reader.ReadByte();
+            container.Shuffle = reader.ReadBoolean();
+            container.PlayType = (ContainerPlayType)reader.ReadByte();
+            container.Behavior = (ContainerSequenceBehavior)reader.ReadByte();
+            container.ChildCount = reader.ReadUInt32();
+            container.ChildIds = new uint[container.ChildCount];
+            for (var i = 0; i < container.ChildCount; i++)
+            {
+                container.ChildIds[i] = reader.ReadUInt32();
             }
+            container.UnknownParameterCount = reader.ReadUInt16();
+            container.UnknownParameters = new ContainerUnknownParameter[container.UnknownParameterCount];
+            for (var i = 0; i < container.UnknownParameterCount; i++)
+            {
+                ContainerUnknownParameter containerUnknownParameter = default;
+                containerUnknownParameter.Id = reader.ReadUInt32();
+                containerUnknownParameter.Parameter = reader.ReadUInt32();
+                container.UnknownParameters[i] = containerUnknownParameter;
+            }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return container;
         }
 
         public static ActorMixer ParseActorMixer(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var actorMixer = new ActorMixer(data.Length);
-                actorMixer.Id = reader.ReadUInt32();
-                actorMixer.Properties = reader.ReadAudioProperties();
-                actorMixer.ChildCount = reader.ReadUInt32();
-                actorMixer.ChildIds = new uint[actorMixer.ChildCount];
-                for (var i = 0; i < actorMixer.ChildCount; i++)
-                {
-                    actorMixer.ChildIds[i] = reader.ReadUInt32();
-                }
+            using var stream = new MemoryStream(data);
+            return ParseActorMixer(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return actorMixer;
+        public static ActorMixer ParseActorMixer(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var actorMixer = new ActorMixer((int)stream.Length);
+            actorMixer.Id = reader.ReadUInt32();
+            actorMixer.Properties = reader.ReadAudioProperties();
+            actorMixer.ChildCount = reader.ReadUInt32();
+            actorMixer.ChildIds = new uint[actorMixer.ChildCount];
+            for (var i = 0; i < actorMixer.ChildCount; i++)
+            {
+                actorMixer.ChildIds[i] = reader.ReadUInt32();
             }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return actorMixer;
         }
 
         public static SwitchContainer ParseSwitchContainer(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var switchContainer = new SwitchContainer(data.Length);
-                switchContainer.Id = reader.ReadUInt32();
-                switchContainer.Properties = reader.ReadAudioProperties();
-                switchContainer.SwitchType = (SwitchType)reader.ReadByte();
-                switchContainer.GroupId = reader.ReadUInt32();
-                switchContainer.DefaultSwitchOrStateId = reader.ReadUInt32();
-                switchContainer.Mode = (SwitchContainerMode)reader.ReadByte();
-                switchContainer.ChildCount = reader.ReadUInt32();
-                switchContainer.ChildIds = new uint[switchContainer.ChildCount];
-                for (var i = 0; i < switchContainer.ChildCount; i++)
-                {
-                    switchContainer.ChildIds[i] = reader.ReadUInt32();
-                }
-                switchContainer.SwitchOrStateCount = reader.ReadUInt32();
-                switchContainer.SwitchOrStates = new SwitchOrState[switchContainer.SwitchOrStateCount];
-                for (var i = 0; i < switchContainer.SwitchOrStateCount; i++)
-                {
-                    SwitchOrState switchOrState = default;
-                    switchOrState.Id = reader.ReadUInt32();
-                    switchOrState.AssignedChildCount = reader.ReadUInt32();
-                    switchOrState.AssignedChildIds = new uint[switchOrState.AssignedChildCount];
-                    for (var j = 0; j < switchOrState.AssignedChildCount; j++)
-                    {
-                        switchOrState.AssignedChildIds[j] = reader.ReadUInt32();
-                    }
-                    switchContainer.SwitchOrStates[i] = switchOrState;
-                }
-                switchContainer.SwitchChildCount = reader.ReadUInt32();
-                switchContainer.SwitchChildren = new SwitchChild[switchContainer.SwitchChildCount];
-                for (var i = 0; i < switchContainer.SwitchChildCount; i++)
-                {
-                    SwitchChild switchChild = default;
-                    switchChild.Id = reader.ReadUInt32();
-                    switchChild.Behavior = (SwitchPlayBehavior)reader.ReadByte();
-                    switchChild.Unknown = reader.ReadByte();
-                    switchChild.FadeOut = reader.ReadUInt32();
-                    switchChild.FadeIn = reader.ReadUInt32();
-                    switchContainer.SwitchChildren[i] = switchChild;
-                }
+            using var stream = new MemoryStream(data);
+            return ParseSwitchContainer(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return switchContainer;
+        public static SwitchContainer ParseSwitchContainer(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var switchContainer = new SwitchContainer((int)stream.Length);
+            switchContainer.Id = reader.ReadUInt32();
+            switchContainer.Properties = reader.ReadAudioProperties();
+            switchContainer.SwitchType = (SwitchType)reader.ReadByte();
+            switchContainer.GroupId = reader.ReadUInt32();
+            switchContainer.DefaultSwitchOrStateId = reader.ReadUInt32();
+            switchContainer.Mode = (SwitchContainerMode)reader.ReadByte();
+            switchContainer.ChildCount = reader.ReadUInt32();
+            switchContainer.ChildIds = new uint[switchContainer.ChildCount];
+            for (var i = 0; i < switchContainer.ChildCount; i++)
+            {
+                switchContainer.ChildIds[i] = reader.ReadUInt32();
             }
+            switchContainer.SwitchOrStateCount = reader.ReadUInt32();
+            switchContainer.SwitchOrStates = new SwitchOrState[switchContainer.SwitchOrStateCount];
+            for (var i = 0; i < switchContainer.SwitchOrStateCount; i++)
+            {
+                SwitchOrState switchOrState = default;
+                switchOrState.Id = reader.ReadUInt32();
+                switchOrState.AssignedChildCount = reader.ReadUInt32();
+                switchOrState.AssignedChildIds = new uint[switchOrState.AssignedChildCount];
+                for (var j = 0; j < switchOrState.AssignedChildCount; j++)
+                {
+                    switchOrState.AssignedChildIds[j] = reader.ReadUInt32();
+                }
+                switchContainer.SwitchOrStates[i] = switchOrState;
+            }
+            switchContainer.SwitchChildCount = reader.ReadUInt32();
+            switchContainer.SwitchChildren = new SwitchChild[switchContainer.SwitchChildCount];
+            for (var i = 0; i < switchContainer.SwitchChildCount; i++)
+            {
+                SwitchChild switchChild = default;
+                switchChild.Id = reader.ReadUInt32();
+                switchChild.Behavior = (SwitchPlayBehavior)reader.ReadByte();
+                switchChild.Unknown = reader.ReadByte();
+                switchChild.FadeOut = reader.ReadUInt32();
+                switchChild.FadeIn = reader.ReadUInt32();
+                switchContainer.SwitchChildren[i] = switchChild;
+            }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return switchContainer;
         }
 
         public static BlendContainer ParseBlendContainer(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var blendContainer = new BlendContainer(data.Length);
-                blendContainer.Id = reader.ReadUInt32();
-                blendContainer.Properties = reader.ReadAudioProperties();
-                blendContainer.ChildCount = reader.ReadUInt32();
-                blendContainer.ChildIds = new uint[blendContainer.ChildCount];
-                for (var i = 0; i < blendContainer.ChildCount; i++)
-                {
-                    blendContainer.ChildIds[i] = reader.ReadUInt32();
-                }
-                blendContainer.BlendTrackCount = reader.ReadUInt32();
-                blendContainer.BlendTracks = new BlendTrack[blendContainer.BlendTrackCount];
-                for (var i = 0; i < blendContainer.BlendTrackCount; i++)
-                {
-                    BlendTrack blendTrack = default;
-                    blendTrack.Id = reader.ReadUInt32();
-                    blendTrack.RuleCount = reader.ReadUInt16();
-                    blendTrack.Rules = new BlendTrackRule[blendTrack.RuleCount];
-                    for (var j = 0; j < blendTrack.RuleCount; j++)
-                    {
-                        BlendTrackRule blendRule = default;
-                        blendRule.X = reader.ReadUInt32();
-                        blendRule.XType = (BlendTrackXAxisType)reader.ReadByte();
-                        blendRule.Unknown_05 = reader.ReadByte();
-                        blendRule.YType = (BlendTrackYAxisType)reader.ReadByte();
-                        blendRule.UnknownId = reader.ReadUInt32();
-                        blendRule.Unknown_0B = reader.ReadByte();
-                        blendRule.PointCount = reader.ReadUInt16();
-                        blendRule.Points = new MusicCurvePoint[blendRule.PointCount];
-                        for (var k = 0; k < blendRule.PointCount; k++)
-                        {
-                            MusicCurvePoint point = default;
-                            point.X = reader.ReadSingle();
-                            point.Y = reader.ReadSingle();
-                            point.FollowingCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                            blendRule.Points[k] = point;
-                        }
-                        blendTrack.Rules[j] = blendRule;
-                    }
-                    blendTrack.CrossfadeId = reader.ReadUInt32();
-                    blendTrack.Unknown = reader.ReadByte();
-                    blendTrack.ChildCount = reader.ReadUInt32();
-                    blendTrack.Children = new BlendTrackChild[blendTrack.ChildCount];
-                    for (var j = 0; j < blendTrack.ChildCount; j++)
-                    {
-                        BlendTrackChild blendTrackChild = default;
-                        blendTrackChild.Id = reader.ReadUInt32();
-                        blendTrackChild.CrossfadePointCount = reader.ReadUInt32();
-                        blendTrackChild.CrossfadePoints = new MusicCurvePoint[blendTrackChild.CrossfadePointCount];
-                        for (var k = 0; k < blendTrackChild.CrossfadePointCount; k++)
-                        {
-                            MusicCurvePoint crossfadePoint = default;
-                            crossfadePoint.X = reader.ReadSingle();
-                            crossfadePoint.Y = reader.ReadSingle();
-                            crossfadePoint.FollowingCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                            blendTrackChild.CrossfadePoints[k] = crossfadePoint;
-                        }
-                        blendTrack.Children[j] = blendTrackChild;
-                    }
-                    blendContainer.BlendTracks[i] = blendTrack;
-                }
+            using var stream = new MemoryStream(data);
+            return ParseBlendContainer(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return blendContainer;
+        public static BlendContainer ParseBlendContainer(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var blendContainer = new BlendContainer((int)stream.Length);
+            blendContainer.Id = reader.ReadUInt32();
+            blendContainer.Properties = reader.ReadAudioProperties();
+            blendContainer.ChildCount = reader.ReadUInt32();
+            blendContainer.ChildIds = new uint[blendContainer.ChildCount];
+            for (var i = 0; i < blendContainer.ChildCount; i++)
+            {
+                blendContainer.ChildIds[i] = reader.ReadUInt32();
             }
+            blendContainer.BlendTrackCount = reader.ReadUInt32();
+            blendContainer.BlendTracks = new BlendTrack[blendContainer.BlendTrackCount];
+            for (var i = 0; i < blendContainer.BlendTrackCount; i++)
+            {
+                BlendTrack blendTrack = default;
+                blendTrack.Id = reader.ReadUInt32();
+                blendTrack.RuleCount = reader.ReadUInt16();
+                blendTrack.Rules = new BlendTrackRule[blendTrack.RuleCount];
+                for (var j = 0; j < blendTrack.RuleCount; j++)
+                {
+                    BlendTrackRule blendRule = default;
+                    blendRule.X = reader.ReadUInt32();
+                    blendRule.XType = (BlendTrackXAxisType)reader.ReadByte();
+                    blendRule.Unknown_05 = reader.ReadByte();
+                    blendRule.YType = (BlendTrackYAxisType)reader.ReadByte();
+                    blendRule.UnknownId = reader.ReadUInt32();
+                    blendRule.Unknown_0B = reader.ReadByte();
+                    blendRule.PointCount = reader.ReadUInt16();
+                    blendRule.Points = new MusicCurvePoint[blendRule.PointCount];
+                    for (var k = 0; k < blendRule.PointCount; k++)
+                    {
+                        MusicCurvePoint point = default;
+                        point.X = reader.ReadSingle();
+                        point.Y = reader.ReadSingle();
+                        point.FollowingCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                        blendRule.Points[k] = point;
+                    }
+                    blendTrack.Rules[j] = blendRule;
+                }
+                blendTrack.CrossfadeId = reader.ReadUInt32();
+                blendTrack.Unknown = reader.ReadByte();
+                blendTrack.ChildCount = reader.ReadUInt32();
+                blendTrack.Children = new BlendTrackChild[blendTrack.ChildCount];
+                for (var j = 0; j < blendTrack.ChildCount; j++)
+                {
+                    BlendTrackChild blendTrackChild = default;
+                    blendTrackChild.Id = reader.ReadUInt32();
+                    blendTrackChild.CrossfadePointCount = reader.ReadUInt32();
+                    blendTrackChild.CrossfadePoints = new MusicCurvePoint[blendTrackChild.CrossfadePointCount];
+                    for (var k = 0; k < blendTrackChild.CrossfadePointCount; k++)
+                    {
+                        MusicCurvePoint crossfadePoint = default;
+                        crossfadePoint.X = reader.ReadSingle();
+                        crossfadePoint.Y = reader.ReadSingle();
+                        crossfadePoint.FollowingCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                        blendTrackChild.CrossfadePoints[k] = crossfadePoint;
+                    }
+                    blendTrack.Children[j] = blendTrackChild;
+                }
+                blendContainer.BlendTracks[i] = blendTrack;
+            }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return blendContainer;
         }
 
         public static MusicSegment ParseMusicSegment2013(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicSegment = new MusicSegment(data.Length);
-                musicSegment.Id = reader.ReadUInt32();
-                musicSegment.Properties = reader.ReadAudioProperties2013();
-                musicSegment.ChildCount = reader.ReadUInt32();
-                musicSegment.ChildIds = new uint[musicSegment.ChildCount];
-                for (var i = 0; i < musicSegment.ChildCount; i++)
-                {
-                    musicSegment.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicSegment.GridPeriodTime = reader.ReadDouble();
-                musicSegment.GridOffsetTime = reader.ReadDouble();
-                musicSegment.Tempo = reader.ReadSingle();
-                musicSegment.TimeSignatureUpper = reader.ReadByte();
-                musicSegment.TimeSignatureLower = reader.ReadByte();
-                musicSegment.Unknown = reader.ReadByte();
-                musicSegment.StingerCount = reader.ReadUInt32();
-                musicSegment.Stingers = new MusicStinger[musicSegment.StingerCount];
-                for (var i = 0; i < musicSegment.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
-                    musicSegment.Stingers[i] = stinger;
-                }
-                musicSegment.EndTrimOffset = reader.ReadDouble();
-                musicSegment.MusicCueCount = reader.ReadUInt32();
-                musicSegment.MusicCues = new MusicCue[musicSegment.MusicCueCount];
-                for (var i = 0; i < musicSegment.MusicCueCount; i++)
-                {
-                    MusicCue musicCue = default;
-                    musicCue.Id = reader.ReadUInt32();
-                    musicCue.Time = reader.ReadDouble();
-                    musicCue.CustomNameLength = reader.ReadUInt32();
-                    if (musicCue.CustomNameLength > 0)
-                    {
-                        musicCue.CustomName = String.Concat(reader.ReadChars((int)musicCue.CustomNameLength - 1));
-                        reader.BaseStream.Position++;   // Skip null byte
-                    }
-                    musicSegment.MusicCues[i] = musicCue;
-                }
+            using var stream = new MemoryStream(data);
+            return ParseMusicSegment2013(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicSegment;
+        public static MusicSegment ParseMusicSegment2013(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicSegment = new MusicSegment((int)stream.Length);
+            musicSegment.Id = reader.ReadUInt32();
+            musicSegment.Properties = reader.ReadAudioProperties2013();
+            musicSegment.ChildCount = reader.ReadUInt32();
+            musicSegment.ChildIds = new uint[musicSegment.ChildCount];
+            for (var i = 0; i < musicSegment.ChildCount; i++)
+            {
+                musicSegment.ChildIds[i] = reader.ReadUInt32();
             }
+            musicSegment.GridPeriodTime = reader.ReadDouble();
+            musicSegment.GridOffsetTime = reader.ReadDouble();
+            musicSegment.Tempo = reader.ReadSingle();
+            musicSegment.TimeSignatureUpper = reader.ReadByte();
+            musicSegment.TimeSignatureLower = reader.ReadByte();
+            musicSegment.Unknown = reader.ReadByte();
+            musicSegment.StingerCount = reader.ReadUInt32();
+            musicSegment.Stingers = new MusicStinger[musicSegment.StingerCount];
+            for (var i = 0; i < musicSegment.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
+                musicSegment.Stingers[i] = stinger;
+            }
+            musicSegment.EndTrimOffset = reader.ReadDouble();
+            musicSegment.MusicCueCount = reader.ReadUInt32();
+            musicSegment.MusicCues = new MusicCue[musicSegment.MusicCueCount];
+            for (var i = 0; i < musicSegment.MusicCueCount; i++)
+            {
+                MusicCue musicCue = default;
+                musicCue.Id = reader.ReadUInt32();
+                musicCue.Time = reader.ReadDouble();
+                musicCue.CustomNameLength = reader.ReadUInt32();
+                if (musicCue.CustomNameLength > 0)
+                {
+                    musicCue.CustomName = String.Concat(reader.ReadChars((int)musicCue.CustomNameLength - 1));
+                    reader.BaseStream.Position++;   // Skip null byte
+                }
+                musicSegment.MusicCues[i] = musicCue;
+            }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicSegment;
         }
 
         public static MusicSegment ParseMusicSegment(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicSegment = new MusicSegment(data.Length);
-                musicSegment.Id = reader.ReadUInt32();
-                musicSegment.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
-                musicSegment.Properties = reader.ReadAudioProperties();
-                musicSegment.ChildCount = reader.ReadUInt32();
-                musicSegment.ChildIds = new uint[musicSegment.ChildCount];
-                for (var i = 0; i < musicSegment.ChildCount; i++)
-                {
-                    musicSegment.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicSegment.GridPeriodTime = reader.ReadDouble();
-                musicSegment.GridOffsetTime = reader.ReadDouble();
-                musicSegment.Tempo = reader.ReadSingle();
-                musicSegment.TimeSignatureUpper = reader.ReadByte();
-                musicSegment.TimeSignatureLower = reader.ReadByte();
-                musicSegment.Unknown = reader.ReadByte();
-                musicSegment.StingerCount = reader.ReadUInt32();
-                musicSegment.Stingers = new MusicStinger[musicSegment.StingerCount];
-                for (var i = 0; i < musicSegment.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
-                    musicSegment.Stingers[i] = stinger;
-                }
-                musicSegment.EndTrimOffset = reader.ReadDouble();
-                musicSegment.MusicCueCount = reader.ReadUInt32();
-                musicSegment.MusicCues = new MusicCue[musicSegment.MusicCueCount];
-                for (var i = 0; i < musicSegment.MusicCueCount; i++)
-                {
-                    MusicCue musicCue = default;
-                    musicCue.Id = reader.ReadUInt32();
-                    musicCue.Time = reader.ReadDouble();
-                    musicCue.CustomNameLength = reader.ReadUInt32();
-                    if (musicCue.CustomNameLength > 0)
-                    {
-                        musicCue.CustomName = String.Concat(reader.ReadChars((int)musicCue.CustomNameLength - 1));
-                        reader.BaseStream.Position++;   // Skip null byte
-                    }
-                    musicSegment.MusicCues[i] = musicCue;
-                }
+            using var stream = new MemoryStream(data);
+            return ParseMusicSegment(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicSegment;
+        public static MusicSegment ParseMusicSegment(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicSegment = new MusicSegment((int)stream.Length);
+            musicSegment.Id = reader.ReadUInt32();
+            musicSegment.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
+            musicSegment.Properties = reader.ReadAudioProperties();
+            musicSegment.ChildCount = reader.ReadUInt32();
+            musicSegment.ChildIds = new uint[musicSegment.ChildCount];
+            for (var i = 0; i < musicSegment.ChildCount; i++)
+            {
+                musicSegment.ChildIds[i] = reader.ReadUInt32();
             }
+            musicSegment.GridPeriodTime = reader.ReadDouble();
+            musicSegment.GridOffsetTime = reader.ReadDouble();
+            musicSegment.Tempo = reader.ReadSingle();
+            musicSegment.TimeSignatureUpper = reader.ReadByte();
+            musicSegment.TimeSignatureLower = reader.ReadByte();
+            musicSegment.Unknown = reader.ReadByte();
+            musicSegment.StingerCount = reader.ReadUInt32();
+            musicSegment.Stingers = new MusicStinger[musicSegment.StingerCount];
+            for (var i = 0; i < musicSegment.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
+                musicSegment.Stingers[i] = stinger;
+            }
+            musicSegment.EndTrimOffset = reader.ReadDouble();
+            musicSegment.MusicCueCount = reader.ReadUInt32();
+            musicSegment.MusicCues = new MusicCue[musicSegment.MusicCueCount];
+            for (var i = 0; i < musicSegment.MusicCueCount; i++)
+            {
+                MusicCue musicCue = default;
+                musicCue.Id = reader.ReadUInt32();
+                musicCue.Time = reader.ReadDouble();
+                musicCue.CustomNameLength = reader.ReadUInt32();
+                if (musicCue.CustomNameLength > 0)
+                {
+                    musicCue.CustomName = String.Concat(reader.ReadChars((int)musicCue.CustomNameLength - 1));
+                    reader.BaseStream.Position++;   // Skip null byte
+                }
+                musicSegment.MusicCues[i] = musicCue;
+            }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicSegment;
         }
 
         public static MusicSegment ParseMusicSegment2019(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicSegment = new MusicSegment(data.Length);
-                musicSegment.Id = reader.ReadUInt32();
-                musicSegment.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
-                musicSegment.Properties = reader.ReadAudioProperties2019();
-                musicSegment.ChildCount = reader.ReadUInt32();
-                musicSegment.ChildIds = new uint[musicSegment.ChildCount];
-                for (var i = 0; i < musicSegment.ChildCount; i++)
-                {
-                    musicSegment.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicSegment.GridPeriodTime = reader.ReadDouble();
-                musicSegment.GridOffsetTime = reader.ReadDouble();
-                musicSegment.Tempo = reader.ReadSingle();
-                musicSegment.TimeSignatureUpper = reader.ReadByte();
-                musicSegment.TimeSignatureLower = reader.ReadByte();
-                musicSegment.Unknown = reader.ReadByte();
-                musicSegment.StingerCount = reader.ReadUInt32();
-                musicSegment.Stingers = new MusicStinger[musicSegment.StingerCount];
-                for (var i = 0; i < musicSegment.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
-                    musicSegment.Stingers[i] = stinger;
-                }
-                musicSegment.EndTrimOffset = reader.ReadDouble();
-                musicSegment.MusicCueCount = reader.ReadUInt32();
-                musicSegment.MusicCues = new MusicCue[musicSegment.MusicCueCount];
-                for (var i = 0; i < musicSegment.MusicCueCount; i++)
-                {
-                    MusicCue musicCue = default;
-                    musicCue.Id = reader.ReadUInt32();
-                    musicCue.Time = reader.ReadDouble();
-                    var customName = new StringBuilder();
-                    // musicCue.CustomNameLength = reader.ReadUInt32();
-                    //if (musicCue.CustomNameLength > 0)
-                    //{
-                    //    musicCue.CustomName = String.Concat(reader.ReadChars((int)musicCue.CustomNameLength - 1));
-                    //    reader.BaseStream.Position++;   // Skip null byte
-                    //}
-                    // Wwise 2021
-                    var c = reader.ReadByte();
-                    while (c != 0)
-                    {
-                        customName.Append(Convert.ToChar(c));
-                        c = reader.ReadByte();
-                    }
-                    if (customName.Length > 0)
-                    {
-                        musicCue.CustomName = customName.ToString();
-                    }
-                    musicSegment.MusicCues[i] = musicCue;
-                }
+            using var stream = new MemoryStream(data);
+            return ParseMusicSegment2019(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicSegment;
+        public static MusicSegment ParseMusicSegment2019(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicSegment = new MusicSegment((int)stream.Length);
+            musicSegment.Id = reader.ReadUInt32();
+            musicSegment.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
+            musicSegment.Properties = reader.ReadAudioProperties2019();
+            musicSegment.ChildCount = reader.ReadUInt32();
+            musicSegment.ChildIds = new uint[musicSegment.ChildCount];
+            for (var i = 0; i < musicSegment.ChildCount; i++)
+            {
+                musicSegment.ChildIds[i] = reader.ReadUInt32();
             }
+            musicSegment.GridPeriodTime = reader.ReadDouble();
+            musicSegment.GridOffsetTime = reader.ReadDouble();
+            musicSegment.Tempo = reader.ReadSingle();
+            musicSegment.TimeSignatureUpper = reader.ReadByte();
+            musicSegment.TimeSignatureLower = reader.ReadByte();
+            musicSegment.Unknown = reader.ReadByte();
+            musicSegment.StingerCount = reader.ReadUInt32();
+            musicSegment.Stingers = new MusicStinger[musicSegment.StingerCount];
+            for (var i = 0; i < musicSegment.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
+                musicSegment.Stingers[i] = stinger;
+            }
+            musicSegment.EndTrimOffset = reader.ReadDouble();
+            musicSegment.MusicCueCount = reader.ReadUInt32();
+            musicSegment.MusicCues = new MusicCue[musicSegment.MusicCueCount];
+            for (var i = 0; i < musicSegment.MusicCueCount; i++)
+            {
+                MusicCue musicCue = default;
+                musicCue.Id = reader.ReadUInt32();
+                musicCue.Time = reader.ReadDouble();
+                var customName = new StringBuilder();
+                // musicCue.CustomNameLength = reader.ReadUInt32();
+                //if (musicCue.CustomNameLength > 0)
+                //{
+                //    musicCue.CustomName = String.Concat(reader.ReadChars((int)musicCue.CustomNameLength - 1));
+                //    reader.BaseStream.Position++;   // Skip null byte
+                //}
+                // Wwise 2021
+                var c = reader.ReadByte();
+                while (c != 0)
+                {
+                    customName.Append(Convert.ToChar(c));
+                    c = reader.ReadByte();
+                }
+                if (customName.Length > 0)
+                {
+                    musicCue.CustomName = customName.ToString();
+                }
+                musicSegment.MusicCues[i] = musicCue;
+            }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicSegment;
         }
 
         public static MusicSegment ParseMusicSegment2021(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicSegment = new MusicSegment(data.Length);
-                musicSegment.Id = reader.ReadUInt32();
-                musicSegment.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
-                musicSegment.Properties = reader.ReadAudioProperties2021();
-                musicSegment.ChildCount = reader.ReadUInt32();
-                musicSegment.ChildIds = new uint[musicSegment.ChildCount];
-                for (var i = 0; i < musicSegment.ChildCount; i++)
-                {
-                    musicSegment.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicSegment.GridPeriodTime = reader.ReadDouble();
-                musicSegment.GridOffsetTime = reader.ReadDouble();
-                musicSegment.Tempo = reader.ReadSingle();
-                musicSegment.TimeSignatureUpper = reader.ReadByte();
-                musicSegment.TimeSignatureLower = reader.ReadByte();
-                musicSegment.Unknown = reader.ReadByte();
-                musicSegment.StingerCount = reader.ReadUInt32();
-                musicSegment.Stingers = new MusicStinger[musicSegment.StingerCount];
-                for (var i = 0; i < musicSegment.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
-                    musicSegment.Stingers[i] = stinger;
-                }
-                musicSegment.EndTrimOffset = reader.ReadDouble();
-                musicSegment.MusicCueCount = reader.ReadUInt32();
-                musicSegment.MusicCues = new MusicCue[musicSegment.MusicCueCount];
-                for (var i = 0; i < musicSegment.MusicCueCount; i++)
-                {
-                    MusicCue musicCue = default;
-                    musicCue.Id = reader.ReadUInt32();
-                    musicCue.Time = reader.ReadDouble();
-                    var customName = new StringBuilder();
-                    var c = reader.ReadByte();
-                    while (c != 0)
-                    {
-                        customName.Append(Convert.ToChar(c));
-                        c = reader.ReadByte();
-                    }
-                    if (customName.Length > 0)
-                    {
-                        musicCue.CustomName = customName.ToString();
-                    }
-                    musicSegment.MusicCues[i] = musicCue;
-                }
+            using var stream = new MemoryStream(data);
+            return ParseMusicSegment2021(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicSegment;
+        public static MusicSegment ParseMusicSegment2021(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicSegment = new MusicSegment((int)stream.Length);
+            musicSegment.Id = reader.ReadUInt32();
+            musicSegment.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
+            musicSegment.Properties = reader.ReadAudioProperties2021();
+            musicSegment.ChildCount = reader.ReadUInt32();
+            musicSegment.ChildIds = new uint[musicSegment.ChildCount];
+            for (var i = 0; i < musicSegment.ChildCount; i++)
+            {
+                musicSegment.ChildIds[i] = reader.ReadUInt32();
             }
+            musicSegment.GridPeriodTime = reader.ReadDouble();
+            musicSegment.GridOffsetTime = reader.ReadDouble();
+            musicSegment.Tempo = reader.ReadSingle();
+            musicSegment.TimeSignatureUpper = reader.ReadByte();
+            musicSegment.TimeSignatureLower = reader.ReadByte();
+            musicSegment.Unknown = reader.ReadByte();
+            musicSegment.StingerCount = reader.ReadUInt32();
+            musicSegment.Stingers = new MusicStinger[musicSegment.StingerCount];
+            for (var i = 0; i < musicSegment.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
+                musicSegment.Stingers[i] = stinger;
+            }
+            musicSegment.EndTrimOffset = reader.ReadDouble();
+            musicSegment.MusicCueCount = reader.ReadUInt32();
+            musicSegment.MusicCues = new MusicCue[musicSegment.MusicCueCount];
+            for (var i = 0; i < musicSegment.MusicCueCount; i++)
+            {
+                MusicCue musicCue = default;
+                musicCue.Id = reader.ReadUInt32();
+                musicCue.Time = reader.ReadDouble();
+                var customName = new StringBuilder();
+                var c = reader.ReadByte();
+                while (c != 0)
+                {
+                    customName.Append(Convert.ToChar(c));
+                    c = reader.ReadByte();
+                }
+                if (customName.Length > 0)
+                {
+                    musicCue.CustomName = customName.ToString();
+                }
+                musicSegment.MusicCues[i] = musicCue;
+            }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicSegment;
         }
 
         public static MusicSegment ParseMusicSegment2023(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicSegment = new MusicSegment(data.Length);
-                musicSegment.Id = reader.ReadUInt32();
-                musicSegment.MidiBehavior = (MusicMidiBehavior) reader.ReadByte();
-                musicSegment.Properties = reader.ReadAudioProperties2023();
-                musicSegment.ChildCount = reader.ReadUInt32();
-                musicSegment.ChildIds = new uint[musicSegment.ChildCount];
-                for (var i = 0; i < musicSegment.ChildCount; i++)
-                {
-                    musicSegment.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicSegment.GridPeriodTime = reader.ReadDouble();
-                musicSegment.GridOffsetTime = reader.ReadDouble();
-                musicSegment.Tempo = reader.ReadSingle();
-                musicSegment.TimeSignatureUpper = reader.ReadByte();
-                musicSegment.TimeSignatureLower = reader.ReadByte();
-                musicSegment.Unknown = reader.ReadByte();
-                musicSegment.StingerCount = reader.ReadUInt32();
-                musicSegment.Stingers = new MusicStinger[musicSegment.StingerCount];
-                for (var i = 0; i < musicSegment.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt) reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
-                    musicSegment.Stingers[i] = stinger;
-                }
-                musicSegment.EndTrimOffset = reader.ReadDouble();
-                musicSegment.MusicCueCount = reader.ReadUInt32();
-                musicSegment.MusicCues = new MusicCue[musicSegment.MusicCueCount];
-                for (var i = 0; i < musicSegment.MusicCueCount; i++)
-                {
-                    MusicCue musicCue = default;
-                    musicCue.Id = reader.ReadUInt32();
-                    musicCue.Time = reader.ReadDouble();
-                    var customName = new StringBuilder();
-                    var c = reader.ReadByte();
-                    while (c != 0)
-                    {
-                        customName.Append(Convert.ToChar(c));
-                        c = reader.ReadByte();
-                    }
-                    if (customName.Length > 0)
-                    {
-                        musicCue.CustomName = customName.ToString();
-                    }
-                    musicSegment.MusicCues[i] = musicCue;
-                }
+            using var stream = new MemoryStream(data);
+            return ParseMusicSegment2023(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicSegment;
+        public static MusicSegment ParseMusicSegment2023(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicSegment = new MusicSegment((int)stream.Length);
+            musicSegment.Id = reader.ReadUInt32();
+            musicSegment.MidiBehavior = (MusicMidiBehavior) reader.ReadByte();
+            musicSegment.Properties = reader.ReadAudioProperties2023();
+            musicSegment.ChildCount = reader.ReadUInt32();
+            musicSegment.ChildIds = new uint[musicSegment.ChildCount];
+            for (var i = 0; i < musicSegment.ChildCount; i++)
+            {
+                musicSegment.ChildIds[i] = reader.ReadUInt32();
             }
+            musicSegment.GridPeriodTime = reader.ReadDouble();
+            musicSegment.GridOffsetTime = reader.ReadDouble();
+            musicSegment.Tempo = reader.ReadSingle();
+            musicSegment.TimeSignatureUpper = reader.ReadByte();
+            musicSegment.TimeSignatureLower = reader.ReadByte();
+            musicSegment.Unknown = reader.ReadByte();
+            musicSegment.StingerCount = reader.ReadUInt32();
+            musicSegment.Stingers = new MusicStinger[musicSegment.StingerCount];
+            for (var i = 0; i < musicSegment.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt) reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
+                musicSegment.Stingers[i] = stinger;
+            }
+            musicSegment.EndTrimOffset = reader.ReadDouble();
+            musicSegment.MusicCueCount = reader.ReadUInt32();
+            musicSegment.MusicCues = new MusicCue[musicSegment.MusicCueCount];
+            for (var i = 0; i < musicSegment.MusicCueCount; i++)
+            {
+                MusicCue musicCue = default;
+                musicCue.Id = reader.ReadUInt32();
+                musicCue.Time = reader.ReadDouble();
+                var customName = new StringBuilder();
+                var c = reader.ReadByte();
+                while (c != 0)
+                {
+                    customName.Append(Convert.ToChar(c));
+                    c = reader.ReadByte();
+                }
+                if (customName.Length > 0)
+                {
+                    musicCue.CustomName = customName.ToString();
+                }
+                musicSegment.MusicCues[i] = musicCue;
+            }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicSegment;
         }
 
         public static MusicSwitchContainer ParseMusicSwitchContainer2013(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicSwitchContainer = new MusicSwitchContainer(data.Length);
-                musicSwitchContainer.Id = reader.ReadUInt32();
-                musicSwitchContainer.Properties = reader.ReadAudioProperties2013();
-                musicSwitchContainer.ChildCount = reader.ReadUInt32();
-                musicSwitchContainer.ChildIds = new uint[musicSwitchContainer.ChildCount];
-                for (var i = 0; i < musicSwitchContainer.ChildCount; i++)
-                {
-                    musicSwitchContainer.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicSwitchContainer.GridPeriodTime = reader.ReadDouble();
-                musicSwitchContainer.GridOffsetTime = reader.ReadDouble();
-                musicSwitchContainer.Tempo = reader.ReadSingle();
-                musicSwitchContainer.TimeSignatureUpper = reader.ReadByte();
-                musicSwitchContainer.TimeSignatureLower = reader.ReadByte();
-                musicSwitchContainer.Unknown_1 = reader.ReadByte();
-                musicSwitchContainer.StingerCount = reader.ReadUInt32();
-                musicSwitchContainer.Stingers = new MusicStinger[musicSwitchContainer.StingerCount];
-                for (var i = 0; i < musicSwitchContainer.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
-                    musicSwitchContainer.Stingers[i] = stinger;
-                }
-                musicSwitchContainer.TransitionCount = reader.ReadUInt32();
-                musicSwitchContainer.Transitions = new MusicTransition[musicSwitchContainer.TransitionCount];
-                for (var i = 0; i < musicSwitchContainer.TransitionCount; i++)
-                {
-                    MusicTransition transition = default;
-                    transition.SourceIdCount = reader.ReadUInt32();
-                    transition.SourceIds = new uint[transition.SourceIdCount];
-                    for (var j = 0; j < transition.SourceIdCount; j++)
-                    {
-                        transition.SourceIds[j] = reader.ReadUInt32();
-                    }
-                    transition.DestinationIdCount = reader.ReadUInt32();
-                    transition.DestinationIds = new uint[transition.DestinationIdCount];
-                    for (var j = 0; j < transition.DestinationIdCount; j++)
-                    {
-                        transition.DestinationIds[j] = reader.ReadUInt32();
-                    }
-                    transition.FadeOutDuration = reader.ReadUInt32();
-                    transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeOutOffset = reader.ReadInt32();
-                    transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
-                    transition.ExitSourceAtCueId = reader.ReadUInt32();
-                    transition.PlayPostExit = reader.ReadByte() == 0xFF;
-                    transition.FadeInDuration = reader.ReadUInt32();
-                    transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeInOffset = reader.ReadInt32();
-                    transition.CustomCueFilterId = reader.ReadUInt32();
-                    transition.JumpToPlaylistItemId = reader.ReadUInt32();
-                    transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt16();
-                    transition.PlayPreEntry = reader.ReadByte() == 0xFF;
-                    transition.MatchSourceCueName = reader.ReadBoolean();
-                    transition.UseTransitionSegment = reader.ReadBoolean();
-                    if (transition.UseTransitionSegment)
-                    {
-                        transition.TransitionSegmentId = reader.ReadUInt32();
-                        transition.TransitionFadeInDuration = reader.ReadUInt32();
-                        transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeInOffset = reader.ReadInt32();
-                        transition.TransitionFadeOutDuration = reader.ReadUInt32();
-                        transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeOutOffset = reader.ReadInt32();
-                        transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
-                        transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
-                    }
-                    musicSwitchContainer.Transitions[i] = transition;
-                }
-                musicSwitchContainer.ContinueOnSwitchChange = reader.ReadBoolean();
-                musicSwitchContainer.GroupCount = reader.ReadUInt32();
-                musicSwitchContainer.GroupIds = new uint[musicSwitchContainer.GroupCount];
-                for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
-                {
-                    musicSwitchContainer.GroupIds[i] = reader.ReadUInt32();
-                }
-                musicSwitchContainer.GroupTypes = new bool[musicSwitchContainer.GroupCount];
-                for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
-                {
-                    musicSwitchContainer.GroupTypes[i] = reader.ReadBoolean();
-                }
-                musicSwitchContainer.PathSectionLength = reader.ReadUInt32();
-                musicSwitchContainer.UseWeighted = reader.ReadBoolean();
-                musicSwitchContainer.Paths = reader.ReadPaths(musicSwitchContainer.PathSectionLength, musicSwitchContainer.ChildIds);
+            using var stream = new MemoryStream(data);
+            return ParseMusicSwitchContainer2013(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicSwitchContainer;
+        public static MusicSwitchContainer ParseMusicSwitchContainer2013(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicSwitchContainer = new MusicSwitchContainer((int)stream.Length);
+            musicSwitchContainer.Id = reader.ReadUInt32();
+            musicSwitchContainer.Properties = reader.ReadAudioProperties2013();
+            musicSwitchContainer.ChildCount = reader.ReadUInt32();
+            musicSwitchContainer.ChildIds = new uint[musicSwitchContainer.ChildCount];
+            for (var i = 0; i < musicSwitchContainer.ChildCount; i++)
+            {
+                musicSwitchContainer.ChildIds[i] = reader.ReadUInt32();
             }
+            musicSwitchContainer.GridPeriodTime = reader.ReadDouble();
+            musicSwitchContainer.GridOffsetTime = reader.ReadDouble();
+            musicSwitchContainer.Tempo = reader.ReadSingle();
+            musicSwitchContainer.TimeSignatureUpper = reader.ReadByte();
+            musicSwitchContainer.TimeSignatureLower = reader.ReadByte();
+            musicSwitchContainer.Unknown_1 = reader.ReadByte();
+            musicSwitchContainer.StingerCount = reader.ReadUInt32();
+            musicSwitchContainer.Stingers = new MusicStinger[musicSwitchContainer.StingerCount];
+            for (var i = 0; i < musicSwitchContainer.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
+                musicSwitchContainer.Stingers[i] = stinger;
+            }
+            musicSwitchContainer.TransitionCount = reader.ReadUInt32();
+            musicSwitchContainer.Transitions = new MusicTransition[musicSwitchContainer.TransitionCount];
+            for (var i = 0; i < musicSwitchContainer.TransitionCount; i++)
+            {
+                MusicTransition transition = default;
+                transition.SourceIdCount = reader.ReadUInt32();
+                transition.SourceIds = new uint[transition.SourceIdCount];
+                for (var j = 0; j < transition.SourceIdCount; j++)
+                {
+                    transition.SourceIds[j] = reader.ReadUInt32();
+                }
+                transition.DestinationIdCount = reader.ReadUInt32();
+                transition.DestinationIds = new uint[transition.DestinationIdCount];
+                for (var j = 0; j < transition.DestinationIdCount; j++)
+                {
+                    transition.DestinationIds[j] = reader.ReadUInt32();
+                }
+                transition.FadeOutDuration = reader.ReadUInt32();
+                transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeOutOffset = reader.ReadInt32();
+                transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
+                transition.ExitSourceAtCueId = reader.ReadUInt32();
+                transition.PlayPostExit = reader.ReadByte() == 0xFF;
+                transition.FadeInDuration = reader.ReadUInt32();
+                transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeInOffset = reader.ReadInt32();
+                transition.CustomCueFilterId = reader.ReadUInt32();
+                transition.JumpToPlaylistItemId = reader.ReadUInt32();
+                transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt16();
+                transition.PlayPreEntry = reader.ReadByte() == 0xFF;
+                transition.MatchSourceCueName = reader.ReadBoolean();
+                transition.UseTransitionSegment = reader.ReadBoolean();
+                if (transition.UseTransitionSegment)
+                {
+                    transition.TransitionSegmentId = reader.ReadUInt32();
+                    transition.TransitionFadeInDuration = reader.ReadUInt32();
+                    transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeInOffset = reader.ReadInt32();
+                    transition.TransitionFadeOutDuration = reader.ReadUInt32();
+                    transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeOutOffset = reader.ReadInt32();
+                    transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
+                    transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
+                }
+                musicSwitchContainer.Transitions[i] = transition;
+            }
+            musicSwitchContainer.ContinueOnSwitchChange = reader.ReadBoolean();
+            musicSwitchContainer.GroupCount = reader.ReadUInt32();
+            musicSwitchContainer.GroupIds = new uint[musicSwitchContainer.GroupCount];
+            for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
+            {
+                musicSwitchContainer.GroupIds[i] = reader.ReadUInt32();
+            }
+            musicSwitchContainer.GroupTypes = new bool[musicSwitchContainer.GroupCount];
+            for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
+            {
+                musicSwitchContainer.GroupTypes[i] = reader.ReadBoolean();
+            }
+            musicSwitchContainer.PathSectionLength = reader.ReadUInt32();
+            musicSwitchContainer.UseWeighted = reader.ReadBoolean();
+            musicSwitchContainer.Paths = reader.ReadPaths(musicSwitchContainer.PathSectionLength, musicSwitchContainer.ChildIds);
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicSwitchContainer;
         }
 
         public static MusicSwitchContainer ParseMusicSwitchContainer(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicSwitchContainer = new MusicSwitchContainer(data.Length);
-                musicSwitchContainer.Id = reader.ReadUInt32();
-                musicSwitchContainer.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
-                musicSwitchContainer.Properties = reader.ReadAudioProperties();
-                musicSwitchContainer.ChildCount = reader.ReadUInt32();
-                musicSwitchContainer.ChildIds = new uint[musicSwitchContainer.ChildCount];
-                for (var i = 0; i < musicSwitchContainer.ChildCount; i++)
-                {
-                    musicSwitchContainer.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicSwitchContainer.GridPeriodTime = reader.ReadDouble();
-                musicSwitchContainer.GridOffsetTime = reader.ReadDouble();
-                musicSwitchContainer.Tempo = reader.ReadSingle();
-                musicSwitchContainer.TimeSignatureUpper = reader.ReadByte();
-                musicSwitchContainer.TimeSignatureLower = reader.ReadByte();
-                musicSwitchContainer.Unknown_1 = reader.ReadByte();
-                musicSwitchContainer.StingerCount = reader.ReadUInt32();
-                musicSwitchContainer.Stingers = new MusicStinger[musicSwitchContainer.StingerCount];
-                for (var i = 0; i < musicSwitchContainer.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
-                    musicSwitchContainer.Stingers[i] = stinger;
-                }
-                musicSwitchContainer.TransitionCount = reader.ReadUInt32();
-                musicSwitchContainer.Transitions = new MusicTransition[musicSwitchContainer.TransitionCount];
-                for (var i = 0; i < musicSwitchContainer.TransitionCount; i++)
-                {
-                    MusicTransition transition = default;
-                    transition.SourceIdCount = reader.ReadUInt32();
-                    transition.SourceIds = new uint[transition.SourceIdCount];
-                    for (var j = 0; j < transition.SourceIdCount; j++)
-                    {
-                        transition.SourceIds[j] = reader.ReadUInt32();
-                    }
-                    transition.DestinationIdCount = reader.ReadUInt32();
-                    transition.DestinationIds = new uint[transition.DestinationIdCount];
-                    for (var j = 0; j < transition.DestinationIdCount; j++)
-                    {
-                        transition.DestinationIds[j] = reader.ReadUInt32();
-                    }
-                    transition.FadeOutDuration = reader.ReadUInt32();
-                    transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeOutOffset = reader.ReadInt32();
-                    transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
-                    transition.ExitSourceAtCueId = reader.ReadUInt32();
-                    transition.PlayPostExit = reader.ReadByte() == 0xFF;
-                    transition.FadeInDuration = reader.ReadUInt32();
-                    transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeInOffset = reader.ReadInt32();
-                    transition.CustomCueFilterId = reader.ReadUInt32();
-                    transition.JumpToPlaylistItemId = reader.ReadUInt32();
-                    transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt16();
-                    transition.PlayPreEntry = reader.ReadByte() == 0xFF;
-                    transition.MatchSourceCueName = reader.ReadBoolean();
-                    transition.UseTransitionSegment = reader.ReadBoolean();
-                    if (transition.UseTransitionSegment)
-                    {
-                        transition.TransitionSegmentId = reader.ReadUInt32();
-                        transition.TransitionFadeInDuration = reader.ReadUInt32();
-                        transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeInOffset = reader.ReadInt32();
-                        transition.TransitionFadeOutDuration = reader.ReadUInt32();
-                        transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeOutOffset = reader.ReadInt32();
-                        transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
-                        transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
-                    }
-                    musicSwitchContainer.Transitions[i] = transition;
-                }
-                musicSwitchContainer.ContinueOnSwitchChange = reader.ReadBoolean();
-                musicSwitchContainer.GroupCount = reader.ReadUInt32();
-                musicSwitchContainer.GroupIds = new uint[musicSwitchContainer.GroupCount];
-                for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
-                {
-                    musicSwitchContainer.GroupIds[i] = reader.ReadUInt32();
-                }
-                musicSwitchContainer.GroupTypes = new bool[musicSwitchContainer.GroupCount];
-                for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
-                {
-                    musicSwitchContainer.GroupTypes[i] = reader.ReadBoolean();
-                }
-                musicSwitchContainer.PathSectionLength = reader.ReadUInt32();
-                musicSwitchContainer.UseWeighted = reader.ReadBoolean();
-                musicSwitchContainer.Paths = reader.ReadPaths(musicSwitchContainer.PathSectionLength, musicSwitchContainer.ChildIds);
+            using var stream = new MemoryStream(data);
+            return ParseMusicSwitchContainer(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicSwitchContainer;
+        public static MusicSwitchContainer ParseMusicSwitchContainer(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicSwitchContainer = new MusicSwitchContainer((int)stream.Length);
+            musicSwitchContainer.Id = reader.ReadUInt32();
+            musicSwitchContainer.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
+            musicSwitchContainer.Properties = reader.ReadAudioProperties();
+            musicSwitchContainer.ChildCount = reader.ReadUInt32();
+            musicSwitchContainer.ChildIds = new uint[musicSwitchContainer.ChildCount];
+            for (var i = 0; i < musicSwitchContainer.ChildCount; i++)
+            {
+                musicSwitchContainer.ChildIds[i] = reader.ReadUInt32();
             }
+            musicSwitchContainer.GridPeriodTime = reader.ReadDouble();
+            musicSwitchContainer.GridOffsetTime = reader.ReadDouble();
+            musicSwitchContainer.Tempo = reader.ReadSingle();
+            musicSwitchContainer.TimeSignatureUpper = reader.ReadByte();
+            musicSwitchContainer.TimeSignatureLower = reader.ReadByte();
+            musicSwitchContainer.Unknown_1 = reader.ReadByte();
+            musicSwitchContainer.StingerCount = reader.ReadUInt32();
+            musicSwitchContainer.Stingers = new MusicStinger[musicSwitchContainer.StingerCount];
+            for (var i = 0; i < musicSwitchContainer.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
+                musicSwitchContainer.Stingers[i] = stinger;
+            }
+            musicSwitchContainer.TransitionCount = reader.ReadUInt32();
+            musicSwitchContainer.Transitions = new MusicTransition[musicSwitchContainer.TransitionCount];
+            for (var i = 0; i < musicSwitchContainer.TransitionCount; i++)
+            {
+                MusicTransition transition = default;
+                transition.SourceIdCount = reader.ReadUInt32();
+                transition.SourceIds = new uint[transition.SourceIdCount];
+                for (var j = 0; j < transition.SourceIdCount; j++)
+                {
+                    transition.SourceIds[j] = reader.ReadUInt32();
+                }
+                transition.DestinationIdCount = reader.ReadUInt32();
+                transition.DestinationIds = new uint[transition.DestinationIdCount];
+                for (var j = 0; j < transition.DestinationIdCount; j++)
+                {
+                    transition.DestinationIds[j] = reader.ReadUInt32();
+                }
+                transition.FadeOutDuration = reader.ReadUInt32();
+                transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeOutOffset = reader.ReadInt32();
+                transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
+                transition.ExitSourceAtCueId = reader.ReadUInt32();
+                transition.PlayPostExit = reader.ReadByte() == 0xFF;
+                transition.FadeInDuration = reader.ReadUInt32();
+                transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeInOffset = reader.ReadInt32();
+                transition.CustomCueFilterId = reader.ReadUInt32();
+                transition.JumpToPlaylistItemId = reader.ReadUInt32();
+                transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt16();
+                transition.PlayPreEntry = reader.ReadByte() == 0xFF;
+                transition.MatchSourceCueName = reader.ReadBoolean();
+                transition.UseTransitionSegment = reader.ReadBoolean();
+                if (transition.UseTransitionSegment)
+                {
+                    transition.TransitionSegmentId = reader.ReadUInt32();
+                    transition.TransitionFadeInDuration = reader.ReadUInt32();
+                    transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeInOffset = reader.ReadInt32();
+                    transition.TransitionFadeOutDuration = reader.ReadUInt32();
+                    transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeOutOffset = reader.ReadInt32();
+                    transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
+                    transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
+                }
+                musicSwitchContainer.Transitions[i] = transition;
+            }
+            musicSwitchContainer.ContinueOnSwitchChange = reader.ReadBoolean();
+            musicSwitchContainer.GroupCount = reader.ReadUInt32();
+            musicSwitchContainer.GroupIds = new uint[musicSwitchContainer.GroupCount];
+            for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
+            {
+                musicSwitchContainer.GroupIds[i] = reader.ReadUInt32();
+            }
+            musicSwitchContainer.GroupTypes = new bool[musicSwitchContainer.GroupCount];
+            for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
+            {
+                musicSwitchContainer.GroupTypes[i] = reader.ReadBoolean();
+            }
+            musicSwitchContainer.PathSectionLength = reader.ReadUInt32();
+            musicSwitchContainer.UseWeighted = reader.ReadBoolean();
+            musicSwitchContainer.Paths = reader.ReadPaths(musicSwitchContainer.PathSectionLength, musicSwitchContainer.ChildIds);
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicSwitchContainer;
         }
 
         public static MusicSwitchContainer ParseMusicSwitchContainer2019(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicSwitchContainer = new MusicSwitchContainer(data.Length);
-                musicSwitchContainer.Id = reader.ReadUInt32();
-                musicSwitchContainer.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
-                musicSwitchContainer.Properties = reader.ReadAudioProperties2019();
-                musicSwitchContainer.ChildCount = reader.ReadUInt32();
-                musicSwitchContainer.ChildIds = new uint[musicSwitchContainer.ChildCount];
-                for (var i = 0; i < musicSwitchContainer.ChildCount; i++)
-                {
-                    musicSwitchContainer.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicSwitchContainer.GridPeriodTime = reader.ReadDouble();
-                musicSwitchContainer.GridOffsetTime = reader.ReadDouble();
-                musicSwitchContainer.Tempo = reader.ReadSingle();
-                musicSwitchContainer.TimeSignatureUpper = reader.ReadByte();
-                musicSwitchContainer.TimeSignatureLower = reader.ReadByte();
-                musicSwitchContainer.Unknown_1 = reader.ReadByte();
-                musicSwitchContainer.StingerCount = reader.ReadUInt32();
-                musicSwitchContainer.Stingers = new MusicStinger[musicSwitchContainer.StingerCount];
-                for (var i = 0; i < musicSwitchContainer.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
-                    musicSwitchContainer.Stingers[i] = stinger;
-                }
-                musicSwitchContainer.TransitionCount = reader.ReadUInt32();
-                musicSwitchContainer.Transitions = new MusicTransition[musicSwitchContainer.TransitionCount];
-                for (var i = 0; i < musicSwitchContainer.TransitionCount; i++)
-                {
-                    MusicTransition transition = default;
-                    transition.SourceIdCount = reader.ReadUInt32();
-                    transition.SourceIds = new uint[transition.SourceIdCount];
-                    for (var j = 0; j < transition.SourceIdCount; j++)
-                    {
-                        transition.SourceIds[j] = reader.ReadUInt32();
-                    }
-                    transition.DestinationIdCount = reader.ReadUInt32();
-                    transition.DestinationIds = new uint[transition.DestinationIdCount];
-                    for (var j = 0; j < transition.DestinationIdCount; j++)
-                    {
-                        transition.DestinationIds[j] = reader.ReadUInt32();
-                    }
-                    transition.FadeOutDuration = reader.ReadUInt32();
-                    transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeOutOffset = reader.ReadInt32();
-                    transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
-                    transition.ExitSourceAtCueId = reader.ReadUInt32();
-                    transition.PlayPostExit = reader.ReadBoolean();
-                    transition.FadeInDuration = reader.ReadUInt32();
-                    transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeInOffset = reader.ReadInt32();
-                    transition.CustomCueFilterId = reader.ReadUInt32();
-                    transition.JumpToPlaylistItemId = reader.ReadUInt32();
-                    transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt32();
-                    transition.PlayPreEntry = reader.ReadBoolean();
-                    transition.MatchSourceCueName = reader.ReadBoolean();
-                    transition.UseTransitionSegment = reader.ReadBoolean();
-                    if (transition.UseTransitionSegment)
-                    {
-                        transition.TransitionSegmentId = reader.ReadUInt32();
-                        transition.TransitionFadeInDuration = reader.ReadUInt32();
-                        transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeInOffset = reader.ReadInt32();
-                        transition.TransitionFadeOutDuration = reader.ReadUInt32();
-                        transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeOutOffset = reader.ReadInt32();
-                        transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
-                        transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
-                    }
-                    musicSwitchContainer.Transitions[i] = transition;
-                }
-                musicSwitchContainer.ContinueOnSwitchChange = reader.ReadBoolean();
-                musicSwitchContainer.GroupCount = reader.ReadUInt32();
-                musicSwitchContainer.GroupIds = new uint[musicSwitchContainer.GroupCount];
-                for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
-                {
-                    musicSwitchContainer.GroupIds[i] = reader.ReadUInt32();
-                }
-                musicSwitchContainer.GroupTypes = new bool[musicSwitchContainer.GroupCount];
-                for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
-                {
-                    musicSwitchContainer.GroupTypes[i] = reader.ReadBoolean();
-                }
-                musicSwitchContainer.PathSectionLength = reader.ReadUInt32();
-                musicSwitchContainer.UseWeighted = reader.ReadBoolean();
-                musicSwitchContainer.Paths = reader.ReadPaths(musicSwitchContainer.PathSectionLength, musicSwitchContainer.ChildIds);
+            using var stream = new MemoryStream(data);
+            return ParseMusicSwitchContainer2019(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicSwitchContainer;
+        public static MusicSwitchContainer ParseMusicSwitchContainer2019(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicSwitchContainer = new MusicSwitchContainer((int)stream.Length);
+            musicSwitchContainer.Id = reader.ReadUInt32();
+            musicSwitchContainer.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
+            musicSwitchContainer.Properties = reader.ReadAudioProperties2019();
+            musicSwitchContainer.ChildCount = reader.ReadUInt32();
+            musicSwitchContainer.ChildIds = new uint[musicSwitchContainer.ChildCount];
+            for (var i = 0; i < musicSwitchContainer.ChildCount; i++)
+            {
+                musicSwitchContainer.ChildIds[i] = reader.ReadUInt32();
             }
+            musicSwitchContainer.GridPeriodTime = reader.ReadDouble();
+            musicSwitchContainer.GridOffsetTime = reader.ReadDouble();
+            musicSwitchContainer.Tempo = reader.ReadSingle();
+            musicSwitchContainer.TimeSignatureUpper = reader.ReadByte();
+            musicSwitchContainer.TimeSignatureLower = reader.ReadByte();
+            musicSwitchContainer.Unknown_1 = reader.ReadByte();
+            musicSwitchContainer.StingerCount = reader.ReadUInt32();
+            musicSwitchContainer.Stingers = new MusicStinger[musicSwitchContainer.StingerCount];
+            for (var i = 0; i < musicSwitchContainer.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
+                musicSwitchContainer.Stingers[i] = stinger;
+            }
+            musicSwitchContainer.TransitionCount = reader.ReadUInt32();
+            musicSwitchContainer.Transitions = new MusicTransition[musicSwitchContainer.TransitionCount];
+            for (var i = 0; i < musicSwitchContainer.TransitionCount; i++)
+            {
+                MusicTransition transition = default;
+                transition.SourceIdCount = reader.ReadUInt32();
+                transition.SourceIds = new uint[transition.SourceIdCount];
+                for (var j = 0; j < transition.SourceIdCount; j++)
+                {
+                    transition.SourceIds[j] = reader.ReadUInt32();
+                }
+                transition.DestinationIdCount = reader.ReadUInt32();
+                transition.DestinationIds = new uint[transition.DestinationIdCount];
+                for (var j = 0; j < transition.DestinationIdCount; j++)
+                {
+                    transition.DestinationIds[j] = reader.ReadUInt32();
+                }
+                transition.FadeOutDuration = reader.ReadUInt32();
+                transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeOutOffset = reader.ReadInt32();
+                transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
+                transition.ExitSourceAtCueId = reader.ReadUInt32();
+                transition.PlayPostExit = reader.ReadBoolean();
+                transition.FadeInDuration = reader.ReadUInt32();
+                transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeInOffset = reader.ReadInt32();
+                transition.CustomCueFilterId = reader.ReadUInt32();
+                transition.JumpToPlaylistItemId = reader.ReadUInt32();
+                transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt32();
+                transition.PlayPreEntry = reader.ReadBoolean();
+                transition.MatchSourceCueName = reader.ReadBoolean();
+                transition.UseTransitionSegment = reader.ReadBoolean();
+                if (transition.UseTransitionSegment)
+                {
+                    transition.TransitionSegmentId = reader.ReadUInt32();
+                    transition.TransitionFadeInDuration = reader.ReadUInt32();
+                    transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeInOffset = reader.ReadInt32();
+                    transition.TransitionFadeOutDuration = reader.ReadUInt32();
+                    transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeOutOffset = reader.ReadInt32();
+                    transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
+                    transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
+                }
+                musicSwitchContainer.Transitions[i] = transition;
+            }
+            musicSwitchContainer.ContinueOnSwitchChange = reader.ReadBoolean();
+            musicSwitchContainer.GroupCount = reader.ReadUInt32();
+            musicSwitchContainer.GroupIds = new uint[musicSwitchContainer.GroupCount];
+            for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
+            {
+                musicSwitchContainer.GroupIds[i] = reader.ReadUInt32();
+            }
+            musicSwitchContainer.GroupTypes = new bool[musicSwitchContainer.GroupCount];
+            for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
+            {
+                musicSwitchContainer.GroupTypes[i] = reader.ReadBoolean();
+            }
+            musicSwitchContainer.PathSectionLength = reader.ReadUInt32();
+            musicSwitchContainer.UseWeighted = reader.ReadBoolean();
+            musicSwitchContainer.Paths = reader.ReadPaths(musicSwitchContainer.PathSectionLength, musicSwitchContainer.ChildIds);
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicSwitchContainer;
         }
 
         public static MusicSwitchContainer ParseMusicSwitchContainer2021(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicSwitchContainer = new MusicSwitchContainer(data.Length);
-                musicSwitchContainer.Id = reader.ReadUInt32();
-                musicSwitchContainer.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
-                musicSwitchContainer.Properties = reader.ReadAudioProperties2021();
-                musicSwitchContainer.ChildCount = reader.ReadUInt32();
-                musicSwitchContainer.ChildIds = new uint[musicSwitchContainer.ChildCount];
-                for (var i = 0; i < musicSwitchContainer.ChildCount; i++)
-                {
-                    musicSwitchContainer.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicSwitchContainer.GridPeriodTime = reader.ReadDouble();
-                musicSwitchContainer.GridOffsetTime = reader.ReadDouble();
-                musicSwitchContainer.Tempo = reader.ReadSingle();
-                musicSwitchContainer.TimeSignatureUpper = reader.ReadByte();
-                musicSwitchContainer.TimeSignatureLower = reader.ReadByte();
-                musicSwitchContainer.Unknown_1 = reader.ReadByte();
-                musicSwitchContainer.StingerCount = reader.ReadUInt32();
-                musicSwitchContainer.Stingers = new MusicStinger[musicSwitchContainer.StingerCount];
-                for (var i = 0; i < musicSwitchContainer.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
-                    musicSwitchContainer.Stingers[i] = stinger;
-                }
-                musicSwitchContainer.TransitionCount = reader.ReadUInt32();
-                musicSwitchContainer.Transitions = new MusicTransition[musicSwitchContainer.TransitionCount];
-                for (var i = 0; i < musicSwitchContainer.TransitionCount; i++)
-                {
-                    MusicTransition transition = default;
-                    transition.SourceIdCount = reader.ReadUInt32();
-                    transition.SourceIds = new uint[transition.SourceIdCount];
-                    for (var j = 0; j < transition.SourceIdCount; j++)
-                    {
-                        transition.SourceIds[j] = reader.ReadUInt32();
-                    }
-                    transition.DestinationIdCount = reader.ReadUInt32();
-                    transition.DestinationIds = new uint[transition.DestinationIdCount];
-                    for (var j = 0; j < transition.DestinationIdCount; j++)
-                    {
-                        transition.DestinationIds[j] = reader.ReadUInt32();
-                    }
-                    transition.FadeOutDuration = reader.ReadUInt32();
-                    transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeOutOffset = reader.ReadInt32();
-                    transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
-                    transition.ExitSourceAtCueId = reader.ReadUInt32();
-                    transition.PlayPostExit = reader.ReadBoolean();
-                    transition.FadeInDuration = reader.ReadUInt32();
-                    transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeInOffset = reader.ReadInt32();
-                    transition.CustomCueFilterId = reader.ReadUInt32();
-                    transition.JumpToPlaylistItemId = reader.ReadUInt32();
-                    transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt32();
-                    transition.PlayPreEntry = reader.ReadBoolean();
-                    transition.MatchSourceCueName = reader.ReadBoolean();
-                    transition.UseTransitionSegment = reader.ReadBoolean();
-                    if (transition.UseTransitionSegment)
-                    {
-                        transition.TransitionSegmentId = reader.ReadUInt32();
-                        transition.TransitionFadeInDuration = reader.ReadUInt32();
-                        transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeInOffset = reader.ReadInt32();
-                        transition.TransitionFadeOutDuration = reader.ReadUInt32();
-                        transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeOutOffset = reader.ReadInt32();
-                        transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
-                        transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
-                    }
-                    musicSwitchContainer.Transitions[i] = transition;
-                }
-                musicSwitchContainer.ContinueOnSwitchChange = reader.ReadBoolean();
-                musicSwitchContainer.GroupCount = reader.ReadUInt32();
-                musicSwitchContainer.GroupIds = new uint[musicSwitchContainer.GroupCount];
-                for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
-                {
-                    musicSwitchContainer.GroupIds[i] = reader.ReadUInt32();
-                }
-                musicSwitchContainer.GroupTypes = new bool[musicSwitchContainer.GroupCount];
-                for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
-                {
-                    musicSwitchContainer.GroupTypes[i] = reader.ReadBoolean();
-                }
-                musicSwitchContainer.PathSectionLength = reader.ReadUInt32();
-                musicSwitchContainer.UseWeighted = reader.ReadBoolean();
-                musicSwitchContainer.Paths = reader.ReadPaths(musicSwitchContainer.PathSectionLength, musicSwitchContainer.ChildIds);
+            using var stream = new MemoryStream(data);
+            return ParseMusicSwitchContainer2021(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicSwitchContainer;
+        public static MusicSwitchContainer ParseMusicSwitchContainer2021(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicSwitchContainer = new MusicSwitchContainer((int)stream.Length);
+            musicSwitchContainer.Id = reader.ReadUInt32();
+            musicSwitchContainer.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
+            musicSwitchContainer.Properties = reader.ReadAudioProperties2021();
+            musicSwitchContainer.ChildCount = reader.ReadUInt32();
+            musicSwitchContainer.ChildIds = new uint[musicSwitchContainer.ChildCount];
+            for (var i = 0; i < musicSwitchContainer.ChildCount; i++)
+            {
+                musicSwitchContainer.ChildIds[i] = reader.ReadUInt32();
             }
+            musicSwitchContainer.GridPeriodTime = reader.ReadDouble();
+            musicSwitchContainer.GridOffsetTime = reader.ReadDouble();
+            musicSwitchContainer.Tempo = reader.ReadSingle();
+            musicSwitchContainer.TimeSignatureUpper = reader.ReadByte();
+            musicSwitchContainer.TimeSignatureLower = reader.ReadByte();
+            musicSwitchContainer.Unknown_1 = reader.ReadByte();
+            musicSwitchContainer.StingerCount = reader.ReadUInt32();
+            musicSwitchContainer.Stingers = new MusicStinger[musicSwitchContainer.StingerCount];
+            for (var i = 0; i < musicSwitchContainer.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
+                musicSwitchContainer.Stingers[i] = stinger;
+            }
+            musicSwitchContainer.TransitionCount = reader.ReadUInt32();
+            musicSwitchContainer.Transitions = new MusicTransition[musicSwitchContainer.TransitionCount];
+            for (var i = 0; i < musicSwitchContainer.TransitionCount; i++)
+            {
+                MusicTransition transition = default;
+                transition.SourceIdCount = reader.ReadUInt32();
+                transition.SourceIds = new uint[transition.SourceIdCount];
+                for (var j = 0; j < transition.SourceIdCount; j++)
+                {
+                    transition.SourceIds[j] = reader.ReadUInt32();
+                }
+                transition.DestinationIdCount = reader.ReadUInt32();
+                transition.DestinationIds = new uint[transition.DestinationIdCount];
+                for (var j = 0; j < transition.DestinationIdCount; j++)
+                {
+                    transition.DestinationIds[j] = reader.ReadUInt32();
+                }
+                transition.FadeOutDuration = reader.ReadUInt32();
+                transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeOutOffset = reader.ReadInt32();
+                transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
+                transition.ExitSourceAtCueId = reader.ReadUInt32();
+                transition.PlayPostExit = reader.ReadBoolean();
+                transition.FadeInDuration = reader.ReadUInt32();
+                transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeInOffset = reader.ReadInt32();
+                transition.CustomCueFilterId = reader.ReadUInt32();
+                transition.JumpToPlaylistItemId = reader.ReadUInt32();
+                transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt32();
+                transition.PlayPreEntry = reader.ReadBoolean();
+                transition.MatchSourceCueName = reader.ReadBoolean();
+                transition.UseTransitionSegment = reader.ReadBoolean();
+                if (transition.UseTransitionSegment)
+                {
+                    transition.TransitionSegmentId = reader.ReadUInt32();
+                    transition.TransitionFadeInDuration = reader.ReadUInt32();
+                    transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeInOffset = reader.ReadInt32();
+                    transition.TransitionFadeOutDuration = reader.ReadUInt32();
+                    transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeOutOffset = reader.ReadInt32();
+                    transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
+                    transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
+                }
+                musicSwitchContainer.Transitions[i] = transition;
+            }
+            musicSwitchContainer.ContinueOnSwitchChange = reader.ReadBoolean();
+            musicSwitchContainer.GroupCount = reader.ReadUInt32();
+            musicSwitchContainer.GroupIds = new uint[musicSwitchContainer.GroupCount];
+            for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
+            {
+                musicSwitchContainer.GroupIds[i] = reader.ReadUInt32();
+            }
+            musicSwitchContainer.GroupTypes = new bool[musicSwitchContainer.GroupCount];
+            for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
+            {
+                musicSwitchContainer.GroupTypes[i] = reader.ReadBoolean();
+            }
+            musicSwitchContainer.PathSectionLength = reader.ReadUInt32();
+            musicSwitchContainer.UseWeighted = reader.ReadBoolean();
+            musicSwitchContainer.Paths = reader.ReadPaths(musicSwitchContainer.PathSectionLength, musicSwitchContainer.ChildIds);
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicSwitchContainer;
         }
 
         public static MusicSwitchContainer ParseMusicSwitchContainer2023(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicSwitchContainer = new MusicSwitchContainer(data.Length);
-                musicSwitchContainer.Id = reader.ReadUInt32();
-                musicSwitchContainer.MidiBehavior = (MusicMidiBehavior) reader.ReadByte();
-                musicSwitchContainer.Properties = reader.ReadAudioProperties2023();
-                musicSwitchContainer.ChildCount = reader.ReadUInt32();
-                musicSwitchContainer.ChildIds = new uint[musicSwitchContainer.ChildCount];
-                for (var i = 0; i < musicSwitchContainer.ChildCount; i++)
-                {
-                    musicSwitchContainer.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicSwitchContainer.GridPeriodTime = reader.ReadDouble();
-                musicSwitchContainer.GridOffsetTime = reader.ReadDouble();
-                musicSwitchContainer.Tempo = reader.ReadSingle();
-                musicSwitchContainer.TimeSignatureUpper = reader.ReadByte();
-                musicSwitchContainer.TimeSignatureLower = reader.ReadByte();
-                musicSwitchContainer.Unknown_1 = reader.ReadByte();
-                musicSwitchContainer.StingerCount = reader.ReadUInt32();
-                musicSwitchContainer.Stingers = new MusicStinger[musicSwitchContainer.StingerCount];
-                for (var i = 0; i < musicSwitchContainer.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt) reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
-                    musicSwitchContainer.Stingers[i] = stinger;
-                }
-                musicSwitchContainer.TransitionCount = reader.ReadUInt32();
-                musicSwitchContainer.Transitions = new MusicTransition[musicSwitchContainer.TransitionCount];
-                for (var i = 0; i < musicSwitchContainer.TransitionCount; i++)
-                {
-                    MusicTransition transition = default;
-                    transition.SourceIdCount = reader.ReadUInt32();
-                    transition.SourceIds = new uint[transition.SourceIdCount];
-                    for (var j = 0; j < transition.SourceIdCount; j++)
-                    {
-                        transition.SourceIds[j] = reader.ReadUInt32();
-                    }
-                    transition.DestinationIdCount = reader.ReadUInt32();
-                    transition.DestinationIds = new uint[transition.DestinationIdCount];
-                    for (var j = 0; j < transition.DestinationIdCount; j++)
-                    {
-                        transition.DestinationIds[j] = reader.ReadUInt32();
-                    }
-                    transition.FadeOutDuration = reader.ReadUInt32();
-                    transition.FadeOutCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
-                    transition.FadeOutOffset = reader.ReadInt32();
-                    transition.ExitSourceAt = (MusicKeyPointByte) reader.ReadUInt32();
-                    transition.ExitSourceAtCueId = reader.ReadUInt32();
-                    transition.PlayPostExit = reader.ReadBoolean();
-                    transition.FadeInDuration = reader.ReadUInt32();
-                    transition.FadeInCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
-                    transition.FadeInOffset = reader.ReadInt32();
-                    transition.CustomCueFilterId = reader.ReadUInt32();
-                    transition.JumpToPlaylistItemId = reader.ReadUInt32();
-                    transition.DestinationSyncTo = (MusicTransitionSyncTarget) reader.ReadUInt32();
-                    transition.PlayPreEntry = reader.ReadBoolean();
-                    transition.MatchSourceCueName = reader.ReadBoolean();
-                    transition.UseTransitionSegment = reader.ReadBoolean();
-                    if (transition.UseTransitionSegment)
-                    {
-                        transition.TransitionSegmentId = reader.ReadUInt32();
-                        transition.TransitionFadeInDuration = reader.ReadUInt32();
-                        transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
-                        transition.TransitionFadeInOffset = reader.ReadInt32();
-                        transition.TransitionFadeOutDuration = reader.ReadUInt32();
-                        transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
-                        transition.TransitionFadeOutOffset = reader.ReadInt32();
-                        transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
-                        transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
-                    }
-                    musicSwitchContainer.Transitions[i] = transition;
-                }
-                musicSwitchContainer.ContinueOnSwitchChange = reader.ReadBoolean();
-                musicSwitchContainer.GroupCount = reader.ReadUInt32();
-                musicSwitchContainer.GroupIds = new uint[musicSwitchContainer.GroupCount];
-                for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
-                {
-                    musicSwitchContainer.GroupIds[i] = reader.ReadUInt32();
-                }
-                musicSwitchContainer.GroupTypes = new bool[musicSwitchContainer.GroupCount];
-                for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
-                {
-                    musicSwitchContainer.GroupTypes[i] = reader.ReadBoolean();
-                }
-                musicSwitchContainer.PathSectionLength = reader.ReadUInt32();
-                musicSwitchContainer.UseWeighted = reader.ReadBoolean();
-                musicSwitchContainer.Paths = reader.ReadPaths(musicSwitchContainer.PathSectionLength, musicSwitchContainer.ChildIds);
+            using var stream = new MemoryStream(data);
+            return ParseMusicSwitchContainer2023(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicSwitchContainer;
+        public static MusicSwitchContainer ParseMusicSwitchContainer2023(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicSwitchContainer = new MusicSwitchContainer((int)stream.Length);
+            musicSwitchContainer.Id = reader.ReadUInt32();
+            musicSwitchContainer.MidiBehavior = (MusicMidiBehavior) reader.ReadByte();
+            musicSwitchContainer.Properties = reader.ReadAudioProperties2023();
+            musicSwitchContainer.ChildCount = reader.ReadUInt32();
+            musicSwitchContainer.ChildIds = new uint[musicSwitchContainer.ChildCount];
+            for (var i = 0; i < musicSwitchContainer.ChildCount; i++)
+            {
+                musicSwitchContainer.ChildIds[i] = reader.ReadUInt32();
             }
+            musicSwitchContainer.GridPeriodTime = reader.ReadDouble();
+            musicSwitchContainer.GridOffsetTime = reader.ReadDouble();
+            musicSwitchContainer.Tempo = reader.ReadSingle();
+            musicSwitchContainer.TimeSignatureUpper = reader.ReadByte();
+            musicSwitchContainer.TimeSignatureLower = reader.ReadByte();
+            musicSwitchContainer.Unknown_1 = reader.ReadByte();
+            musicSwitchContainer.StingerCount = reader.ReadUInt32();
+            musicSwitchContainer.Stingers = new MusicStinger[musicSwitchContainer.StingerCount];
+            for (var i = 0; i < musicSwitchContainer.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt) reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadUInt32() == 1;
+                musicSwitchContainer.Stingers[i] = stinger;
+            }
+            musicSwitchContainer.TransitionCount = reader.ReadUInt32();
+            musicSwitchContainer.Transitions = new MusicTransition[musicSwitchContainer.TransitionCount];
+            for (var i = 0; i < musicSwitchContainer.TransitionCount; i++)
+            {
+                MusicTransition transition = default;
+                transition.SourceIdCount = reader.ReadUInt32();
+                transition.SourceIds = new uint[transition.SourceIdCount];
+                for (var j = 0; j < transition.SourceIdCount; j++)
+                {
+                    transition.SourceIds[j] = reader.ReadUInt32();
+                }
+                transition.DestinationIdCount = reader.ReadUInt32();
+                transition.DestinationIds = new uint[transition.DestinationIdCount];
+                for (var j = 0; j < transition.DestinationIdCount; j++)
+                {
+                    transition.DestinationIds[j] = reader.ReadUInt32();
+                }
+                transition.FadeOutDuration = reader.ReadUInt32();
+                transition.FadeOutCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
+                transition.FadeOutOffset = reader.ReadInt32();
+                transition.ExitSourceAt = (MusicKeyPointByte) reader.ReadUInt32();
+                transition.ExitSourceAtCueId = reader.ReadUInt32();
+                transition.PlayPostExit = reader.ReadBoolean();
+                transition.FadeInDuration = reader.ReadUInt32();
+                transition.FadeInCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
+                transition.FadeInOffset = reader.ReadInt32();
+                transition.CustomCueFilterId = reader.ReadUInt32();
+                transition.JumpToPlaylistItemId = reader.ReadUInt32();
+                transition.DestinationSyncTo = (MusicTransitionSyncTarget) reader.ReadUInt32();
+                transition.PlayPreEntry = reader.ReadBoolean();
+                transition.MatchSourceCueName = reader.ReadBoolean();
+                transition.UseTransitionSegment = reader.ReadBoolean();
+                if (transition.UseTransitionSegment)
+                {
+                    transition.TransitionSegmentId = reader.ReadUInt32();
+                    transition.TransitionFadeInDuration = reader.ReadUInt32();
+                    transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
+                    transition.TransitionFadeInOffset = reader.ReadInt32();
+                    transition.TransitionFadeOutDuration = reader.ReadUInt32();
+                    transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
+                    transition.TransitionFadeOutOffset = reader.ReadInt32();
+                    transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
+                    transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
+                }
+                musicSwitchContainer.Transitions[i] = transition;
+            }
+            musicSwitchContainer.ContinueOnSwitchChange = reader.ReadBoolean();
+            musicSwitchContainer.GroupCount = reader.ReadUInt32();
+            musicSwitchContainer.GroupIds = new uint[musicSwitchContainer.GroupCount];
+            for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
+            {
+                musicSwitchContainer.GroupIds[i] = reader.ReadUInt32();
+            }
+            musicSwitchContainer.GroupTypes = new bool[musicSwitchContainer.GroupCount];
+            for (var i = 0; i < musicSwitchContainer.GroupCount; i++)
+            {
+                musicSwitchContainer.GroupTypes[i] = reader.ReadBoolean();
+            }
+            musicSwitchContainer.PathSectionLength = reader.ReadUInt32();
+            musicSwitchContainer.UseWeighted = reader.ReadBoolean();
+            musicSwitchContainer.Paths = reader.ReadPaths(musicSwitchContainer.PathSectionLength, musicSwitchContainer.ChildIds);
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicSwitchContainer;
         }
 
         public static MusicTrack ParseMusicTrack2013(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicTrack = new MusicTrack(data.Length);
-                musicTrack.Id = reader.ReadUInt32();
-                musicTrack.SoundCount = reader.ReadUInt32();
-                musicTrack.Sounds = new Sound[musicTrack.SoundCount];
-                for (var i = 0; i < musicTrack.SoundCount; i++)
-                {
-                    var sound = new Sound(0);
-                    sound.Unknown_04 = reader.ReadByte();
-                    sound.Unknown_05 = reader.ReadByte();
-                    sound.Conversion = (SoundConversionType)reader.ReadByte();
-                    sound.Unknown_07 = reader.ReadByte();
-                    var soundSource = reader.ReadUInt32();
-                    if (soundSource == 0)
-                    {
-                        sound.Source = SoundSource.Embedded;
-                    }
-                    else if (soundSource == 1)
-                    {
-                        sound.Source = SoundSource.Streamed;
-                    }
-                    else if (soundSource == 2)
-                    {
-                        sound.Source = SoundSource.StreamedZeroLatency;
-                    }
-                    else
-                    {
-                        throw new InvalidDataException("Unexpected sound source value.");
-                    }
-                    sound.AudioId = reader.ReadUInt32();
-                    reader.BaseStream.Position += 4;    // embedded SoundBank ID or WEM ID
-                    if (sound.Source == SoundSource.Embedded)
-                    {
-                        reader.BaseStream.Position += 4;    // byteOffset
-                        sound.AudioLength = reader.ReadUInt32();
-                    }
-                    // else zeroLatency: uint unk, uint prefetchLengthBits
-                    // else: four bytes (length)? and one byte unk
-                    sound.AudioLength = reader.ReadUInt32();
-                    sound.AudioType = (SoundType)reader.ReadByte();
-                    musicTrack.Sounds[i] = sound;
-                }
-                musicTrack.TimeParameterCount = reader.ReadUInt32();
-                musicTrack.TimeParameters = new MusicTrackTimeParameter[musicTrack.TimeParameterCount];
-                for (var i = 0; i < musicTrack.TimeParameterCount; i++)
-                {
-                    MusicTrackTimeParameter timeParameter = default;
-                    timeParameter.SubTrackIndex = reader.ReadUInt32();
-                    timeParameter.AudioId = reader.ReadUInt32();
-                    timeParameter.BeginOffset = reader.ReadDouble();
-                    timeParameter.BeginTrimOffset = reader.ReadDouble();
-                    timeParameter.EndTrimOffset = reader.ReadDouble();
-                    timeParameter.EndOffset = reader.ReadDouble();
-                    musicTrack.TimeParameters[i] = timeParameter;
-                }
-                musicTrack.SubTrackCount = reader.ReadUInt32();
-                if (musicTrack.SoundCount > 0)
-                {
-                    // FIXME: workaround - when MusicTrack have zero sounds, one of the uints is too much before AudioProperties
-                    musicTrack.CurveCount = reader.ReadUInt32();
-                }
-                musicTrack.Curves = new MusicTrackCurve[musicTrack.CurveCount];
-                for (var i = 0; i < musicTrack.CurveCount; i++)
-                {
-                    MusicTrackCurve curve = default;
-                    curve.TimeParameterIndex = reader.ReadUInt32();
-                    curve.Type = (MusicFadeCurveType)reader.ReadUInt32();   // TODO: different
-                    curve.PointCount = reader.ReadUInt32();
-                    curve.Points = new MusicCurvePoint[curve.PointCount];
-                    for (var j = 0; j < curve.PointCount; j++)
-                    {
-                        MusicCurvePoint fadePoint = default;
-                        fadePoint.X = reader.ReadSingle();
-                        fadePoint.Y = reader.ReadSingle();
-                        fadePoint.FollowingCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        curve.Points[j] = fadePoint;
-                    }
-                    musicTrack.Curves[i] = curve;
-                }
-                musicTrack.Properties = reader.ReadAudioProperties2013();
-                musicTrack.TrackType = (MusicTrackType)reader.ReadUInt32();
-                if (musicTrack.TrackType == MusicTrackType.Switch)
-                {
-                    // shouldn't happen
-                    MusicSwitchParameters switchParameters = default;
-                    switchParameters.Unknown = reader.ReadByte();
-                    switchParameters.GroupId = reader.ReadUInt32();
-                    switchParameters.DefaultSwitchOrStateId = reader.ReadUInt32();
-                    switchParameters.SubTrackCount = reader.ReadUInt32();
-                    switchParameters.AssociatedSwitchOrStateIds = new uint[switchParameters.SubTrackCount];
-                    for (var i = 0; i < switchParameters.SubTrackCount; i++)
-                    {
-                        switchParameters.AssociatedSwitchOrStateIds[i] = reader.ReadUInt32();
-                    }
-                    switchParameters.FadeOutDuration = reader.ReadUInt32();
-                    switchParameters.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    switchParameters.FadeOutOffset = reader.ReadInt32();
-                    switchParameters.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
-                    switchParameters.ExitSourceAtCueId = reader.ReadUInt32();
-                    switchParameters.FadeInDuration = reader.ReadUInt32();
-                    switchParameters.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    switchParameters.FadeInOffset = reader.ReadInt32();
-                    musicTrack.SwitchParameters = switchParameters;
-                }
-                musicTrack.LookAheadTime = reader.ReadUInt32();
+            using var stream = new MemoryStream(data);
+            return ParseMusicTrack2013(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicTrack;
+        public static MusicTrack ParseMusicTrack2013(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicTrack = new MusicTrack((int)stream.Length);
+            musicTrack.Id = reader.ReadUInt32();
+            musicTrack.SoundCount = reader.ReadUInt32();
+            musicTrack.Sounds = new Sound[musicTrack.SoundCount];
+            for (var i = 0; i < musicTrack.SoundCount; i++)
+            {
+                var sound = new Sound(0);
+                sound.Unknown_04 = reader.ReadByte();
+                sound.Unknown_05 = reader.ReadByte();
+                sound.Conversion = (SoundConversionType)reader.ReadByte();
+                sound.Unknown_07 = reader.ReadByte();
+                var soundSource = reader.ReadUInt32();
+                if (soundSource == 0)
+                {
+                    sound.Source = SoundSource.Embedded;
+                }
+                else if (soundSource == 1)
+                {
+                    sound.Source = SoundSource.Streamed;
+                }
+                else if (soundSource == 2)
+                {
+                    sound.Source = SoundSource.StreamedZeroLatency;
+                }
+                else
+                {
+                    throw new InvalidDataException("Unexpected sound source value.");
+                }
+                sound.AudioId = reader.ReadUInt32();
+                reader.BaseStream.Position += 4;    // embedded SoundBank ID or WEM ID
+                if (sound.Source == SoundSource.Embedded)
+                {
+                    reader.BaseStream.Position += 4;    // byteOffset
+                    sound.AudioLength = reader.ReadUInt32();
+                }
+                // else zeroLatency: uint unk, uint prefetchLengthBits
+                // else: four bytes (length)? and one byte unk
+                sound.AudioLength = reader.ReadUInt32();
+                sound.AudioType = (SoundType)reader.ReadByte();
+                musicTrack.Sounds[i] = sound;
             }
+            musicTrack.TimeParameterCount = reader.ReadUInt32();
+            musicTrack.TimeParameters = new MusicTrackTimeParameter[musicTrack.TimeParameterCount];
+            for (var i = 0; i < musicTrack.TimeParameterCount; i++)
+            {
+                MusicTrackTimeParameter timeParameter = default;
+                timeParameter.SubTrackIndex = reader.ReadUInt32();
+                timeParameter.AudioId = reader.ReadUInt32();
+                timeParameter.BeginOffset = reader.ReadDouble();
+                timeParameter.BeginTrimOffset = reader.ReadDouble();
+                timeParameter.EndTrimOffset = reader.ReadDouble();
+                timeParameter.EndOffset = reader.ReadDouble();
+                musicTrack.TimeParameters[i] = timeParameter;
+            }
+            musicTrack.SubTrackCount = reader.ReadUInt32();
+            if (musicTrack.SoundCount > 0)
+            {
+                // FIXME: workaround - when MusicTrack have zero sounds, one of the uints is too much before AudioProperties
+                musicTrack.CurveCount = reader.ReadUInt32();
+            }
+            musicTrack.Curves = new MusicTrackCurve[musicTrack.CurveCount];
+            for (var i = 0; i < musicTrack.CurveCount; i++)
+            {
+                MusicTrackCurve curve = default;
+                curve.TimeParameterIndex = reader.ReadUInt32();
+                curve.Type = (MusicFadeCurveType)reader.ReadUInt32();   // TODO: different
+                curve.PointCount = reader.ReadUInt32();
+                curve.Points = new MusicCurvePoint[curve.PointCount];
+                for (var j = 0; j < curve.PointCount; j++)
+                {
+                    MusicCurvePoint fadePoint = default;
+                    fadePoint.X = reader.ReadSingle();
+                    fadePoint.Y = reader.ReadSingle();
+                    fadePoint.FollowingCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    curve.Points[j] = fadePoint;
+                }
+                musicTrack.Curves[i] = curve;
+            }
+            musicTrack.Properties = reader.ReadAudioProperties2013();
+            musicTrack.TrackType = (MusicTrackType)reader.ReadUInt32();
+            if (musicTrack.TrackType == MusicTrackType.Switch)
+            {
+                // shouldn't happen
+                MusicSwitchParameters switchParameters = default;
+                switchParameters.Unknown = reader.ReadByte();
+                switchParameters.GroupId = reader.ReadUInt32();
+                switchParameters.DefaultSwitchOrStateId = reader.ReadUInt32();
+                switchParameters.SubTrackCount = reader.ReadUInt32();
+                switchParameters.AssociatedSwitchOrStateIds = new uint[switchParameters.SubTrackCount];
+                for (var i = 0; i < switchParameters.SubTrackCount; i++)
+                {
+                    switchParameters.AssociatedSwitchOrStateIds[i] = reader.ReadUInt32();
+                }
+                switchParameters.FadeOutDuration = reader.ReadUInt32();
+                switchParameters.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                switchParameters.FadeOutOffset = reader.ReadInt32();
+                switchParameters.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
+                switchParameters.ExitSourceAtCueId = reader.ReadUInt32();
+                switchParameters.FadeInDuration = reader.ReadUInt32();
+                switchParameters.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                switchParameters.FadeInOffset = reader.ReadInt32();
+                musicTrack.SwitchParameters = switchParameters;
+            }
+            musicTrack.LookAheadTime = reader.ReadUInt32();
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicTrack;
         }
 
         public static MusicTrack ParseMusicTrack(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicTrack = new MusicTrack(data.Length);
-                musicTrack.Id = reader.ReadUInt32();
-                musicTrack.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
-                musicTrack.SoundCount = reader.ReadUInt32();
-                musicTrack.Sounds = new Sound[musicTrack.SoundCount];
-                for (var i = 0; i < musicTrack.SoundCount; i++)
-                {
-                    var sound = new Sound(0);
-                    sound.Unknown_04 = reader.ReadByte();
-                    sound.Unknown_05 = reader.ReadByte();
-                    sound.Conversion = (SoundConversionType)reader.ReadByte();
-                    sound.Unknown_07 = reader.ReadByte();
-                    sound.Source = (SoundSource)reader.ReadByte();
-                    sound.AudioId = reader.ReadUInt32();
-                    sound.AudioLength = reader.ReadUInt32();
-                    sound.AudioType = (SoundType)reader.ReadByte();
-                    musicTrack.Sounds[i] = sound;
-                }
-                musicTrack.TimeParameterCount = reader.ReadUInt32();
-                musicTrack.TimeParameters = new MusicTrackTimeParameter[musicTrack.TimeParameterCount];
-                for (var i = 0; i < musicTrack.TimeParameterCount; i++)
-                {
-                    MusicTrackTimeParameter timeParameter = default;
-                    timeParameter.SubTrackIndex = reader.ReadUInt32();
-                    timeParameter.AudioId = reader.ReadUInt32();
-                    timeParameter.BeginOffset = reader.ReadDouble();
-                    timeParameter.BeginTrimOffset = reader.ReadDouble();
-                    timeParameter.EndTrimOffset = reader.ReadDouble();
-                    timeParameter.EndOffset = reader.ReadDouble();
-                    musicTrack.TimeParameters[i] = timeParameter;
-                }
-                musicTrack.SubTrackCount = reader.ReadUInt32();
-                if (musicTrack.SoundCount > 0)
-                {
-                    // FIXME: workaround - when MusicTrack have zero sounds, one of the uints is too much before AudioProperties
-                    musicTrack.CurveCount = reader.ReadUInt32();
-                }
-                musicTrack.Curves = new MusicTrackCurve[musicTrack.CurveCount];
-                for (var i = 0; i < musicTrack.CurveCount; i++)
-                {
-                    MusicTrackCurve curve = default;
-                    curve.TimeParameterIndex = reader.ReadUInt32();
-                    curve.Type = (MusicFadeCurveType)reader.ReadUInt32();
-                    curve.PointCount = reader.ReadUInt32();
-                    curve.Points = new MusicCurvePoint[curve.PointCount];
-                    for (var j = 0; j < curve.PointCount; j++)
-                    {
-                        MusicCurvePoint fadePoint = default;
-                        fadePoint.X = reader.ReadSingle();
-                        fadePoint.Y = reader.ReadSingle();
-                        fadePoint.FollowingCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        curve.Points[j] = fadePoint;
-                    }
-                    musicTrack.Curves[i] = curve;
-                }
-                musicTrack.Properties = reader.ReadAudioProperties();
-                musicTrack.TrackType = (MusicTrackType)reader.ReadByte();
-                if (musicTrack.TrackType == MusicTrackType.Switch)
-                {
-                    MusicSwitchParameters switchParameters = default;
-                    switchParameters.Unknown = reader.ReadByte();
-                    switchParameters.GroupId = reader.ReadUInt32();
-                    switchParameters.DefaultSwitchOrStateId = reader.ReadUInt32();
-                    switchParameters.SubTrackCount = reader.ReadUInt32();
-                    switchParameters.AssociatedSwitchOrStateIds = new uint[switchParameters.SubTrackCount];
-                    for (var i = 0; i < switchParameters.SubTrackCount; i++)
-                    {
-                        switchParameters.AssociatedSwitchOrStateIds[i] = reader.ReadUInt32();
-                    }
-                    switchParameters.FadeOutDuration = reader.ReadUInt32();
-                    switchParameters.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    switchParameters.FadeOutOffset = reader.ReadInt32();
-                    switchParameters.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
-                    switchParameters.ExitSourceAtCueId = reader.ReadUInt32();
-                    switchParameters.FadeInDuration = reader.ReadUInt32();
-                    switchParameters.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    switchParameters.FadeInOffset = reader.ReadInt32();
-                    musicTrack.SwitchParameters = switchParameters;
-                }
-                musicTrack.LookAheadTime = reader.ReadUInt32();
+            using var stream = new MemoryStream(data);
+            return ParseMusicTrack(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicTrack;
+        public static MusicTrack ParseMusicTrack(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicTrack = new MusicTrack((int)stream.Length);
+            musicTrack.Id = reader.ReadUInt32();
+            musicTrack.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
+            musicTrack.SoundCount = reader.ReadUInt32();
+            musicTrack.Sounds = new Sound[musicTrack.SoundCount];
+            for (var i = 0; i < musicTrack.SoundCount; i++)
+            {
+                var sound = new Sound(0);
+                sound.Unknown_04 = reader.ReadByte();
+                sound.Unknown_05 = reader.ReadByte();
+                sound.Conversion = (SoundConversionType)reader.ReadByte();
+                sound.Unknown_07 = reader.ReadByte();
+                sound.Source = (SoundSource)reader.ReadByte();
+                sound.AudioId = reader.ReadUInt32();
+                sound.AudioLength = reader.ReadUInt32();
+                sound.AudioType = (SoundType)reader.ReadByte();
+                musicTrack.Sounds[i] = sound;
             }
+            musicTrack.TimeParameterCount = reader.ReadUInt32();
+            musicTrack.TimeParameters = new MusicTrackTimeParameter[musicTrack.TimeParameterCount];
+            for (var i = 0; i < musicTrack.TimeParameterCount; i++)
+            {
+                MusicTrackTimeParameter timeParameter = default;
+                timeParameter.SubTrackIndex = reader.ReadUInt32();
+                timeParameter.AudioId = reader.ReadUInt32();
+                timeParameter.BeginOffset = reader.ReadDouble();
+                timeParameter.BeginTrimOffset = reader.ReadDouble();
+                timeParameter.EndTrimOffset = reader.ReadDouble();
+                timeParameter.EndOffset = reader.ReadDouble();
+                musicTrack.TimeParameters[i] = timeParameter;
+            }
+            musicTrack.SubTrackCount = reader.ReadUInt32();
+            if (musicTrack.SoundCount > 0)
+            {
+                // FIXME: workaround - when MusicTrack have zero sounds, one of the uints is too much before AudioProperties
+                musicTrack.CurveCount = reader.ReadUInt32();
+            }
+            musicTrack.Curves = new MusicTrackCurve[musicTrack.CurveCount];
+            for (var i = 0; i < musicTrack.CurveCount; i++)
+            {
+                MusicTrackCurve curve = default;
+                curve.TimeParameterIndex = reader.ReadUInt32();
+                curve.Type = (MusicFadeCurveType)reader.ReadUInt32();
+                curve.PointCount = reader.ReadUInt32();
+                curve.Points = new MusicCurvePoint[curve.PointCount];
+                for (var j = 0; j < curve.PointCount; j++)
+                {
+                    MusicCurvePoint fadePoint = default;
+                    fadePoint.X = reader.ReadSingle();
+                    fadePoint.Y = reader.ReadSingle();
+                    fadePoint.FollowingCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    curve.Points[j] = fadePoint;
+                }
+                musicTrack.Curves[i] = curve;
+            }
+            musicTrack.Properties = reader.ReadAudioProperties();
+            musicTrack.TrackType = (MusicTrackType)reader.ReadByte();
+            if (musicTrack.TrackType == MusicTrackType.Switch)
+            {
+                MusicSwitchParameters switchParameters = default;
+                switchParameters.Unknown = reader.ReadByte();
+                switchParameters.GroupId = reader.ReadUInt32();
+                switchParameters.DefaultSwitchOrStateId = reader.ReadUInt32();
+                switchParameters.SubTrackCount = reader.ReadUInt32();
+                switchParameters.AssociatedSwitchOrStateIds = new uint[switchParameters.SubTrackCount];
+                for (var i = 0; i < switchParameters.SubTrackCount; i++)
+                {
+                    switchParameters.AssociatedSwitchOrStateIds[i] = reader.ReadUInt32();
+                }
+                switchParameters.FadeOutDuration = reader.ReadUInt32();
+                switchParameters.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                switchParameters.FadeOutOffset = reader.ReadInt32();
+                switchParameters.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
+                switchParameters.ExitSourceAtCueId = reader.ReadUInt32();
+                switchParameters.FadeInDuration = reader.ReadUInt32();
+                switchParameters.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                switchParameters.FadeInOffset = reader.ReadInt32();
+                musicTrack.SwitchParameters = switchParameters;
+            }
+            musicTrack.LookAheadTime = reader.ReadUInt32();
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicTrack;
         }
 
         public static MusicTrack ParseMusicTrack2019(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicTrack = new MusicTrack(data.Length);
-                musicTrack.Id = reader.ReadUInt32();
-                musicTrack.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
-                musicTrack.SoundCount = reader.ReadUInt32();
-                musicTrack.Sounds = new Sound[musicTrack.SoundCount];
-                for (var i = 0; i < musicTrack.SoundCount; i++)
-                {
-                    var sound = new Sound(0);
-                    sound.Unknown_04 = reader.ReadByte();
-                    sound.Unknown_05 = reader.ReadByte();
-                    sound.Conversion = (SoundConversionType)reader.ReadByte();
-                    sound.Unknown_07 = reader.ReadByte();
-                    sound.Source = (SoundSource)reader.ReadByte();
-                    sound.AudioId = reader.ReadUInt32();
-                    sound.AudioLength = reader.ReadUInt32();
-                    sound.AudioType = (SoundType)reader.ReadByte();
-                    musicTrack.Sounds[i] = sound;
-                }
-                musicTrack.TimeParameterCount = reader.ReadUInt32();
-                musicTrack.TimeParameters = new MusicTrackTimeParameter[musicTrack.TimeParameterCount];
-                for (var i = 0; i < musicTrack.TimeParameterCount; i++)
-                {
-                    MusicTrackTimeParameter timeParameter = default;
-                    timeParameter.SubTrackIndex = reader.ReadUInt32();
-                    timeParameter.AudioId = reader.ReadUInt32();
-                    timeParameter.EventId = reader.ReadUInt32();
-                    timeParameter.BeginOffset = reader.ReadDouble();
-                    timeParameter.BeginTrimOffset = reader.ReadDouble();
-                    timeParameter.EndTrimOffset = reader.ReadDouble();
-                    timeParameter.EndOffset = reader.ReadDouble();
-                    musicTrack.TimeParameters[i] = timeParameter;
-                }
-                if (musicTrack.TimeParameterCount > 0)
-                {
-                    musicTrack.SubTrackCount = reader.ReadUInt32();
-                }
-                musicTrack.CurveCount = reader.ReadUInt32();
-                musicTrack.Curves = new MusicTrackCurve[musicTrack.CurveCount];
-                for (var i = 0; i < musicTrack.CurveCount; i++)
-                {
-                    MusicTrackCurve curve = default;
-                    curve.TimeParameterIndex = reader.ReadUInt32();
-                    curve.Type = (MusicFadeCurveType)reader.ReadUInt32();
-                    curve.PointCount = reader.ReadUInt32();
-                    curve.Points = new MusicCurvePoint[curve.PointCount];
-                    for (var j = 0; j < curve.PointCount; j++)
-                    {
-                        MusicCurvePoint fadePoint = default;
-                        fadePoint.X = reader.ReadSingle();
-                        fadePoint.Y = reader.ReadSingle();
-                        fadePoint.FollowingCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        curve.Points[j] = fadePoint;
-                    }
-                    musicTrack.Curves[i] = curve;
-                }
-                musicTrack.Properties = reader.ReadAudioProperties2019();
-                musicTrack.TrackType = (MusicTrackType)reader.ReadByte();
-                if (musicTrack.TrackType == MusicTrackType.Switch)
-                {
-                    MusicSwitchParameters switchParameters = default;
-                    switchParameters.Unknown = reader.ReadByte();
-                    switchParameters.GroupId = reader.ReadUInt32();
-                    switchParameters.DefaultSwitchOrStateId = reader.ReadUInt32();
-                    switchParameters.SubTrackCount = reader.ReadUInt32();
-                    switchParameters.AssociatedSwitchOrStateIds = new uint[switchParameters.SubTrackCount];
-                    for (var i = 0; i < switchParameters.SubTrackCount; i++)
-                    {
-                        switchParameters.AssociatedSwitchOrStateIds[i] = reader.ReadUInt32();
-                    }
-                    switchParameters.FadeOutDuration = reader.ReadUInt32();
-                    switchParameters.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    switchParameters.FadeOutOffset = reader.ReadInt32();
-                    switchParameters.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
-                    switchParameters.ExitSourceAtCueId = reader.ReadUInt32();
-                    switchParameters.FadeInDuration = reader.ReadUInt32();
-                    switchParameters.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    switchParameters.FadeInOffset = reader.ReadInt32();
-                    musicTrack.SwitchParameters = switchParameters;
-                }
-                musicTrack.LookAheadTime = reader.ReadUInt32();
+            using var stream = new MemoryStream(data);
+            return ParseMusicTrack2019(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicTrack;
+        public static MusicTrack ParseMusicTrack2019(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicTrack = new MusicTrack((int)stream.Length);
+            musicTrack.Id = reader.ReadUInt32();
+            musicTrack.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
+            musicTrack.SoundCount = reader.ReadUInt32();
+            musicTrack.Sounds = new Sound[musicTrack.SoundCount];
+            for (var i = 0; i < musicTrack.SoundCount; i++)
+            {
+                var sound = new Sound(0);
+                sound.Unknown_04 = reader.ReadByte();
+                sound.Unknown_05 = reader.ReadByte();
+                sound.Conversion = (SoundConversionType)reader.ReadByte();
+                sound.Unknown_07 = reader.ReadByte();
+                sound.Source = (SoundSource)reader.ReadByte();
+                sound.AudioId = reader.ReadUInt32();
+                sound.AudioLength = reader.ReadUInt32();
+                sound.AudioType = (SoundType)reader.ReadByte();
+                musicTrack.Sounds[i] = sound;
             }
+            musicTrack.TimeParameterCount = reader.ReadUInt32();
+            musicTrack.TimeParameters = new MusicTrackTimeParameter[musicTrack.TimeParameterCount];
+            for (var i = 0; i < musicTrack.TimeParameterCount; i++)
+            {
+                MusicTrackTimeParameter timeParameter = default;
+                timeParameter.SubTrackIndex = reader.ReadUInt32();
+                timeParameter.AudioId = reader.ReadUInt32();
+                timeParameter.EventId = reader.ReadUInt32();
+                timeParameter.BeginOffset = reader.ReadDouble();
+                timeParameter.BeginTrimOffset = reader.ReadDouble();
+                timeParameter.EndTrimOffset = reader.ReadDouble();
+                timeParameter.EndOffset = reader.ReadDouble();
+                musicTrack.TimeParameters[i] = timeParameter;
+            }
+            if (musicTrack.TimeParameterCount > 0)
+            {
+                musicTrack.SubTrackCount = reader.ReadUInt32();
+            }
+            musicTrack.CurveCount = reader.ReadUInt32();
+            musicTrack.Curves = new MusicTrackCurve[musicTrack.CurveCount];
+            for (var i = 0; i < musicTrack.CurveCount; i++)
+            {
+                MusicTrackCurve curve = default;
+                curve.TimeParameterIndex = reader.ReadUInt32();
+                curve.Type = (MusicFadeCurveType)reader.ReadUInt32();
+                curve.PointCount = reader.ReadUInt32();
+                curve.Points = new MusicCurvePoint[curve.PointCount];
+                for (var j = 0; j < curve.PointCount; j++)
+                {
+                    MusicCurvePoint fadePoint = default;
+                    fadePoint.X = reader.ReadSingle();
+                    fadePoint.Y = reader.ReadSingle();
+                    fadePoint.FollowingCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    curve.Points[j] = fadePoint;
+                }
+                musicTrack.Curves[i] = curve;
+            }
+            musicTrack.Properties = reader.ReadAudioProperties2019();
+            musicTrack.TrackType = (MusicTrackType)reader.ReadByte();
+            if (musicTrack.TrackType == MusicTrackType.Switch)
+            {
+                MusicSwitchParameters switchParameters = default;
+                switchParameters.Unknown = reader.ReadByte();
+                switchParameters.GroupId = reader.ReadUInt32();
+                switchParameters.DefaultSwitchOrStateId = reader.ReadUInt32();
+                switchParameters.SubTrackCount = reader.ReadUInt32();
+                switchParameters.AssociatedSwitchOrStateIds = new uint[switchParameters.SubTrackCount];
+                for (var i = 0; i < switchParameters.SubTrackCount; i++)
+                {
+                    switchParameters.AssociatedSwitchOrStateIds[i] = reader.ReadUInt32();
+                }
+                switchParameters.FadeOutDuration = reader.ReadUInt32();
+                switchParameters.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                switchParameters.FadeOutOffset = reader.ReadInt32();
+                switchParameters.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
+                switchParameters.ExitSourceAtCueId = reader.ReadUInt32();
+                switchParameters.FadeInDuration = reader.ReadUInt32();
+                switchParameters.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                switchParameters.FadeInOffset = reader.ReadInt32();
+                musicTrack.SwitchParameters = switchParameters;
+            }
+            musicTrack.LookAheadTime = reader.ReadUInt32();
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicTrack;
         }
 
         public static MusicTrack ParseMusicTrack2021(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicTrack = new MusicTrack(data.Length);
-                musicTrack.Id = reader.ReadUInt32();
-                musicTrack.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
-                musicTrack.SoundCount = reader.ReadUInt32();
-                musicTrack.Sounds = new Sound[musicTrack.SoundCount];
-                for (var i = 0; i < musicTrack.SoundCount; i++)
-                {
-                    var sound = new Sound(0);
-                    sound.Unknown_04 = reader.ReadByte();
-                    sound.Unknown_05 = reader.ReadByte();
-                    sound.Conversion = (SoundConversionType)reader.ReadByte();
-                    sound.Unknown_07 = reader.ReadByte();
-                    sound.Source = (SoundSource)reader.ReadByte();
-                    sound.AudioId = reader.ReadUInt32();
-                    sound.AudioLength = reader.ReadUInt32();
-                    sound.AudioType = (SoundType)reader.ReadByte();
-                    musicTrack.Sounds[i] = sound;
-                }
-                musicTrack.TimeParameterCount = reader.ReadUInt32();
-                musicTrack.TimeParameters = new MusicTrackTimeParameter[musicTrack.TimeParameterCount];
-                for (var i = 0; i < musicTrack.TimeParameterCount; i++)
-                {
-                    MusicTrackTimeParameter timeParameter = default;
-                    timeParameter.SubTrackIndex = reader.ReadUInt32();
-                    timeParameter.AudioId = reader.ReadUInt32();
-                    timeParameter.EventId = reader.ReadUInt32();
-                    timeParameter.BeginOffset = reader.ReadDouble();
-                    timeParameter.BeginTrimOffset = reader.ReadDouble();
-                    timeParameter.EndTrimOffset = reader.ReadDouble();
-                    timeParameter.EndOffset = reader.ReadDouble();
-                    musicTrack.TimeParameters[i] = timeParameter;
-                }
-                if (musicTrack.TimeParameterCount > 0)
-                {
-                    musicTrack.SubTrackCount = reader.ReadUInt32();
-                }
-                musicTrack.CurveCount = reader.ReadUInt32();
-                musicTrack.Curves = new MusicTrackCurve[musicTrack.CurveCount];
-                for (var i = 0; i < musicTrack.CurveCount; i++)
-                {
-                    MusicTrackCurve curve = default;
-                    curve.TimeParameterIndex = reader.ReadUInt32();
-                    curve.Type = (MusicFadeCurveType)reader.ReadUInt32();
-                    curve.PointCount = reader.ReadUInt32();
-                    curve.Points = new MusicCurvePoint[curve.PointCount];
-                    for (var j = 0; j < curve.PointCount; j++)
-                    {
-                        MusicCurvePoint fadePoint = default;
-                        fadePoint.X = reader.ReadSingle();
-                        fadePoint.Y = reader.ReadSingle();
-                        fadePoint.FollowingCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        curve.Points[j] = fadePoint;
-                    }
-                    musicTrack.Curves[i] = curve;
-                }
-                musicTrack.Properties = reader.ReadAudioProperties2021();
-                musicTrack.TrackType = (MusicTrackType)reader.ReadByte();
-                if (musicTrack.TrackType == MusicTrackType.Switch)
-                {
-                    MusicSwitchParameters switchParameters = default;
-                    switchParameters.Unknown = reader.ReadByte();
-                    switchParameters.GroupId = reader.ReadUInt32();
-                    switchParameters.DefaultSwitchOrStateId = reader.ReadUInt32();
-                    switchParameters.SubTrackCount = reader.ReadUInt32();
-                    switchParameters.AssociatedSwitchOrStateIds = new uint[switchParameters.SubTrackCount];
-                    for (var i = 0; i < switchParameters.SubTrackCount; i++)
-                    {
-                        switchParameters.AssociatedSwitchOrStateIds[i] = reader.ReadUInt32();
-                    }
-                    switchParameters.FadeOutDuration = reader.ReadUInt32();
-                    switchParameters.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    switchParameters.FadeOutOffset = reader.ReadInt32();
-                    switchParameters.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
-                    switchParameters.ExitSourceAtCueId = reader.ReadUInt32();
-                    switchParameters.FadeInDuration = reader.ReadUInt32();
-                    switchParameters.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    switchParameters.FadeInOffset = reader.ReadInt32();
-                    musicTrack.SwitchParameters = switchParameters;
-                }
-                musicTrack.LookAheadTime = reader.ReadUInt32();
+            using var stream = new MemoryStream(data);
+            return ParseMusicTrack2021(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicTrack;
+        public static MusicTrack ParseMusicTrack2021(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicTrack = new MusicTrack((int)stream.Length);
+            musicTrack.Id = reader.ReadUInt32();
+            musicTrack.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
+            musicTrack.SoundCount = reader.ReadUInt32();
+            musicTrack.Sounds = new Sound[musicTrack.SoundCount];
+            for (var i = 0; i < musicTrack.SoundCount; i++)
+            {
+                var sound = new Sound(0);
+                sound.Unknown_04 = reader.ReadByte();
+                sound.Unknown_05 = reader.ReadByte();
+                sound.Conversion = (SoundConversionType)reader.ReadByte();
+                sound.Unknown_07 = reader.ReadByte();
+                sound.Source = (SoundSource)reader.ReadByte();
+                sound.AudioId = reader.ReadUInt32();
+                sound.AudioLength = reader.ReadUInt32();
+                sound.AudioType = (SoundType)reader.ReadByte();
+                musicTrack.Sounds[i] = sound;
             }
+            musicTrack.TimeParameterCount = reader.ReadUInt32();
+            musicTrack.TimeParameters = new MusicTrackTimeParameter[musicTrack.TimeParameterCount];
+            for (var i = 0; i < musicTrack.TimeParameterCount; i++)
+            {
+                MusicTrackTimeParameter timeParameter = default;
+                timeParameter.SubTrackIndex = reader.ReadUInt32();
+                timeParameter.AudioId = reader.ReadUInt32();
+                timeParameter.EventId = reader.ReadUInt32();
+                timeParameter.BeginOffset = reader.ReadDouble();
+                timeParameter.BeginTrimOffset = reader.ReadDouble();
+                timeParameter.EndTrimOffset = reader.ReadDouble();
+                timeParameter.EndOffset = reader.ReadDouble();
+                musicTrack.TimeParameters[i] = timeParameter;
+            }
+            if (musicTrack.TimeParameterCount > 0)
+            {
+                musicTrack.SubTrackCount = reader.ReadUInt32();
+            }
+            musicTrack.CurveCount = reader.ReadUInt32();
+            musicTrack.Curves = new MusicTrackCurve[musicTrack.CurveCount];
+            for (var i = 0; i < musicTrack.CurveCount; i++)
+            {
+                MusicTrackCurve curve = default;
+                curve.TimeParameterIndex = reader.ReadUInt32();
+                curve.Type = (MusicFadeCurveType)reader.ReadUInt32();
+                curve.PointCount = reader.ReadUInt32();
+                curve.Points = new MusicCurvePoint[curve.PointCount];
+                for (var j = 0; j < curve.PointCount; j++)
+                {
+                    MusicCurvePoint fadePoint = default;
+                    fadePoint.X = reader.ReadSingle();
+                    fadePoint.Y = reader.ReadSingle();
+                    fadePoint.FollowingCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    curve.Points[j] = fadePoint;
+                }
+                musicTrack.Curves[i] = curve;
+            }
+            musicTrack.Properties = reader.ReadAudioProperties2021();
+            musicTrack.TrackType = (MusicTrackType)reader.ReadByte();
+            if (musicTrack.TrackType == MusicTrackType.Switch)
+            {
+                MusicSwitchParameters switchParameters = default;
+                switchParameters.Unknown = reader.ReadByte();
+                switchParameters.GroupId = reader.ReadUInt32();
+                switchParameters.DefaultSwitchOrStateId = reader.ReadUInt32();
+                switchParameters.SubTrackCount = reader.ReadUInt32();
+                switchParameters.AssociatedSwitchOrStateIds = new uint[switchParameters.SubTrackCount];
+                for (var i = 0; i < switchParameters.SubTrackCount; i++)
+                {
+                    switchParameters.AssociatedSwitchOrStateIds[i] = reader.ReadUInt32();
+                }
+                switchParameters.FadeOutDuration = reader.ReadUInt32();
+                switchParameters.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                switchParameters.FadeOutOffset = reader.ReadInt32();
+                switchParameters.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
+                switchParameters.ExitSourceAtCueId = reader.ReadUInt32();
+                switchParameters.FadeInDuration = reader.ReadUInt32();
+                switchParameters.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                switchParameters.FadeInOffset = reader.ReadInt32();
+                musicTrack.SwitchParameters = switchParameters;
+            }
+            musicTrack.LookAheadTime = reader.ReadUInt32();
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicTrack;
         }
 
         public static MusicTrack ParseMusicTrack2023(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicTrack = new MusicTrack(data.Length);
-                musicTrack.Id = reader.ReadUInt32();
-                musicTrack.MidiBehavior = (MusicMidiBehavior) reader.ReadByte();
-                musicTrack.SoundCount = reader.ReadUInt32();
-                musicTrack.Sounds = new Sound[musicTrack.SoundCount];
-                for (var i = 0; i < musicTrack.SoundCount; i++)
-                {
-                    var sound = new Sound(0);
-                    sound.Unknown_04 = reader.ReadByte();
-                    sound.Unknown_05 = reader.ReadByte();
-                    sound.Conversion = (SoundConversionType) reader.ReadByte();
-                    sound.Unknown_07 = reader.ReadByte();
-                    sound.Source = (SoundSource) reader.ReadByte();
-                    sound.AudioId = reader.ReadUInt32();
-                    sound.AudioLength = reader.ReadUInt32();
-                    sound.AudioType = (SoundType) reader.ReadByte();
-                    musicTrack.Sounds[i] = sound;
-                }
-                musicTrack.TimeParameterCount = reader.ReadUInt32();
-                musicTrack.TimeParameters = new MusicTrackTimeParameter[musicTrack.TimeParameterCount];
-                for (var i = 0; i < musicTrack.TimeParameterCount; i++)
-                {
-                    MusicTrackTimeParameter timeParameter = default;
-                    timeParameter.SubTrackIndex = reader.ReadUInt32();
-                    timeParameter.AudioId = reader.ReadUInt32();
-                    timeParameter.EventId = reader.ReadUInt32();
-                    timeParameter.BeginOffset = reader.ReadDouble();
-                    timeParameter.BeginTrimOffset = reader.ReadDouble();
-                    timeParameter.EndTrimOffset = reader.ReadDouble();
-                    timeParameter.EndOffset = reader.ReadDouble();
-                    musicTrack.TimeParameters[i] = timeParameter;
-                }
-                if (musicTrack.TimeParameterCount > 0)
-                {
-                    musicTrack.SubTrackCount = reader.ReadUInt32();
-                }
-                musicTrack.CurveCount = reader.ReadUInt32();
-                musicTrack.Curves = new MusicTrackCurve[musicTrack.CurveCount];
-                for (var i = 0; i < musicTrack.CurveCount; i++)
-                {
-                    MusicTrackCurve curve = default;
-                    curve.TimeParameterIndex = reader.ReadUInt32();
-                    curve.Type = (MusicFadeCurveType) reader.ReadUInt32();
-                    curve.PointCount = reader.ReadUInt32();
-                    curve.Points = new MusicCurvePoint[curve.PointCount];
-                    for (var j = 0; j < curve.PointCount; j++)
-                    {
-                        MusicCurvePoint fadePoint = default;
-                        fadePoint.X = reader.ReadSingle();
-                        fadePoint.Y = reader.ReadSingle();
-                        fadePoint.FollowingCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
-                        curve.Points[j] = fadePoint;
-                    }
-                    musicTrack.Curves[i] = curve;
-                }
-                musicTrack.Properties = reader.ReadAudioProperties2023();
-                musicTrack.TrackType = (MusicTrackType) reader.ReadByte();
-                if (musicTrack.TrackType == MusicTrackType.Switch)
-                {
-                    MusicSwitchParameters switchParameters = default;
-                    switchParameters.Unknown = reader.ReadByte();
-                    switchParameters.GroupId = reader.ReadUInt32();
-                    switchParameters.DefaultSwitchOrStateId = reader.ReadUInt32();
-                    switchParameters.SubTrackCount = reader.ReadUInt32();
-                    switchParameters.AssociatedSwitchOrStateIds = new uint[switchParameters.SubTrackCount];
-                    for (var i = 0; i < switchParameters.SubTrackCount; i++)
-                    {
-                        switchParameters.AssociatedSwitchOrStateIds[i] = reader.ReadUInt32();
-                    }
-                    switchParameters.FadeOutDuration = reader.ReadUInt32();
-                    switchParameters.FadeOutCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
-                    switchParameters.FadeOutOffset = reader.ReadInt32();
-                    switchParameters.ExitSourceAt = (MusicKeyPointByte) reader.ReadUInt32();
-                    switchParameters.ExitSourceAtCueId = reader.ReadUInt32();
-                    switchParameters.FadeInDuration = reader.ReadUInt32();
-                    switchParameters.FadeInCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
-                    switchParameters.FadeInOffset = reader.ReadInt32();
-                    musicTrack.SwitchParameters = switchParameters;
-                }
-                musicTrack.LookAheadTime = reader.ReadUInt32();
+            using var stream = new MemoryStream(data);
+            return ParseMusicTrack2023(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicTrack;
+        public static MusicTrack ParseMusicTrack2023(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicTrack = new MusicTrack((int)stream.Length);
+            musicTrack.Id = reader.ReadUInt32();
+            musicTrack.MidiBehavior = (MusicMidiBehavior) reader.ReadByte();
+            musicTrack.SoundCount = reader.ReadUInt32();
+            musicTrack.Sounds = new Sound[musicTrack.SoundCount];
+            for (var i = 0; i < musicTrack.SoundCount; i++)
+            {
+                var sound = new Sound(0);
+                sound.Unknown_04 = reader.ReadByte();
+                sound.Unknown_05 = reader.ReadByte();
+                sound.Conversion = (SoundConversionType) reader.ReadByte();
+                sound.Unknown_07 = reader.ReadByte();
+                sound.Source = (SoundSource) reader.ReadByte();
+                sound.AudioId = reader.ReadUInt32();
+                sound.AudioLength = reader.ReadUInt32();
+                sound.AudioType = (SoundType) reader.ReadByte();
+                musicTrack.Sounds[i] = sound;
             }
+            musicTrack.TimeParameterCount = reader.ReadUInt32();
+            musicTrack.TimeParameters = new MusicTrackTimeParameter[musicTrack.TimeParameterCount];
+            for (var i = 0; i < musicTrack.TimeParameterCount; i++)
+            {
+                MusicTrackTimeParameter timeParameter = default;
+                timeParameter.SubTrackIndex = reader.ReadUInt32();
+                timeParameter.AudioId = reader.ReadUInt32();
+                timeParameter.EventId = reader.ReadUInt32();
+                timeParameter.BeginOffset = reader.ReadDouble();
+                timeParameter.BeginTrimOffset = reader.ReadDouble();
+                timeParameter.EndTrimOffset = reader.ReadDouble();
+                timeParameter.EndOffset = reader.ReadDouble();
+                musicTrack.TimeParameters[i] = timeParameter;
+            }
+            if (musicTrack.TimeParameterCount > 0)
+            {
+                musicTrack.SubTrackCount = reader.ReadUInt32();
+            }
+            musicTrack.CurveCount = reader.ReadUInt32();
+            musicTrack.Curves = new MusicTrackCurve[musicTrack.CurveCount];
+            for (var i = 0; i < musicTrack.CurveCount; i++)
+            {
+                MusicTrackCurve curve = default;
+                curve.TimeParameterIndex = reader.ReadUInt32();
+                curve.Type = (MusicFadeCurveType) reader.ReadUInt32();
+                curve.PointCount = reader.ReadUInt32();
+                curve.Points = new MusicCurvePoint[curve.PointCount];
+                for (var j = 0; j < curve.PointCount; j++)
+                {
+                    MusicCurvePoint fadePoint = default;
+                    fadePoint.X = reader.ReadSingle();
+                    fadePoint.Y = reader.ReadSingle();
+                    fadePoint.FollowingCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
+                    curve.Points[j] = fadePoint;
+                }
+                musicTrack.Curves[i] = curve;
+            }
+            musicTrack.Properties = reader.ReadAudioProperties2023();
+            musicTrack.TrackType = (MusicTrackType) reader.ReadByte();
+            if (musicTrack.TrackType == MusicTrackType.Switch)
+            {
+                MusicSwitchParameters switchParameters = default;
+                switchParameters.Unknown = reader.ReadByte();
+                switchParameters.GroupId = reader.ReadUInt32();
+                switchParameters.DefaultSwitchOrStateId = reader.ReadUInt32();
+                switchParameters.SubTrackCount = reader.ReadUInt32();
+                switchParameters.AssociatedSwitchOrStateIds = new uint[switchParameters.SubTrackCount];
+                for (var i = 0; i < switchParameters.SubTrackCount; i++)
+                {
+                    switchParameters.AssociatedSwitchOrStateIds[i] = reader.ReadUInt32();
+                }
+                switchParameters.FadeOutDuration = reader.ReadUInt32();
+                switchParameters.FadeOutCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
+                switchParameters.FadeOutOffset = reader.ReadInt32();
+                switchParameters.ExitSourceAt = (MusicKeyPointByte) reader.ReadUInt32();
+                switchParameters.ExitSourceAtCueId = reader.ReadUInt32();
+                switchParameters.FadeInDuration = reader.ReadUInt32();
+                switchParameters.FadeInCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
+                switchParameters.FadeInOffset = reader.ReadInt32();
+                musicTrack.SwitchParameters = switchParameters;
+            }
+            musicTrack.LookAheadTime = reader.ReadUInt32();
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicTrack;
         }
 
         public static Event ParseEvent(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var @event = new Event(data.Length);
-                @event.Id = reader.ReadUInt32();
-                @event.ActionCount = reader.ReadUInt32();
-                @event.ActionIds = new uint[@event.ActionCount];
-                for (var i = 0; i < @event.ActionCount; i++)
-                {
-                    @event.ActionIds[i] = reader.ReadUInt32();
-                }
+            using var stream = new MemoryStream(data);
+            return ParseEvent(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return @event;
+        public static Event ParseEvent(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var @event = new Event((int)stream.Length);
+            @event.Id = reader.ReadUInt32();
+            @event.ActionCount = reader.ReadUInt32();
+            @event.ActionIds = new uint[@event.ActionCount];
+            for (var i = 0; i < @event.ActionCount; i++)
+            {
+                @event.ActionIds[i] = reader.ReadUInt32();
             }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return @event;
         }
 
         public static Event ParseEvent2019(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var @event = new Event(data.Length);
-                @event.Id = reader.ReadUInt32();
-                @event.ActionCount = reader.ReadByte();
-                @event.ActionIds = new uint[@event.ActionCount];
-                for (var i = 0; i < @event.ActionCount; i++)
-                {
-                    @event.ActionIds[i] = reader.ReadUInt32();
-                }
+            using var stream = new MemoryStream(data);
+            return ParseEvent2019(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return @event;
+        public static Event ParseEvent2019(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var @event = new Event((int)stream.Length);
+            @event.Id = reader.ReadUInt32();
+            @event.ActionCount = reader.ReadByte();
+            @event.ActionIds = new uint[@event.ActionCount];
+            for (var i = 0; i < @event.ActionCount; i++)
+            {
+                @event.ActionIds[i] = reader.ReadUInt32();
             }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return @event;
         }
 
         public static EventAction ParseEventAction(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
+            using var stream = new MemoryStream(data);
+            return ParseEventAction(stream);
+        }
+
+        public static EventAction ParseEventAction(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var eventAction = new EventAction((int)stream.Length);
+            eventAction.Id = reader.ReadUInt32();
+            eventAction.Scope = (EventActionScope)reader.ReadByte();
+            eventAction.ActionType = (EventActionType)reader.ReadByte();
+            eventAction.ObjectId = reader.ReadUInt32();
+            eventAction.ObjectId2 = reader.ReadByte();
+            eventAction.ParameterCount = reader.ReadByte();
+            eventAction.ParameterTypes = new AudioParameterType[eventAction.ParameterCount];
+            for (var i = 0; i < eventAction.ParameterCount; i++)
             {
-                var eventAction = new EventAction(data.Length);
-                eventAction.Id = reader.ReadUInt32();
-                eventAction.Scope = (EventActionScope)reader.ReadByte();
-                eventAction.ActionType = (EventActionType)reader.ReadByte();
-                eventAction.ObjectId = reader.ReadUInt32();
-                eventAction.ObjectId2 = reader.ReadByte();
-                eventAction.ParameterCount = reader.ReadByte();
-                eventAction.ParameterTypes = new AudioParameterType[eventAction.ParameterCount];
-                for (var i = 0; i < eventAction.ParameterCount; i++)
-                {
-                    eventAction.ParameterTypes[i] = (AudioParameterType)reader.ReadByte();
-                }
-                eventAction.ParameterValues = new int[eventAction.ParameterCount];
-                for (var i = 0; i < eventAction.ParameterCount; i++)
-                {
-                    eventAction.ParameterValues[i] = reader.ReadInt32();
-                }
-                eventAction.ParameterPairCount = reader.ReadByte();
-                eventAction.ParameterPairTypes = new byte[eventAction.ParameterPairCount];
-                for (var i = 0; i < eventAction.ParameterPairCount; i++)
-                {
-                    eventAction.ParameterPairTypes[i] = reader.ReadByte();
-                }
-                eventAction.ParameterPairValues = new AudioParameterPair[eventAction.ParameterPairCount];
-                for (var i = 0; i < eventAction.ParameterPairCount; i++)
-                {
-                    AudioParameterPair audioParameterPair = default;
-                    audioParameterPair.Parameter_1 = reader.ReadSingle();
-                    audioParameterPair.Parameter_2 = reader.ReadSingle();
-                    eventAction.ParameterPairValues[i] = audioParameterPair;
-                }
-
-
-                // Read custom settings
-                if (eventAction.ActionType.HasSettings())
-                {
-                    EventActionSettings settings = null;
-                    switch (eventAction.ActionType)
-                    {
-                        case EventActionType.Stop:
-                            var stop = new EventActionStopSettings();
-                            stop.FadeOutCurve = (AudioCurveShapeByte) reader.ReadByte();
-                            stop.Flag = reader.ReadByte();
-                            reader.ReadEventActionExceptions(stop);
-                            settings = stop;
-                            break;
-                        case EventActionType.Pause:
-                            var pause = new EventActionPauseSettings();
-                            pause.FadeOutCurve = (AudioCurveShapeByte) reader.ReadByte();
-                            pause.Flag = reader.ReadByte();
-                            reader.ReadEventActionExceptions(pause);
-                            settings = pause;
-                            break;
-                        case EventActionType.Resume:
-                            var resume = new EventActionResumeSettings();
-                            resume.FadeInCurve = (AudioCurveShapeByte) reader.ReadByte();
-                            resume.Flag = reader.ReadByte();
-                            reader.ReadEventActionExceptions(resume);
-                            settings = resume;
-                            break;
-                        case EventActionType.Play:
-                            var play = new EventActionPlaySettings();
-                            play.FadeInCurve = (AudioCurveShapeByte) reader.ReadByte();
-                            play.TargetSoundBankId = reader.ReadUInt32();
-                            settings = play;
-                            break;
-                        case EventActionType.Seek:
-                            var seek = new EventActionSeekSettings();
-                            seek.SeekType = (EventActionSeekType) reader.ReadByte();
-                            seek.Seek = reader.ReadSingle();
-                            seek.Unknown_0 = reader.ReadUInt32();
-                            seek.Unknown_1 = reader.ReadUInt32();
-                            seek.SeekToNearestMarker = reader.ReadBoolean();
-                            settings = seek;
-                            break;
-                    }
-                    eventAction.Settings = settings;
-                }
-
-                // FIXME: we don't fully understand Play EventAction, will trip the assert
-                //Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return eventAction;
+                eventAction.ParameterTypes[i] = (AudioParameterType)reader.ReadByte();
             }
+            eventAction.ParameterValues = new int[eventAction.ParameterCount];
+            for (var i = 0; i < eventAction.ParameterCount; i++)
+            {
+                eventAction.ParameterValues[i] = reader.ReadInt32();
+            }
+            eventAction.ParameterPairCount = reader.ReadByte();
+            eventAction.ParameterPairTypes = new byte[eventAction.ParameterPairCount];
+            for (var i = 0; i < eventAction.ParameterPairCount; i++)
+            {
+                eventAction.ParameterPairTypes[i] = reader.ReadByte();
+            }
+            eventAction.ParameterPairValues = new AudioParameterPair[eventAction.ParameterPairCount];
+            for (var i = 0; i < eventAction.ParameterPairCount; i++)
+            {
+                AudioParameterPair audioParameterPair = default;
+                audioParameterPair.Parameter_1 = reader.ReadSingle();
+                audioParameterPair.Parameter_2 = reader.ReadSingle();
+                eventAction.ParameterPairValues[i] = audioParameterPair;
+            }
+
+
+            // Read custom settings
+            if (eventAction.ActionType.HasSettings())
+            {
+                EventActionSettings settings = null;
+                switch (eventAction.ActionType)
+                {
+                    case EventActionType.Stop:
+                        var stop = new EventActionStopSettings();
+                        stop.FadeOutCurve = (AudioCurveShapeByte) reader.ReadByte();
+                        stop.Flag = reader.ReadByte();
+                        reader.ReadEventActionExceptions(stop);
+                        settings = stop;
+                        break;
+                    case EventActionType.Pause:
+                        var pause = new EventActionPauseSettings();
+                        pause.FadeOutCurve = (AudioCurveShapeByte) reader.ReadByte();
+                        pause.Flag = reader.ReadByte();
+                        reader.ReadEventActionExceptions(pause);
+                        settings = pause;
+                        break;
+                    case EventActionType.Resume:
+                        var resume = new EventActionResumeSettings();
+                        resume.FadeInCurve = (AudioCurveShapeByte) reader.ReadByte();
+                        resume.Flag = reader.ReadByte();
+                        reader.ReadEventActionExceptions(resume);
+                        settings = resume;
+                        break;
+                    case EventActionType.Play:
+                        var play = new EventActionPlaySettings();
+                        play.FadeInCurve = (AudioCurveShapeByte) reader.ReadByte();
+                        play.TargetSoundBankId = reader.ReadUInt32();
+                        settings = play;
+                        break;
+                    case EventActionType.Seek:
+                        var seek = new EventActionSeekSettings();
+                        seek.SeekType = (EventActionSeekType) reader.ReadByte();
+                        seek.Seek = reader.ReadSingle();
+                        seek.Unknown_0 = reader.ReadUInt32();
+                        seek.Unknown_1 = reader.ReadUInt32();
+                        seek.SeekToNearestMarker = reader.ReadBoolean();
+                        settings = seek;
+                        break;
+                }
+                eventAction.Settings = settings;
+            }
+
+            // FIXME: we don't fully understand Play EventAction, will trip the assert
+            //Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return eventAction;
         }
 
         public static Settings ParseSettings(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var settings = new Settings(data.Length);
-                settings.Id = reader.ReadUInt32();
-                settings.ParameterCount = reader.ReadByte();
-                settings.ParameterTypes = new AudioParameterType[settings.ParameterCount];
-                for (var i = 0; i < settings.ParameterCount; i++)
-                {
-                    settings.ParameterTypes[i] = (AudioParameterType)reader.ReadByte();
-                }
-                settings.ParameterValues = new float[settings.ParameterCount];
-                for (var i = 0; i < settings.ParameterCount; i++)
-                {
-                    settings.ParameterValues[i] = reader.ReadSingle();
-                }
+            using var stream = new MemoryStream(data);
+            return ParseSettings(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return settings;
+        public static Settings ParseSettings(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var settings = new Settings((int)stream.Length);
+            settings.Id = reader.ReadUInt32();
+            settings.ParameterCount = reader.ReadByte();
+            settings.ParameterTypes = new AudioParameterType[settings.ParameterCount];
+            for (var i = 0; i < settings.ParameterCount; i++)
+            {
+                settings.ParameterTypes[i] = (AudioParameterType)reader.ReadByte();
             }
+            settings.ParameterValues = new float[settings.ParameterCount];
+            for (var i = 0; i < settings.ParameterCount; i++)
+            {
+                settings.ParameterValues[i] = reader.ReadSingle();
+            }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return settings;
         }
 
         public static Unknown ParseUnknown(byte type, byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var unknown = new Unknown((HIRCObjectType)type, data.Length);
-                unknown.Id = reader.ReadUInt32();
-                unknown.Blob = reader.ReadBytes(data.Length - 4);
+            using var stream = new MemoryStream(data);
+            return ParseUnknown(type, stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return unknown;
-            }
+        public static Unknown ParseUnknown(byte type, Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var unknown = new Unknown((HIRCObjectType)type, (int)stream.Length);
+            unknown.Id = reader.ReadUInt32();
+            unknown.Blob = reader.ReadBytes((int)stream.Length - 4);
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return unknown;
         }
 
         public static MusicPlaylistContainer ParseMusicPlaylistContainer2013(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicPlaylistContainer = new MusicPlaylistContainer(data.Length);
-                musicPlaylistContainer.Id = reader.ReadUInt32();
-                musicPlaylistContainer.Properties = reader.ReadAudioProperties2013();
-                musicPlaylistContainer.ChildCount = reader.ReadUInt32();
-                musicPlaylistContainer.ChildIds = new uint[musicPlaylistContainer.ChildCount];
-                for (var i = 0; i < musicPlaylistContainer.ChildCount; i++)
-                {
-                    musicPlaylistContainer.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicPlaylistContainer.GridPeriodTime = reader.ReadDouble();
-                musicPlaylistContainer.GridOffsetTime = reader.ReadDouble();
-                musicPlaylistContainer.Tempo = reader.ReadSingle();
-                musicPlaylistContainer.TimeSignatureUpper = reader.ReadByte();
-                musicPlaylistContainer.TimeSignatureLower = reader.ReadByte();
-                musicPlaylistContainer.Unknown_1 = reader.ReadByte();
-                musicPlaylistContainer.StingerCount = reader.ReadUInt32();
-                musicPlaylistContainer.Stingers = new MusicStinger[musicPlaylistContainer.StingerCount];
-                for (var i = 0; i < musicPlaylistContainer.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadBoolean();
-                    musicPlaylistContainer.Stingers[i] = stinger;
-                }
-                musicPlaylistContainer.TransitionCount = reader.ReadUInt32();
-                musicPlaylistContainer.Transitions = new MusicTransition[musicPlaylistContainer.TransitionCount];
-                for (var i = 0; i < musicPlaylistContainer.TransitionCount; i++)
-                {
-                    MusicTransition transition = default;
-                    transition.SourceIdCount = reader.ReadUInt32();
-                    transition.SourceIds = new uint[transition.SourceIdCount];
-                    for (var j = 0; j < transition.SourceIdCount; j++)
-                    {
-                        transition.SourceIds[j] = reader.ReadUInt32();
-                    }
-                    transition.DestinationIdCount = reader.ReadUInt32();
-                    transition.DestinationIds = new uint[transition.DestinationIdCount];
-                    for (var j = 0; j < transition.DestinationIdCount; j++)
-                    {
-                        transition.DestinationIds[j] = reader.ReadUInt32();
-                    }
-                    transition.FadeOutDuration = reader.ReadUInt32();
-                    transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeOutOffset = reader.ReadInt32();
-                    transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
-                    transition.ExitSourceAtCueId = reader.ReadUInt32();
-                    transition.PlayPostExit = reader.ReadByte() == 0xFF;
-                    transition.FadeInDuration = reader.ReadUInt32();
-                    transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeInOffset = reader.ReadInt32();
-                    transition.CustomCueFilterId = reader.ReadUInt32();
-                    transition.JumpToPlaylistItemId = reader.ReadUInt32();
-                    transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt16();
-                    transition.PlayPreEntry = reader.ReadByte() == 0xFF;
-                    transition.MatchSourceCueName = reader.ReadBoolean();
-                    transition.UseTransitionSegment = reader.ReadBoolean();
-                    if (transition.UseTransitionSegment)
-                    {
-                        transition.TransitionSegmentId = reader.ReadUInt32();
-                        transition.TransitionFadeInDuration = reader.ReadUInt32();
-                        transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeInOffset = reader.ReadInt32();
-                        transition.TransitionFadeOutDuration = reader.ReadUInt32();
-                        transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeOutOffset = reader.ReadInt32();
-                        transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
-                        transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
-                    }
-                    musicPlaylistContainer.Transitions[i] = transition;
-                }
-                musicPlaylistContainer.PlaylistElementCount = reader.ReadUInt32();
-                musicPlaylistContainer.Playlist = reader.ReadPlaylist2013();
+            using var stream = new MemoryStream(data);
+            return ParseMusicPlaylistContainer2013(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicPlaylistContainer;
+        public static MusicPlaylistContainer ParseMusicPlaylistContainer2013(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicPlaylistContainer = new MusicPlaylistContainer((int)stream.Length);
+            musicPlaylistContainer.Id = reader.ReadUInt32();
+            musicPlaylistContainer.Properties = reader.ReadAudioProperties2013();
+            musicPlaylistContainer.ChildCount = reader.ReadUInt32();
+            musicPlaylistContainer.ChildIds = new uint[musicPlaylistContainer.ChildCount];
+            for (var i = 0; i < musicPlaylistContainer.ChildCount; i++)
+            {
+                musicPlaylistContainer.ChildIds[i] = reader.ReadUInt32();
             }
+            musicPlaylistContainer.GridPeriodTime = reader.ReadDouble();
+            musicPlaylistContainer.GridOffsetTime = reader.ReadDouble();
+            musicPlaylistContainer.Tempo = reader.ReadSingle();
+            musicPlaylistContainer.TimeSignatureUpper = reader.ReadByte();
+            musicPlaylistContainer.TimeSignatureLower = reader.ReadByte();
+            musicPlaylistContainer.Unknown_1 = reader.ReadByte();
+            musicPlaylistContainer.StingerCount = reader.ReadUInt32();
+            musicPlaylistContainer.Stingers = new MusicStinger[musicPlaylistContainer.StingerCount];
+            for (var i = 0; i < musicPlaylistContainer.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadBoolean();
+                musicPlaylistContainer.Stingers[i] = stinger;
+            }
+            musicPlaylistContainer.TransitionCount = reader.ReadUInt32();
+            musicPlaylistContainer.Transitions = new MusicTransition[musicPlaylistContainer.TransitionCount];
+            for (var i = 0; i < musicPlaylistContainer.TransitionCount; i++)
+            {
+                MusicTransition transition = default;
+                transition.SourceIdCount = reader.ReadUInt32();
+                transition.SourceIds = new uint[transition.SourceIdCount];
+                for (var j = 0; j < transition.SourceIdCount; j++)
+                {
+                    transition.SourceIds[j] = reader.ReadUInt32();
+                }
+                transition.DestinationIdCount = reader.ReadUInt32();
+                transition.DestinationIds = new uint[transition.DestinationIdCount];
+                for (var j = 0; j < transition.DestinationIdCount; j++)
+                {
+                    transition.DestinationIds[j] = reader.ReadUInt32();
+                }
+                transition.FadeOutDuration = reader.ReadUInt32();
+                transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeOutOffset = reader.ReadInt32();
+                transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
+                transition.ExitSourceAtCueId = reader.ReadUInt32();
+                transition.PlayPostExit = reader.ReadByte() == 0xFF;
+                transition.FadeInDuration = reader.ReadUInt32();
+                transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeInOffset = reader.ReadInt32();
+                transition.CustomCueFilterId = reader.ReadUInt32();
+                transition.JumpToPlaylistItemId = reader.ReadUInt32();
+                transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt16();
+                transition.PlayPreEntry = reader.ReadByte() == 0xFF;
+                transition.MatchSourceCueName = reader.ReadBoolean();
+                transition.UseTransitionSegment = reader.ReadBoolean();
+                if (transition.UseTransitionSegment)
+                {
+                    transition.TransitionSegmentId = reader.ReadUInt32();
+                    transition.TransitionFadeInDuration = reader.ReadUInt32();
+                    transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeInOffset = reader.ReadInt32();
+                    transition.TransitionFadeOutDuration = reader.ReadUInt32();
+                    transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeOutOffset = reader.ReadInt32();
+                    transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
+                    transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
+                }
+                musicPlaylistContainer.Transitions[i] = transition;
+            }
+            musicPlaylistContainer.PlaylistElementCount = reader.ReadUInt32();
+            musicPlaylistContainer.Playlist = reader.ReadPlaylist2013();
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicPlaylistContainer;
         }
 
         public static MusicPlaylistContainer ParseMusicPlaylistContainer(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicPlaylistContainer = new MusicPlaylistContainer(data.Length);
-                musicPlaylistContainer.Id = reader.ReadUInt32();
-                musicPlaylistContainer.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
-                musicPlaylistContainer.Properties = reader.ReadAudioProperties();
-                musicPlaylistContainer.ChildCount = reader.ReadUInt32();
-                musicPlaylistContainer.ChildIds = new uint[musicPlaylistContainer.ChildCount];
-                for (var i = 0; i < musicPlaylistContainer.ChildCount; i++)
-                {
-                    musicPlaylistContainer.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicPlaylistContainer.GridPeriodTime = reader.ReadDouble();
-                musicPlaylistContainer.GridOffsetTime = reader.ReadDouble();
-                musicPlaylistContainer.Tempo = reader.ReadSingle();
-                musicPlaylistContainer.TimeSignatureUpper = reader.ReadByte();
-                musicPlaylistContainer.TimeSignatureLower = reader.ReadByte();
-                musicPlaylistContainer.Unknown_1 = reader.ReadByte();
-                musicPlaylistContainer.StingerCount = reader.ReadUInt32();
-                musicPlaylistContainer.Stingers = new MusicStinger[musicPlaylistContainer.StingerCount];
-                for (var i = 0; i < musicPlaylistContainer.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadBoolean();
-                    musicPlaylistContainer.Stingers[i] = stinger;
-                }
-                musicPlaylistContainer.TransitionCount = reader.ReadUInt32();
-                musicPlaylistContainer.Transitions = new MusicTransition[musicPlaylistContainer.TransitionCount];
-                for (var i = 0; i < musicPlaylistContainer.TransitionCount; i++)
-                {
-                    MusicTransition transition = default;
-                    transition.SourceIdCount = reader.ReadUInt32();
-                    transition.SourceIds = new uint[transition.SourceIdCount];
-                    for (var j = 0; j < transition.SourceIdCount; j++)
-                    {
-                        transition.SourceIds[j] = reader.ReadUInt32();
-                    }
-                    transition.DestinationIdCount = reader.ReadUInt32();
-                    transition.DestinationIds = new uint[transition.DestinationIdCount];
-                    for (var j = 0; j < transition.DestinationIdCount; j++)
-                    {
-                        transition.DestinationIds[j] = reader.ReadUInt32();
-                    }
-                    transition.FadeOutDuration = reader.ReadUInt32();
-                    transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeOutOffset = reader.ReadInt32();
-                    transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
-                    transition.ExitSourceAtCueId = reader.ReadUInt32();
-                    transition.PlayPostExit = reader.ReadByte() == 0xFF;
-                    transition.FadeInDuration = reader.ReadUInt32();
-                    transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeInOffset = reader.ReadInt32();
-                    transition.CustomCueFilterId = reader.ReadUInt32();
-                    transition.JumpToPlaylistItemId = reader.ReadUInt32();
-                    transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt16();
-                    transition.PlayPreEntry = reader.ReadByte() == 0xFF;
-                    transition.MatchSourceCueName = reader.ReadBoolean();
-                    transition.UseTransitionSegment = reader.ReadBoolean();
-                    if (transition.UseTransitionSegment)
-                    {
-                        transition.TransitionSegmentId = reader.ReadUInt32();
-                        transition.TransitionFadeInDuration = reader.ReadUInt32();
-                        transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeInOffset = reader.ReadInt32();
-                        transition.TransitionFadeOutDuration = reader.ReadUInt32();
-                        transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeOutOffset = reader.ReadInt32();
-                        transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
-                        transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
-                    }
-                    musicPlaylistContainer.Transitions[i] = transition;
-                }
-                musicPlaylistContainer.PlaylistElementCount = reader.ReadUInt32();
-                musicPlaylistContainer.Playlist = reader.ReadPlaylist();
+            using var stream = new MemoryStream(data);
+            return ParseMusicPlaylistContainer(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicPlaylistContainer;
+        public static MusicPlaylistContainer ParseMusicPlaylistContainer(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicPlaylistContainer = new MusicPlaylistContainer((int)stream.Length);
+            musicPlaylistContainer.Id = reader.ReadUInt32();
+            musicPlaylistContainer.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
+            musicPlaylistContainer.Properties = reader.ReadAudioProperties();
+            musicPlaylistContainer.ChildCount = reader.ReadUInt32();
+            musicPlaylistContainer.ChildIds = new uint[musicPlaylistContainer.ChildCount];
+            for (var i = 0; i < musicPlaylistContainer.ChildCount; i++)
+            {
+                musicPlaylistContainer.ChildIds[i] = reader.ReadUInt32();
             }
+            musicPlaylistContainer.GridPeriodTime = reader.ReadDouble();
+            musicPlaylistContainer.GridOffsetTime = reader.ReadDouble();
+            musicPlaylistContainer.Tempo = reader.ReadSingle();
+            musicPlaylistContainer.TimeSignatureUpper = reader.ReadByte();
+            musicPlaylistContainer.TimeSignatureLower = reader.ReadByte();
+            musicPlaylistContainer.Unknown_1 = reader.ReadByte();
+            musicPlaylistContainer.StingerCount = reader.ReadUInt32();
+            musicPlaylistContainer.Stingers = new MusicStinger[musicPlaylistContainer.StingerCount];
+            for (var i = 0; i < musicPlaylistContainer.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadBoolean();
+                musicPlaylistContainer.Stingers[i] = stinger;
+            }
+            musicPlaylistContainer.TransitionCount = reader.ReadUInt32();
+            musicPlaylistContainer.Transitions = new MusicTransition[musicPlaylistContainer.TransitionCount];
+            for (var i = 0; i < musicPlaylistContainer.TransitionCount; i++)
+            {
+                MusicTransition transition = default;
+                transition.SourceIdCount = reader.ReadUInt32();
+                transition.SourceIds = new uint[transition.SourceIdCount];
+                for (var j = 0; j < transition.SourceIdCount; j++)
+                {
+                    transition.SourceIds[j] = reader.ReadUInt32();
+                }
+                transition.DestinationIdCount = reader.ReadUInt32();
+                transition.DestinationIds = new uint[transition.DestinationIdCount];
+                for (var j = 0; j < transition.DestinationIdCount; j++)
+                {
+                    transition.DestinationIds[j] = reader.ReadUInt32();
+                }
+                transition.FadeOutDuration = reader.ReadUInt32();
+                transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeOutOffset = reader.ReadInt32();
+                transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
+                transition.ExitSourceAtCueId = reader.ReadUInt32();
+                transition.PlayPostExit = reader.ReadByte() == 0xFF;
+                transition.FadeInDuration = reader.ReadUInt32();
+                transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeInOffset = reader.ReadInt32();
+                transition.CustomCueFilterId = reader.ReadUInt32();
+                transition.JumpToPlaylistItemId = reader.ReadUInt32();
+                transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt16();
+                transition.PlayPreEntry = reader.ReadByte() == 0xFF;
+                transition.MatchSourceCueName = reader.ReadBoolean();
+                transition.UseTransitionSegment = reader.ReadBoolean();
+                if (transition.UseTransitionSegment)
+                {
+                    transition.TransitionSegmentId = reader.ReadUInt32();
+                    transition.TransitionFadeInDuration = reader.ReadUInt32();
+                    transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeInOffset = reader.ReadInt32();
+                    transition.TransitionFadeOutDuration = reader.ReadUInt32();
+                    transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeOutOffset = reader.ReadInt32();
+                    transition.PlayTransitionPreEntry = reader.ReadByte() == 0xFF;
+                    transition.PlayTransitionPostExit = reader.ReadByte() == 0xFF;
+                }
+                musicPlaylistContainer.Transitions[i] = transition;
+            }
+            musicPlaylistContainer.PlaylistElementCount = reader.ReadUInt32();
+            musicPlaylistContainer.Playlist = reader.ReadPlaylist();
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicPlaylistContainer;
         }
         
         public static MusicPlaylistContainer ParseMusicPlaylistContainer2019(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicPlaylistContainer = new MusicPlaylistContainer(data.Length);
-                musicPlaylistContainer.Id = reader.ReadUInt32();
-                musicPlaylistContainer.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
-                musicPlaylistContainer.Properties = reader.ReadAudioProperties2019();
-                musicPlaylistContainer.ChildCount = reader.ReadUInt32();
-                musicPlaylistContainer.ChildIds = new uint[musicPlaylistContainer.ChildCount];
-                for (var i = 0; i < musicPlaylistContainer.ChildCount; i++)
-                {
-                    musicPlaylistContainer.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicPlaylistContainer.GridPeriodTime = reader.ReadDouble();
-                musicPlaylistContainer.GridOffsetTime = reader.ReadDouble();
-                musicPlaylistContainer.Tempo = reader.ReadSingle();
-                musicPlaylistContainer.TimeSignatureUpper = reader.ReadByte();
-                musicPlaylistContainer.TimeSignatureLower = reader.ReadByte();
-                musicPlaylistContainer.Unknown_1 = reader.ReadByte();
-                musicPlaylistContainer.StingerCount = reader.ReadUInt32();
-                musicPlaylistContainer.Stingers = new MusicStinger[musicPlaylistContainer.StingerCount];
-                for (var i = 0; i < musicPlaylistContainer.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadBoolean();
-                    musicPlaylistContainer.Stingers[i] = stinger;
-                }
-                musicPlaylistContainer.TransitionCount = reader.ReadUInt32();
-                musicPlaylistContainer.Transitions = new MusicTransition[musicPlaylistContainer.TransitionCount];
-                for (var i = 0; i < musicPlaylistContainer.TransitionCount; i++)
-                {
-                    MusicTransition transition = default;
-                    transition.SourceIdCount = reader.ReadUInt32();
-                    transition.SourceIds = new uint[transition.SourceIdCount];
-                    for (var j = 0; j < transition.SourceIdCount; j++)
-                    {
-                        transition.SourceIds[j] = reader.ReadUInt32();
-                    }
-                    transition.DestinationIdCount = reader.ReadUInt32();
-                    transition.DestinationIds = new uint[transition.DestinationIdCount];
-                    for (var j = 0; j < transition.DestinationIdCount; j++)
-                    {
-                        transition.DestinationIds[j] = reader.ReadUInt32();
-                    }
-                    transition.FadeOutDuration = reader.ReadUInt32();
-                    transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeOutOffset = reader.ReadInt32();
-                    transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
-                    transition.ExitSourceAtCueId = reader.ReadUInt32();
-                    transition.PlayPostExit = reader.ReadBoolean();
-                    transition.FadeInDuration = reader.ReadUInt32();
-                    transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeInOffset = reader.ReadInt32();
-                    transition.CustomCueFilterId = reader.ReadUInt32();
-                    transition.JumpToPlaylistItemId = reader.ReadUInt32();
-                    // eJumpToType, eEntryType
-                    transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt32();
-                    transition.PlayPreEntry = reader.ReadBoolean();
-                    transition.MatchSourceCueName = reader.ReadBoolean();
-                    transition.UseTransitionSegment = reader.ReadBoolean();
-                    if (transition.UseTransitionSegment)
-                    {
-                        transition.TransitionSegmentId = reader.ReadUInt32();
-                        transition.TransitionFadeInDuration = reader.ReadUInt32();
-                        transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeInOffset = reader.ReadInt32();
-                        transition.TransitionFadeOutDuration = reader.ReadUInt32();
-                        transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeOutOffset = reader.ReadInt32();
-                        transition.PlayTransitionPreEntry = reader.ReadBoolean();
-                        transition.PlayTransitionPostExit = reader.ReadBoolean();
-                    }
-                    musicPlaylistContainer.Transitions[i] = transition;
-                }
-                musicPlaylistContainer.PlaylistElementCount = reader.ReadUInt32();
-                musicPlaylistContainer.Playlist = reader.ReadPlaylist();
+            using var stream = new MemoryStream(data);
+            return ParseMusicPlaylistContainer2019(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicPlaylistContainer;
+        public static MusicPlaylistContainer ParseMusicPlaylistContainer2019(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicPlaylistContainer = new MusicPlaylistContainer((int)stream.Length);
+            musicPlaylistContainer.Id = reader.ReadUInt32();
+            musicPlaylistContainer.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
+            musicPlaylistContainer.Properties = reader.ReadAudioProperties2019();
+            musicPlaylistContainer.ChildCount = reader.ReadUInt32();
+            musicPlaylistContainer.ChildIds = new uint[musicPlaylistContainer.ChildCount];
+            for (var i = 0; i < musicPlaylistContainer.ChildCount; i++)
+            {
+                musicPlaylistContainer.ChildIds[i] = reader.ReadUInt32();
             }
+            musicPlaylistContainer.GridPeriodTime = reader.ReadDouble();
+            musicPlaylistContainer.GridOffsetTime = reader.ReadDouble();
+            musicPlaylistContainer.Tempo = reader.ReadSingle();
+            musicPlaylistContainer.TimeSignatureUpper = reader.ReadByte();
+            musicPlaylistContainer.TimeSignatureLower = reader.ReadByte();
+            musicPlaylistContainer.Unknown_1 = reader.ReadByte();
+            musicPlaylistContainer.StingerCount = reader.ReadUInt32();
+            musicPlaylistContainer.Stingers = new MusicStinger[musicPlaylistContainer.StingerCount];
+            for (var i = 0; i < musicPlaylistContainer.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadBoolean();
+                musicPlaylistContainer.Stingers[i] = stinger;
+            }
+            musicPlaylistContainer.TransitionCount = reader.ReadUInt32();
+            musicPlaylistContainer.Transitions = new MusicTransition[musicPlaylistContainer.TransitionCount];
+            for (var i = 0; i < musicPlaylistContainer.TransitionCount; i++)
+            {
+                MusicTransition transition = default;
+                transition.SourceIdCount = reader.ReadUInt32();
+                transition.SourceIds = new uint[transition.SourceIdCount];
+                for (var j = 0; j < transition.SourceIdCount; j++)
+                {
+                    transition.SourceIds[j] = reader.ReadUInt32();
+                }
+                transition.DestinationIdCount = reader.ReadUInt32();
+                transition.DestinationIds = new uint[transition.DestinationIdCount];
+                for (var j = 0; j < transition.DestinationIdCount; j++)
+                {
+                    transition.DestinationIds[j] = reader.ReadUInt32();
+                }
+                transition.FadeOutDuration = reader.ReadUInt32();
+                transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeOutOffset = reader.ReadInt32();
+                transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
+                transition.ExitSourceAtCueId = reader.ReadUInt32();
+                transition.PlayPostExit = reader.ReadBoolean();
+                transition.FadeInDuration = reader.ReadUInt32();
+                transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeInOffset = reader.ReadInt32();
+                transition.CustomCueFilterId = reader.ReadUInt32();
+                transition.JumpToPlaylistItemId = reader.ReadUInt32();
+                // eJumpToType, eEntryType
+                transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt32();
+                transition.PlayPreEntry = reader.ReadBoolean();
+                transition.MatchSourceCueName = reader.ReadBoolean();
+                transition.UseTransitionSegment = reader.ReadBoolean();
+                if (transition.UseTransitionSegment)
+                {
+                    transition.TransitionSegmentId = reader.ReadUInt32();
+                    transition.TransitionFadeInDuration = reader.ReadUInt32();
+                    transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeInOffset = reader.ReadInt32();
+                    transition.TransitionFadeOutDuration = reader.ReadUInt32();
+                    transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeOutOffset = reader.ReadInt32();
+                    transition.PlayTransitionPreEntry = reader.ReadBoolean();
+                    transition.PlayTransitionPostExit = reader.ReadBoolean();
+                }
+                musicPlaylistContainer.Transitions[i] = transition;
+            }
+            musicPlaylistContainer.PlaylistElementCount = reader.ReadUInt32();
+            musicPlaylistContainer.Playlist = reader.ReadPlaylist();
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicPlaylistContainer;
         }
 
         public static MusicPlaylistContainer ParseMusicPlaylistContainer2021(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicPlaylistContainer = new MusicPlaylistContainer(data.Length);
-                musicPlaylistContainer.Id = reader.ReadUInt32();
-                musicPlaylistContainer.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
-                musicPlaylistContainer.Properties = reader.ReadAudioProperties2021();
-                musicPlaylistContainer.ChildCount = reader.ReadUInt32();
-                musicPlaylistContainer.ChildIds = new uint[musicPlaylistContainer.ChildCount];
-                for (var i = 0; i < musicPlaylistContainer.ChildCount; i++)
-                {
-                    musicPlaylistContainer.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicPlaylistContainer.GridPeriodTime = reader.ReadDouble();
-                musicPlaylistContainer.GridOffsetTime = reader.ReadDouble();
-                musicPlaylistContainer.Tempo = reader.ReadSingle();
-                musicPlaylistContainer.TimeSignatureUpper = reader.ReadByte();
-                musicPlaylistContainer.TimeSignatureLower = reader.ReadByte();
-                musicPlaylistContainer.Unknown_1 = reader.ReadByte();
-                musicPlaylistContainer.StingerCount = reader.ReadUInt32();
-                musicPlaylistContainer.Stingers = new MusicStinger[musicPlaylistContainer.StingerCount];
-                for (var i = 0; i < musicPlaylistContainer.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadUInt32() > 0;
-                    musicPlaylistContainer.Stingers[i] = stinger;
-                }
-                musicPlaylistContainer.TransitionCount = reader.ReadUInt32();
-                musicPlaylistContainer.Transitions = new MusicTransition[musicPlaylistContainer.TransitionCount];
-                for (var i = 0; i < musicPlaylistContainer.TransitionCount; i++)
-                {
-                    MusicTransition transition = default;
-                    transition.SourceIdCount = reader.ReadUInt32();
-                    transition.SourceIds = new uint[transition.SourceIdCount];
-                    for (var j = 0; j < transition.SourceIdCount; j++)
-                    {
-                        transition.SourceIds[j] = reader.ReadUInt32();
-                    }
-                    transition.DestinationIdCount = reader.ReadUInt32();
-                    transition.DestinationIds = new uint[transition.DestinationIdCount];
-                    for (var j = 0; j < transition.DestinationIdCount; j++)
-                    {
-                        transition.DestinationIds[j] = reader.ReadUInt32();
-                    }
-                    transition.FadeOutDuration = reader.ReadUInt32();
-                    transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeOutOffset = reader.ReadInt32();
-                    transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
-                    transition.ExitSourceAtCueId = reader.ReadUInt32();
-                    transition.PlayPostExit = reader.ReadBoolean();
-                    transition.FadeInDuration = reader.ReadUInt32();
-                    transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                    transition.FadeInOffset = reader.ReadInt32();
-                    transition.CustomCueFilterId = reader.ReadUInt32();
-                    transition.JumpToPlaylistItemId = reader.ReadUInt32();
-                    // eJumpToType, eEntryType
-                    transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt32();
-                    transition.PlayPreEntry = reader.ReadBoolean();
-                    transition.MatchSourceCueName = reader.ReadBoolean();
-                    transition.UseTransitionSegment = reader.ReadBoolean();
-                    if (transition.UseTransitionSegment)
-                    {
-                        transition.TransitionSegmentId = reader.ReadUInt32();
-                        transition.TransitionFadeInDuration = reader.ReadUInt32();
-                        transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeInOffset = reader.ReadInt32();
-                        transition.TransitionFadeOutDuration = reader.ReadUInt32();
-                        transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
-                        transition.TransitionFadeOutOffset = reader.ReadInt32();
-                        transition.PlayTransitionPreEntry = reader.ReadBoolean();
-                        transition.PlayTransitionPostExit = reader.ReadBoolean();
-                    }
-                    musicPlaylistContainer.Transitions[i] = transition;
-                }
-                musicPlaylistContainer.PlaylistElementCount = reader.ReadUInt32();
-                musicPlaylistContainer.Playlist = reader.ReadPlaylist();
+            using var stream = new MemoryStream(data);
+            return ParseMusicPlaylistContainer2021(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicPlaylistContainer;
+        public static MusicPlaylistContainer ParseMusicPlaylistContainer2021(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicPlaylistContainer = new MusicPlaylistContainer((int)stream.Length);
+            musicPlaylistContainer.Id = reader.ReadUInt32();
+            musicPlaylistContainer.MidiBehavior = (MusicMidiBehavior)reader.ReadByte();
+            musicPlaylistContainer.Properties = reader.ReadAudioProperties2021();
+            musicPlaylistContainer.ChildCount = reader.ReadUInt32();
+            musicPlaylistContainer.ChildIds = new uint[musicPlaylistContainer.ChildCount];
+            for (var i = 0; i < musicPlaylistContainer.ChildCount; i++)
+            {
+                musicPlaylistContainer.ChildIds[i] = reader.ReadUInt32();
             }
+            musicPlaylistContainer.GridPeriodTime = reader.ReadDouble();
+            musicPlaylistContainer.GridOffsetTime = reader.ReadDouble();
+            musicPlaylistContainer.Tempo = reader.ReadSingle();
+            musicPlaylistContainer.TimeSignatureUpper = reader.ReadByte();
+            musicPlaylistContainer.TimeSignatureLower = reader.ReadByte();
+            musicPlaylistContainer.Unknown_1 = reader.ReadByte();
+            musicPlaylistContainer.StingerCount = reader.ReadUInt32();
+            musicPlaylistContainer.Stingers = new MusicStinger[musicPlaylistContainer.StingerCount];
+            for (var i = 0; i < musicPlaylistContainer.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt)reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadUInt32() > 0;
+                musicPlaylistContainer.Stingers[i] = stinger;
+            }
+            musicPlaylistContainer.TransitionCount = reader.ReadUInt32();
+            musicPlaylistContainer.Transitions = new MusicTransition[musicPlaylistContainer.TransitionCount];
+            for (var i = 0; i < musicPlaylistContainer.TransitionCount; i++)
+            {
+                MusicTransition transition = default;
+                transition.SourceIdCount = reader.ReadUInt32();
+                transition.SourceIds = new uint[transition.SourceIdCount];
+                for (var j = 0; j < transition.SourceIdCount; j++)
+                {
+                    transition.SourceIds[j] = reader.ReadUInt32();
+                }
+                transition.DestinationIdCount = reader.ReadUInt32();
+                transition.DestinationIds = new uint[transition.DestinationIdCount];
+                for (var j = 0; j < transition.DestinationIdCount; j++)
+                {
+                    transition.DestinationIds[j] = reader.ReadUInt32();
+                }
+                transition.FadeOutDuration = reader.ReadUInt32();
+                transition.FadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeOutOffset = reader.ReadInt32();
+                transition.ExitSourceAt = (MusicKeyPointByte)reader.ReadUInt32();
+                transition.ExitSourceAtCueId = reader.ReadUInt32();
+                transition.PlayPostExit = reader.ReadBoolean();
+                transition.FadeInDuration = reader.ReadUInt32();
+                transition.FadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                transition.FadeInOffset = reader.ReadInt32();
+                transition.CustomCueFilterId = reader.ReadUInt32();
+                transition.JumpToPlaylistItemId = reader.ReadUInt32();
+                // eJumpToType, eEntryType
+                transition.DestinationSyncTo = (MusicTransitionSyncTarget)reader.ReadUInt32();
+                transition.PlayPreEntry = reader.ReadBoolean();
+                transition.MatchSourceCueName = reader.ReadBoolean();
+                transition.UseTransitionSegment = reader.ReadBoolean();
+                if (transition.UseTransitionSegment)
+                {
+                    transition.TransitionSegmentId = reader.ReadUInt32();
+                    transition.TransitionFadeInDuration = reader.ReadUInt32();
+                    transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeInOffset = reader.ReadInt32();
+                    transition.TransitionFadeOutDuration = reader.ReadUInt32();
+                    transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt)reader.ReadUInt32();
+                    transition.TransitionFadeOutOffset = reader.ReadInt32();
+                    transition.PlayTransitionPreEntry = reader.ReadBoolean();
+                    transition.PlayTransitionPostExit = reader.ReadBoolean();
+                }
+                musicPlaylistContainer.Transitions[i] = transition;
+            }
+            musicPlaylistContainer.PlaylistElementCount = reader.ReadUInt32();
+            musicPlaylistContainer.Playlist = reader.ReadPlaylist();
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicPlaylistContainer;
         }
 
         public static MusicPlaylistContainer ParseMusicPlaylistContainer2023(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var musicPlaylistContainer = new MusicPlaylistContainer(data.Length);
-                musicPlaylistContainer.Id = reader.ReadUInt32();
-                musicPlaylistContainer.MidiBehavior = (MusicMidiBehavior) reader.ReadByte();
-                musicPlaylistContainer.Properties = reader.ReadAudioProperties2023();
-                musicPlaylistContainer.ChildCount = reader.ReadUInt32();
-                musicPlaylistContainer.ChildIds = new uint[musicPlaylistContainer.ChildCount];
-                for (var i = 0; i < musicPlaylistContainer.ChildCount; i++)
-                {
-                    musicPlaylistContainer.ChildIds[i] = reader.ReadUInt32();
-                }
-                musicPlaylistContainer.GridPeriodTime = reader.ReadDouble();
-                musicPlaylistContainer.GridOffsetTime = reader.ReadDouble();
-                musicPlaylistContainer.Tempo = reader.ReadSingle();
-                musicPlaylistContainer.TimeSignatureUpper = reader.ReadByte();
-                musicPlaylistContainer.TimeSignatureLower = reader.ReadByte();
-                musicPlaylistContainer.Unknown_1 = reader.ReadByte();
-                musicPlaylistContainer.StingerCount = reader.ReadUInt32();
-                musicPlaylistContainer.Stingers = new MusicStinger[musicPlaylistContainer.StingerCount];
-                for (var i = 0; i < musicPlaylistContainer.StingerCount; i++)
-                {
-                    MusicStinger stinger = default;
-                    stinger.TriggerId = reader.ReadUInt32();
-                    stinger.SegmentId = reader.ReadUInt32();
-                    stinger.PlayAt = (MusicKeyPointUInt) reader.ReadUInt32();
-                    stinger.CueId = reader.ReadUInt32();
-                    stinger.DoNotRepeatIn = reader.ReadUInt32();
-                    stinger.AllowPlayingInNextSegment = reader.ReadUInt32() > 0;
-                    musicPlaylistContainer.Stingers[i] = stinger;
-                }
-                musicPlaylistContainer.TransitionCount = reader.ReadUInt32();
-                musicPlaylistContainer.Transitions = new MusicTransition[musicPlaylistContainer.TransitionCount];
-                for (var i = 0; i < musicPlaylistContainer.TransitionCount; i++)
-                {
-                    MusicTransition transition = default;
-                    transition.SourceIdCount = reader.ReadUInt32();
-                    transition.SourceIds = new uint[transition.SourceIdCount];
-                    for (var j = 0; j < transition.SourceIdCount; j++)
-                    {
-                        transition.SourceIds[j] = reader.ReadUInt32();
-                    }
-                    transition.DestinationIdCount = reader.ReadUInt32();
-                    transition.DestinationIds = new uint[transition.DestinationIdCount];
-                    for (var j = 0; j < transition.DestinationIdCount; j++)
-                    {
-                        transition.DestinationIds[j] = reader.ReadUInt32();
-                    }
-                    transition.FadeOutDuration = reader.ReadUInt32();
-                    transition.FadeOutCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
-                    transition.FadeOutOffset = reader.ReadInt32();
-                    transition.ExitSourceAt = (MusicKeyPointByte) reader.ReadUInt32();
-                    transition.ExitSourceAtCueId = reader.ReadUInt32();
-                    transition.PlayPostExit = reader.ReadBoolean();
-                    transition.FadeInDuration = reader.ReadUInt32();
-                    transition.FadeInCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
-                    transition.FadeInOffset = reader.ReadInt32();
-                    transition.CustomCueFilterId = reader.ReadUInt32();
-                    transition.JumpToPlaylistItemId = reader.ReadUInt32();
-                    // eJumpToType, eEntryType
-                    transition.DestinationSyncTo = (MusicTransitionSyncTarget) reader.ReadUInt32();
-                    transition.PlayPreEntry = reader.ReadBoolean();
-                    transition.MatchSourceCueName = reader.ReadBoolean();
-                    transition.UseTransitionSegment = reader.ReadBoolean();
-                    if (transition.UseTransitionSegment)
-                    {
-                        transition.TransitionSegmentId = reader.ReadUInt32();
-                        transition.TransitionFadeInDuration = reader.ReadUInt32();
-                        transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
-                        transition.TransitionFadeInOffset = reader.ReadInt32();
-                        transition.TransitionFadeOutDuration = reader.ReadUInt32();
-                        transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
-                        transition.TransitionFadeOutOffset = reader.ReadInt32();
-                        transition.PlayTransitionPreEntry = reader.ReadBoolean();
-                        transition.PlayTransitionPostExit = reader.ReadBoolean();
-                    }
-                    musicPlaylistContainer.Transitions[i] = transition;
-                }
-                musicPlaylistContainer.PlaylistElementCount = reader.ReadUInt32();
-                musicPlaylistContainer.Playlist = reader.ReadPlaylist();
+            using var stream = new MemoryStream(data);
+            return ParseMusicPlaylistContainer2023(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return musicPlaylistContainer;
+        public static MusicPlaylistContainer ParseMusicPlaylistContainer2023(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var musicPlaylistContainer = new MusicPlaylistContainer((int)stream.Length);
+            musicPlaylistContainer.Id = reader.ReadUInt32();
+            musicPlaylistContainer.MidiBehavior = (MusicMidiBehavior) reader.ReadByte();
+            musicPlaylistContainer.Properties = reader.ReadAudioProperties2023();
+            musicPlaylistContainer.ChildCount = reader.ReadUInt32();
+            musicPlaylistContainer.ChildIds = new uint[musicPlaylistContainer.ChildCount];
+            for (var i = 0; i < musicPlaylistContainer.ChildCount; i++)
+            {
+                musicPlaylistContainer.ChildIds[i] = reader.ReadUInt32();
             }
+            musicPlaylistContainer.GridPeriodTime = reader.ReadDouble();
+            musicPlaylistContainer.GridOffsetTime = reader.ReadDouble();
+            musicPlaylistContainer.Tempo = reader.ReadSingle();
+            musicPlaylistContainer.TimeSignatureUpper = reader.ReadByte();
+            musicPlaylistContainer.TimeSignatureLower = reader.ReadByte();
+            musicPlaylistContainer.Unknown_1 = reader.ReadByte();
+            musicPlaylistContainer.StingerCount = reader.ReadUInt32();
+            musicPlaylistContainer.Stingers = new MusicStinger[musicPlaylistContainer.StingerCount];
+            for (var i = 0; i < musicPlaylistContainer.StingerCount; i++)
+            {
+                MusicStinger stinger = default;
+                stinger.TriggerId = reader.ReadUInt32();
+                stinger.SegmentId = reader.ReadUInt32();
+                stinger.PlayAt = (MusicKeyPointUInt) reader.ReadUInt32();
+                stinger.CueId = reader.ReadUInt32();
+                stinger.DoNotRepeatIn = reader.ReadUInt32();
+                stinger.AllowPlayingInNextSegment = reader.ReadUInt32() > 0;
+                musicPlaylistContainer.Stingers[i] = stinger;
+            }
+            musicPlaylistContainer.TransitionCount = reader.ReadUInt32();
+            musicPlaylistContainer.Transitions = new MusicTransition[musicPlaylistContainer.TransitionCount];
+            for (var i = 0; i < musicPlaylistContainer.TransitionCount; i++)
+            {
+                MusicTransition transition = default;
+                transition.SourceIdCount = reader.ReadUInt32();
+                transition.SourceIds = new uint[transition.SourceIdCount];
+                for (var j = 0; j < transition.SourceIdCount; j++)
+                {
+                    transition.SourceIds[j] = reader.ReadUInt32();
+                }
+                transition.DestinationIdCount = reader.ReadUInt32();
+                transition.DestinationIds = new uint[transition.DestinationIdCount];
+                for (var j = 0; j < transition.DestinationIdCount; j++)
+                {
+                    transition.DestinationIds[j] = reader.ReadUInt32();
+                }
+                transition.FadeOutDuration = reader.ReadUInt32();
+                transition.FadeOutCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
+                transition.FadeOutOffset = reader.ReadInt32();
+                transition.ExitSourceAt = (MusicKeyPointByte) reader.ReadUInt32();
+                transition.ExitSourceAtCueId = reader.ReadUInt32();
+                transition.PlayPostExit = reader.ReadBoolean();
+                transition.FadeInDuration = reader.ReadUInt32();
+                transition.FadeInCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
+                transition.FadeInOffset = reader.ReadInt32();
+                transition.CustomCueFilterId = reader.ReadUInt32();
+                transition.JumpToPlaylistItemId = reader.ReadUInt32();
+                // eJumpToType, eEntryType
+                transition.DestinationSyncTo = (MusicTransitionSyncTarget) reader.ReadUInt32();
+                transition.PlayPreEntry = reader.ReadBoolean();
+                transition.MatchSourceCueName = reader.ReadBoolean();
+                transition.UseTransitionSegment = reader.ReadBoolean();
+                if (transition.UseTransitionSegment)
+                {
+                    transition.TransitionSegmentId = reader.ReadUInt32();
+                    transition.TransitionFadeInDuration = reader.ReadUInt32();
+                    transition.TransitionFadeInCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
+                    transition.TransitionFadeInOffset = reader.ReadInt32();
+                    transition.TransitionFadeOutDuration = reader.ReadUInt32();
+                    transition.TransitionFadeOutCurveShape = (AudioCurveShapeUInt) reader.ReadUInt32();
+                    transition.TransitionFadeOutOffset = reader.ReadInt32();
+                    transition.PlayTransitionPreEntry = reader.ReadBoolean();
+                    transition.PlayTransitionPostExit = reader.ReadBoolean();
+                }
+                musicPlaylistContainer.Transitions[i] = transition;
+            }
+            musicPlaylistContainer.PlaylistElementCount = reader.ReadUInt32();
+            musicPlaylistContainer.Playlist = reader.ReadPlaylist();
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return musicPlaylistContainer;
         }
 
         public static DialogueEvent ParseDialogueEvent(byte[] data)
         {
-            using (var reader = new BinaryReader(new MemoryStream(data)))
-            {
-                var dialogueEvent = new DialogueEvent(data.Length);
-                dialogueEvent.Id = reader.ReadUInt32();
-                dialogueEvent.Probability = reader.ReadByte();
-                dialogueEvent.ArgumentCount = reader.ReadUInt32();
-                dialogueEvent.ArgumentIds = new uint[dialogueEvent.ArgumentCount];
-                for (var i = 0; i < dialogueEvent.ArgumentCount; i++)
-                {
-                    dialogueEvent.ArgumentIds[i] = reader.ReadUInt32();
-                }
-                dialogueEvent.Unknown_1 = reader.ReadByte();
-                dialogueEvent.Unknown_2 = reader.ReadByte();
-                dialogueEvent.Unknown_3 = reader.ReadByte();
-                dialogueEvent.PathSectionLength = reader.ReadUInt32();
-                dialogueEvent.UseWeighted = reader.ReadBoolean();
-                dialogueEvent.Paths = reader.ReadPaths(dialogueEvent.PathSectionLength, null);
+            using var stream = new MemoryStream(data);
+            return ParseDialogueEvent(stream);
+        }
 
-                Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
-                return dialogueEvent;
+        public static DialogueEvent ParseDialogueEvent(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var dialogueEvent = new DialogueEvent((int)stream.Length);
+            dialogueEvent.Id = reader.ReadUInt32();
+            dialogueEvent.Probability = reader.ReadByte();
+            dialogueEvent.ArgumentCount = reader.ReadUInt32();
+            dialogueEvent.ArgumentIds = new uint[dialogueEvent.ArgumentCount];
+            for (var i = 0; i < dialogueEvent.ArgumentCount; i++)
+            {
+                dialogueEvent.ArgumentIds[i] = reader.ReadUInt32();
             }
+            dialogueEvent.Unknown_1 = reader.ReadByte();
+            dialogueEvent.Unknown_2 = reader.ReadByte();
+            dialogueEvent.Unknown_3 = reader.ReadByte();
+            dialogueEvent.PathSectionLength = reader.ReadUInt32();
+            dialogueEvent.UseWeighted = reader.ReadBoolean();
+            dialogueEvent.Paths = reader.ReadPaths(dialogueEvent.PathSectionLength, null);
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return dialogueEvent;
         }
 
         private static AudioProperties ReadAudioProperties2013(this BinaryReader reader)
