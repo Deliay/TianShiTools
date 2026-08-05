@@ -2,5 +2,6 @@
   <ItemGroup>
     <PackageReference Include="AwaitableObject" />
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 </Project>
