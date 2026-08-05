@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
 
@@ -19,6 +20,10 @@ public static class RouterConstants
             app.MapScalarApiReference().CacheOutput();
             app.UseExceptionHandler();
             app.UseCors();
+            app.MapHealthChecks("/health", new HealthCheckOptions()
+            {
+                AllowCachingResponses = false,
+            });
         }
     }
 
@@ -70,6 +75,7 @@ public static class RouterConstants
                 cfg.AddBasePolicy(b => b.Expire(TimeSpan.FromHours(2)).Cache());
             });
             service.AddResponseCaching();
+            service.AddHealthChecks();
 
             return service;
         }

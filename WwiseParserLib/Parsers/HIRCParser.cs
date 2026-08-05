@@ -2182,8 +2182,8 @@ namespace WwiseParserLib.Parsers
             // FIXME: we don't fully understand Play EventAction, will trip the assert
             //Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
             
-            if (reader.BaseStream.Position < reader.BaseStream.Length) eventAction.GroupId = reader.ReadUInt32();
-            if (reader.BaseStream.Position < reader.BaseStream.Length) eventAction.StateId = reader.ReadUInt32();
+            if (reader.BaseStream.Position + 4 <= reader.BaseStream.Length) eventAction.GroupId = reader.ReadUInt32();
+            if (reader.BaseStream.Position + 4 <= reader.BaseStream.Length) eventAction.StateId = reader.ReadUInt32();
             return eventAction;
         }
 

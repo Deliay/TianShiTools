@@ -307,6 +307,12 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         return false;
     }
 
+    public IEnumerable<ulong> EnumerableBankIds(int page = 0, int pageSize = 1000)
+    {
+        return _languageToPck.Values.SelectMany(i => i.SelectMany(p => p.Content.Entries.Select(e => e.FileId)))
+            .Skip(page * pageSize)
+            .Take(Math.Min(1000, pageSize));
+    }
 }
 
 public record VfsAudioPck(EVFSBlockType Block, string Path, PckContent Content);

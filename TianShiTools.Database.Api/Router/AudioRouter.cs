@@ -112,6 +112,16 @@ public static class AudioRouter
                 .WithName("全局提取一个bank")
                 .WithDescription("按hash查找bnk，如果是没有会返回404")
                 .WithTags("Audio");
+
+            app.MapGet("/audios/pck/hashIds", ([FromQuery] string page, [FromQuery] string pageSize) =>
+                {
+                    return Results.JsonAsFile(audioManager.EnumerableBankIds(int.Parse(page), int.Parse(pageSize)),
+                        $"bank-hashIds-{page}-{pageSize}.json",
+                    $"{bootstrapper.CurrentVersion}-bank-hashIds-{page}-{pageSize}.json");
+                })
+                .WithName("遍历pck中的所有hash")
+                .WithDescription("遍历pck中所有hash")
+                .WithTags("Audio");
         }
     }
 }
