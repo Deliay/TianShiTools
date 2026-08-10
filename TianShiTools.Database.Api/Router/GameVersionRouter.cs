@@ -15,8 +15,8 @@ public static class GameVersionRouter
 
             app.MapGet("/version",
                     () => Results.TextAsFile(bootstrapper.CurrentVersion, "version.txt", $"{bootstrapper.CurrentVersion}-version"))
-                .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(10)))
-                .AddResponseCacheHeader((int)TimeSpan.SecondsPerMinute * 10)
+                .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(1)))
+                .AddResponseCacheHeader((int)TimeSpan.SecondsPerMinute * 1)
                 .WithName("游戏版本")
                 .WithDescription("获取API对应的明日方舟终末地游戏版本")
                 .WithTags("Game");
@@ -25,8 +25,8 @@ public static class GameVersionRouter
                     await game.GetNetworkConfigAsync(),
                     "game-network-config.json",
                     $"{bootstrapper.CurrentVersion}-network-config"))
-                .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(10)))
-                .AddResponseCacheHeader((int)TimeSpan.SecondsPerMinute * 10)
+                .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(1)))
+                .AddResponseCacheHeader((int)TimeSpan.SecondsPerMinute * 1)
                 .WithName("Game Network Config")
                 .WithDescription("Game Network Config")
                 .WithTags("Game");
@@ -36,8 +36,8 @@ public static class GameVersionRouter
                     await game.GetGameConfigAsync(),
                     "game-game-config.json",
                     $"{bootstrapper.CurrentVersion}-game-config"))
-                .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(10)))
-                .AddResponseCacheHeader((int)TimeSpan.SecondsPerMinute * 10)
+                .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(1)))
+                .AddResponseCacheHeader((int)TimeSpan.SecondsPerMinute * 1)
                 .WithName("Game Config")
                 .WithDescription("Game Config")
                 .WithTags("Game");
