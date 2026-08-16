@@ -14,6 +14,8 @@ public partial class VfsBoostrapService(
     ILogger<VfsBoostrapService> logger,
     IServiceProvider serviceProvider)
 {
+    const string StreamingAssets = "StreamingAssets";
+    const string Persistent = "Persistent";
     private static readonly CronExpression CronExpr = CronExpression.Parse("0 * * * *");
 
     private static readonly HttpClient Client = new();
@@ -40,15 +42,23 @@ public partial class VfsBoostrapService(
         }
     }
     
-    private static async Task InitializeAsync(CancellationToken cancellationToken = default)
+    private async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         _streamAssetsIndexes.Clear();
-        var path = Path.Combine(Environment.EndfieldDirectory, "StreamingAssets");
-        var initialStream = File.OpenRead(Path.Combine(path, "index_initial.json"));
+        var path = Path.Combine(Environment.EndfieldDirectory, StreamingAssets);
+        var initialPath = Path.Combine(path, "index_initial.json");
+        var mainPath = Path.Combine(path, "index_main.json");
+
+        if (!File.Exists(initialPath) && !File.Exists(mainPath))
+        {
+            await CheckUpdateAsync(cancellationToken);
+        }
+        
+        await using var initialStream = File.OpenRead(initialPath);
+        await using var mainStream = File.OpenRead(mainPath);
         var initial = await IndexJsonContentDecrypter.Parse(initialStream, cancellationToken);
-        IndexIndexFile(initial);
-        var mainStream = File.OpenRead(Path.Combine(path, "index_main.json"));
         var main = await IndexJsonContentDecrypter.Parse(mainStream, cancellationToken);
+        IndexIndexFile(initial);
         IndexIndexFile(main);
     }
 
@@ -103,8 +113,8 @@ public partial class VfsBoostrapService(
 
     private async Task<bool> ChecksumAsync(IndexFile file, CancellationToken cancellationToken = default)
     {
-        var persistentPath = Path.Combine(Environment.EndfieldDirectory, "Persistent", file.name);
-        var streamingAssetsPath = Path.Combine(Environment.EndfieldDirectory, "StreamingAssets", file.name);
+        var persistentPath = Path.Combine(Environment.EndfieldDirectory, Persistent, file.name);
+        var streamingAssetsPath = Path.Combine(Environment.EndfieldDirectory, StreamingAssets, file.name);
         var existsInPersistent = File.Exists(persistentPath);
         var existsInStreaming = File.Exists(streamingAssetsPath);
         var lookupResult = TryLookupInStreamAssetsIndexes(file.name, out var srcFile);
@@ -117,7 +127,19 @@ public partial class VfsBoostrapService(
             // 已经不同了则对比Persistent中的hash
         }
         // 其他情况都进行一次hash比对，或者是文件不存在，返回false
-        return existsInPersistent && await ChecksumCoreAsync(file.md5, persistentPath, cancellationToken);
+        var result = existsInPersistent && await ChecksumCoreAsync(file.md5, persistentPath, cancellationToken);
+
+        // 比较成功如果是persistentPath的，则将文件移动到SA
+        if (existsInPersistent && result)
+        {
+            if (File.Exists(streamingAssetsPath)) File.Delete(streamingAssetsPath);
+            var dir = Path.GetDirectoryName(streamingAssetsPath);
+            if (dir is { Length: > 0 } && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            File.Move(persistentPath, streamingAssetsPath);
+        }
+        
+        // 否则对比sa的
+        return await ChecksumCoreAsync(file.md5, streamingAssetsPath, cancellationToken);
     }
     
     private static async Task<string> DownloadManifestAsync(Func<string, string, Task> downloader, EndfieldLatestResource file, CancellationToken cancellationToken = default)
@@ -135,16 +157,20 @@ public partial class VfsBoostrapService(
         return targetFilePath;
     }
 
-    private static async Task DownloadAsync(Func<string, string, Task> downloader, IndexFile file, CancellationToken cancellationToken = default)
+    private async Task DownloadAsync(Func<string, string, Task> downloader, IndexFile file, CancellationToken cancellationToken = default)
     {
-        var targetFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}");
-        var targetOldFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}.old");
-        var targetDownloadPath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}.download");
+        var targetFilePath = Path.Combine(Environment.EndfieldDirectory, Persistent, $"{file.name}");
+        var targetSaFilePath = Path.Combine(Environment.EndfieldDirectory, StreamingAssets, $"{file.name}");
+        var targetOldFilePath = Path.Combine(Environment.EndfieldDirectory, Persistent, $"{file.name}.old");
+        var targetDownloadPath = Path.Combine(Environment.EndfieldDirectory, Persistent, $"{file.name}.download");
         await downloader(file.name, targetDownloadPath);
         
         if (File.Exists(targetOldFilePath)) File.Delete(targetOldFilePath);
         if (File.Exists(targetFilePath)) File.Move(targetFilePath, targetOldFilePath);
         File.Move(targetDownloadPath, targetFilePath);
+        
+        if (await ChecksumAsync(file, cancellationToken)) File.Delete(targetOldFilePath);
+        else throw new InvalidOperationException("Downloaded file checksum failed!");
     }
 
     private async Task UpdateResource(EndfieldLatestResource endfieldLatestResource,
@@ -173,16 +199,10 @@ public partial class VfsBoostrapService(
 
             LogDownloadingFile(file.name);
             await DownloadAsync(downloader, file, ct);
-
-            if (await ChecksumAsync(file, ct))
-            {
-                LogDownloadedAndVerifiedFile(file.name);
-            }
-            else
-            {
-                throw new InvalidOperationException("Downloaded file checksum failed!");
-            }
         });
+        
+        // 每次完成都把manifest复制到sa，默认所有文件已经 up to date
+        File.Copy(path, Path.Combine(Environment.EndfieldDirectory, StreamingAssets, $"index_{endfieldLatestResource.name}.json"), true);
     }
     
     private async Task CheckUpdateAsync(CancellationToken cancellationToken = default)
