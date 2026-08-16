@@ -14,7 +14,7 @@ public partial class VfsBoostrapService(
     ILogger<VfsBoostrapService> logger,
     IServiceProvider serviceProvider)
 {
-    private static readonly CronExpression CronExpr = CronExpression.Parse("0 */2 * * *");
+    private static readonly CronExpression CronExpr = CronExpression.Parse("0 * * * *");
 
     private static readonly HttpClient Client = new();
 
@@ -22,7 +22,6 @@ public partial class VfsBoostrapService(
                                           ?? throw new InvalidOperationException("Cron expression is invalid");
 
     public string CurrentVersion { get; private set; } = "";
-
     private static readonly SemaphoreSlim Semaphore = new(1);
 
     
