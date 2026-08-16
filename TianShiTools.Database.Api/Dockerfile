@@ -4,7 +4,7 @@ COPY . .
 RUN dotnet restore "TianShiTools.Database.Api/TianShiTools.Database.Api.csproj"
 RUN dotnet publish "TianShiTools.Database.Api/TianShiTools.Database.Api.csproj" -c Release -o /app/publish /p:UseAppHost=false
 
-FROM tianshitools/api-runtime:latest
+FROM registry.cn-hangzhou.aliyuncs.com/zero-tools/tianshi-tool-api-runtime
 WORKDIR /app
 COPY --from=build /app/publish .
 EXPOSE 8080
