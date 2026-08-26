@@ -136,6 +136,7 @@ public partial class VfsBoostrapService(
             var dir = Path.GetDirectoryName(streamingAssetsPath);
             if (dir is { Length: > 0 } && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
             File.Move(persistentPath, streamingAssetsPath);
+            return true;
         }
         
         // 否则对比sa的
