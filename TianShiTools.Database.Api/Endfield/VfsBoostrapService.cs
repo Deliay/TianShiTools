@@ -140,7 +140,7 @@ public partial class VfsBoostrapService(
         }
         
         // 否则对比sa的
-        return await ChecksumCoreAsync(file.md5, streamingAssetsPath, cancellationToken);
+        return existsInStreaming && await ChecksumCoreAsync(file.md5, streamingAssetsPath, cancellationToken);
     }
     
     private static async Task<string> DownloadManifestAsync(Func<string, string, Task> downloader, EndfieldLatestResource file, CancellationToken cancellationToken = default)
