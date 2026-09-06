@@ -41,11 +41,11 @@ public static class WemExtractor
         return new RawSourceWaveStream(pcm, format);
     }
     
-    public static Stream DecodeTo(Stream wemStream, LAMEPreset preset = LAMEPreset.VBR_80)
+    public static Stream DecodeTo(Stream wemStream, LAMEPreset preset = LAMEPreset.ABR_320)
     {
         using var wave = WemToPcmWav(wemStream);
         var output = new MemoryStream();
-        var mp3Encoder = new LameMP3FileWriter(output, wave.WaveFormat, preset);
+        using var mp3Encoder = new LameMP3FileWriter(output, wave.WaveFormat, preset);
         
         wave.CopyTo(mp3Encoder);
         wave.Flush();
