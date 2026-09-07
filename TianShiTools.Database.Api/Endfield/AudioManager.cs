@@ -104,6 +104,26 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         return TryExtractAudioFile(language, path, null, out data);
     }
 
+    private bool TryExtractHircEventFileCore(PckFileEntry pckEntry, [NotNullWhen(true)] out Stream? data)
+    {
+        data = null;
+        if (!TryGetBankChunks(pckEntry.FileId, out var chunks)) return false;
+
+        var hircChunk = chunks.OfType<SoundBankHierarchyChunk>().FirstOrDefault();
+        if (hircChunk is null) return false;
+
+        var hircObjects = hircChunk.Objects;
+        var hircObject = hircObjects.OfType<MusicObject>().FirstOrDefault(o => o.Id == pckEntry.FileId);
+        // resolve route: event -> action -> container -> source -> media chunk
+
+        if (hircObjects.OfType<Event>().FirstOrDefault(e => e.Id == pckEntry.FileId) is not {} root
+            || hircObjects.OfType<EventAction>().FirstOrDefault(a => root.ActionIds.Contains(a.Id)) is not {} action
+            || hircObjects.OfType<Container>().FirstOrDefault(c => action.ObjectId == c.Id) is not {} container
+            || hircObjects.OfType<Sound>().FirstOrDefault(s => container.ChildIds.Contains(s.Id)) is not {} sound) return false;
+        
+        return TryGetWemTo(sound.AudioId, out data);
+    }
+    
     private bool TryExtractAudioFileCore(
         VfsBlock vfsBlock, 
         in FVFBlockFileInfo pck, 
@@ -123,6 +143,11 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         {
             data = WemExtractor.DecodeTo(pckStream);
             return true;
+        }
+
+        if (magic.SequenceEqual("BKHD"u8))
+        {
+            return TryExtractHircEventFileCore(pckEntry, out data);
         }
 
         logger.LogWarning("Not supported codec: {codec}", Encoding.ASCII.GetString(magic));

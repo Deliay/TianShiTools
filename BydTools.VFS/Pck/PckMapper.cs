@@ -81,8 +81,17 @@ public class PckMapper : Dictionary<string, string>
 
     public static IEnumerable<ulong> GetAudioHashes(string language, string? path, string? voId)
     {
-        if (voId is { Length: > 0 }) yield return ComputeFNV1HashForVoId(voId);
-        if (path is { Length: > 0 }) yield return GetAudioHash(path);
+        if (voId is { Length: > 0 })
+        {
+            yield return ComputeFNV1HashForVoId(voId);
+            yield return GetAudioHash(voId);
+        }
+
+        if (path is { Length: > 0 })
+        {
+            yield return GetAudioHash(path);
+            yield return ComputeFNV1HashForVoId(path);
+        }
         foreach (var t in KnownSoundTypes)
         {
             if (path is { Length: > 0 })

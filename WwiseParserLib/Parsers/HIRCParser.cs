@@ -367,7 +367,9 @@ namespace WwiseParserLib.Parsers
                     hircObject = (HIRCObjectType) objectType switch
                     {
                         HIRCObjectType.Event => ParseEvent2019(objectStream),
+                        HIRCObjectType.Container => ParseContainer2023(objectStream),
                         HIRCObjectType.EventAction => ParseEventAction(objectStream),
+                        HIRCObjectType.Sound => ParseSound2023(objectStream),
                         HIRCObjectType.MusicSegment => ParseMusicSegment2023(objectStream),
                         HIRCObjectType.MusicTrack => ParseMusicTrack2023(objectStream),
                         HIRCObjectType.MusicSwitchContainer => ParseMusicSwitchContainer2023(objectStream),
@@ -526,6 +528,33 @@ namespace WwiseParserLib.Parsers
             return sound;
         }
 
+        public static Sound ParseSound2023(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var sound = new Sound((int)stream.Length);
+            sound.Id = reader.ReadUInt32();
+            sound.Unknown_04 = reader.ReadByte();
+            sound.Unknown_05 = reader.ReadByte();
+            if (sound.Unknown_04 > 1)
+            {
+                Console.WriteLine("Encountered sound object with Unknown_04 > 1. Skipping to AudioProperties.");
+                reader.BaseStream.Seek(0x10, SeekOrigin.Current);
+            }
+            else
+            {
+                sound.Conversion = (SoundConversionType)reader.ReadByte();
+                sound.Unknown_07 = reader.ReadByte();
+                sound.Source = (SoundSource)reader.ReadByte();
+                sound.AudioId = reader.ReadUInt32();
+                sound.AudioLength = reader.ReadUInt32();
+                sound.AudioType = (SoundType)reader.ReadByte();
+            }
+            sound.Properties = reader.ReadAudioProperties2023();
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return sound;
+        }
+
         public static Container ParseContainer(byte[] data)
         {
             using var stream = new MemoryStream(data);
@@ -538,6 +567,42 @@ namespace WwiseParserLib.Parsers
             var container = new Container((int)stream.Length);
             container.Id = reader.ReadUInt32();
             container.Properties = reader.ReadAudioProperties();
+            container.LoopCount = reader.ReadUInt16();
+            container.Unknown_1 = reader.ReadUInt32();
+            container.TransitionDuration = reader.ReadSingle();
+            container.Unknown_2 = reader.ReadSingle();
+            container.Unknown_3 = reader.ReadSingle();
+            container.AvoidLastPlayedCount = reader.ReadUInt16();
+            container.Transition = (ContainerTransitionType)reader.ReadByte();
+            container.Shuffle = reader.ReadBoolean();
+            container.PlayType = (ContainerPlayType)reader.ReadByte();
+            container.Behavior = (ContainerSequenceBehavior)reader.ReadByte();
+            container.ChildCount = reader.ReadUInt32();
+            container.ChildIds = new uint[container.ChildCount];
+            for (var i = 0; i < container.ChildCount; i++)
+            {
+                container.ChildIds[i] = reader.ReadUInt32();
+            }
+            container.UnknownParameterCount = reader.ReadUInt16();
+            container.UnknownParameters = new ContainerUnknownParameter[container.UnknownParameterCount];
+            for (var i = 0; i < container.UnknownParameterCount; i++)
+            {
+                ContainerUnknownParameter containerUnknownParameter = default;
+                containerUnknownParameter.Id = reader.ReadUInt32();
+                containerUnknownParameter.Parameter = reader.ReadUInt32();
+                container.UnknownParameters[i] = containerUnknownParameter;
+            }
+
+            Debug.Assert(reader.BaseStream.Position == reader.BaseStream.Length);
+            return container;
+        }
+
+        public static Container ParseContainer2023(Stream stream)
+        {
+            using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+            var container = new Container((int)stream.Length);
+            container.Id = reader.ReadUInt32();
+            container.Properties = reader.ReadAudioProperties2023();
             container.LoopCount = reader.ReadUInt16();
             container.Unknown_1 = reader.ReadUInt32();
             container.TransitionDuration = reader.ReadSingle();
