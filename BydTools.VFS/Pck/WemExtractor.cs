@@ -45,7 +45,7 @@ public static class WemExtractor
         IgnoreLoop = true,
     };
     
-    public static Stream DecodeTo(Stream wemStream, LAMEPreset preset = LAMEPreset.ABR_320)
+    public static Stream DecodeTo(Stream wemStream, LAMEPreset preset = LAMEPreset.VBR_100)
     {
         using var wave = WemToPcmWav(wemStream);
         var output = new MemoryStream();
