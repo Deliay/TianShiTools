@@ -27,19 +27,23 @@ public static class WemExtractor
 
     private static RawSourceWaveStream WemToPcmWav(Stream wemStream)
     {
-        using var vgmReader = VgmStreamReader.Open(wemStream, "1.wem", config: new VgmStreamConfig()
-        {
-            ForceSampleFormat = VgmSampleFormat.Pcm16,
-            IgnoreLoop = true,
-        });
+        using var vgmReader = VgmStreamReader.Open(wemStream, "1.wem", config: VgmStreamConfig);
         var pcm = new MemoryStream();
         vgmReader.DecodeTo(pcm);
 
         pcm.Seek(0, SeekOrigin.Begin);
 
         var format = new WaveFormat(vgmReader.Format.SampleRate, vgmReader.Format.Channels);
-        return new RawSourceWaveStream(pcm, format);
+        var wave = new RawSourceWaveStream(pcm, format);
+        wave.CurrentTime = TimeSpan.FromMilliseconds(0.5);
+
+        return wave;
     }
+    private static readonly VgmStreamConfig VgmStreamConfig = new()
+    {
+        ForceSampleFormat = VgmSampleFormat.Pcm16,
+        IgnoreLoop = true,
+    };
     
     public static Stream DecodeTo(Stream wemStream, LAMEPreset preset = LAMEPreset.ABR_320)
     {
