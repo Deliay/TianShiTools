@@ -90,6 +90,30 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
             .SelectMany(blockType => vfs[blockType].ParseAudioPckFromBlockAsync()
                 .Select(c => new VfsAudioPck(blockType, c.Item1, c.Item2)));
     }
+
+    public bool HasAudioByVoiceId(string language, string voId)
+    {
+        var hash = ((int)PckMapper.ComputeFNV1HashForVoId(voId)).ToString();
+        
+        var table = tableManager.GetGenericTable("AudioDialog");
+        if (!table.TryGetValue(hash, out var json)
+            || !json.TryGetProperty("path", out var pathProperty)
+            || pathProperty.GetString() is not { Length: > 0 } path) return false;
+        
+        if (_languageToPck.FirstOrDefault(k => k.Key == language) is not { Value.Count: > 0 } pair) return false;
+        foreach (var vfsAudioPck in pair.Value)
+        {
+            if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
+            if (!vfs[vfsAudioPck.Block].TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+            foreach (var audioHash in PckMapper.GetAudioHashes(language, path, voId))
+            {
+                if (!vfsAudioPck.Content.TryGetEntry(audioHash, out var pckEntry)) continue;
+                return true;
+            }
+        }
+
+        return false;
+    }
     
     public bool TryExtractAudioByVoiceId(string language, string voId, [NotNullWhen(true)] out Stream? data)
     {
@@ -113,7 +137,6 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         if (hircChunk is null) return false;
 
         var hircObjects = hircChunk.Objects;
-        var hircObject = hircObjects.OfType<MusicObject>().FirstOrDefault(o => o.Id == pckEntry.FileId);
         // resolve route: event -> action -> container -> source -> media chunk
 
         if (hircObjects.OfType<Event>().FirstOrDefault(e => e.Id == pckEntry.FileId) is not {} root
@@ -156,6 +179,37 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
 
     private const string MusicPlayBank = MusicPlayPrefix + "play";
     private const string MusicPlayPrefix = "au_music_dijiang_player_";
+
+    public bool HasSpaceShipMusic(string itemId)
+    {
+        if (!tableManager.GenericFactory.TryGetGenericValue("SpaceshipMusicTable", out var table)
+            || !table.TryGetValue(itemId, out var musicItem)
+            || !musicItem.TryGetProperty("musicEvent", out var musicEventProperty)
+            || musicEventProperty.GetString() is not { Length: > 0} musicEvent) return false;
+        
+        var stateHash = PckMapper.ComputeFNV1HashForVoId(musicEvent);
+
+        if (!TryGetBankChunks(stateHash, out var eventChunks)
+            || eventChunks.OfType<SoundBankHierarchyChunk>().FirstOrDefault() is not {} hircChunk
+            || hircChunk.Objects.OfType<EventAction>().FirstOrDefault(e => e.StateId > 0) is not {} action) return false;
+
+        var targetStateId = action.StateId;
+
+        if (MusicSwitchContainer.Paths.Children
+                .OfType<MusicPathEndpoint>()
+                .FirstOrDefault(c => c.FromStateOrSwitchId == targetStateId) is not {} state
+            || !_musicBankCache.TryGetValue(state.AudioId, out var rawMusicObject)
+            || rawMusicObject is not MusicPlaylistContainer container
+            || container.ChildIds.Length == 0
+            || !_musicBankCache.TryGetValue(container.ChildIds[0], out var rawMusicSeg)
+            || rawMusicSeg is not MusicSegment segment
+            || segment.ChildIds.Length == 0
+            || !_musicBankCache.TryGetValue(segment.ChildIds[0], out var rawTrack)
+            || rawTrack is not MusicTrack track
+            || track.Sounds.Length == 0) return false;
+
+        return true;
+    }
     
     public bool TryGetSpaceShipMusic(string itemId, [NotNullWhen(true)] out Stream? data)
     {

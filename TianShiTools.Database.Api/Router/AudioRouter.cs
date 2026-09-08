@@ -40,6 +40,18 @@ public static class AudioRouter
                 .WithName("某个语言的对话文件")
                 .WithDescription("某个语言的对话文件")
                 .WithTags("Audio");
+            
+            app.MapMethods("/audios/dialogs/vo/{language}/{*voId}", [HttpMethods.Head],
+                    ([FromRoute] string language, [FromRoute] string voId) => audioManager.HasAudioByVoiceId(language, voId)
+                        ? Results.Ok()
+                        : Results.NotFound())
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.AssetsExpireTimes);
+
+            app.MapMethods("/audios/music/spaceship/{*itemId}", [HttpMethods.Head],
+                    ([FromRoute] string itemId) => audioManager.HasSpaceShipMusic(itemId)
+                        ? Results.Ok()
+                        : Results.NotFound())
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.AssetsExpireTimes);
 
             app.MapGet("/audios/dialogs/vo/{language}/{*voId}", ([FromRoute] string language, [FromRoute] string voId) =>
                 {
