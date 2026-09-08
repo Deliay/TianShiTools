@@ -8,6 +8,7 @@ namespace TianShiTools.Database.Api.Router;
 public static class RouterConstants
 {
     public const int CacheExpireTimes = (int)TimeSpan.SecondsPerHour * 2;
+    public const int AssetsExpireTimes = (int)TimeSpan.SecondsPerDay * 7;
 
     extension(WebApplication app)
     {

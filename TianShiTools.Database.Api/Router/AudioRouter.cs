@@ -36,7 +36,7 @@ public static class AudioRouter
                         contentType: "audio/mp3",
                         etag: $"{bootstrapper.CurrentVersion}-audio-{language}-{fileName}.mp3");
                 })
-                .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
                 .WithName("某个语言的对话文件")
                 .WithDescription("某个语言的对话文件")
                 .WithTags("Audio");
@@ -50,7 +50,7 @@ public static class AudioRouter
                         contentType: "audio/mp3",
                         etag: $"{bootstrapper.CurrentVersion}-audio-{language}-{fileName}.mp3");
                 })
-                .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
                 .WithName("某个语言的对话文件（使用voice Id）")
                 .WithDescription("某个语言的对话文件(使用voice Id)")
                 .WithTags("Audio");
@@ -63,7 +63,7 @@ public static class AudioRouter
                         contentType: "audio/mp3",
                         etag: $"{bootstrapper.CurrentVersion}-audio-sfx-{fileName}.mp3");
                 })
-                .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
                 .WithName("获得spaceship可播放的音乐")
                 .WithDescription("音乐物品id")
                 .WithTags("Audio");
@@ -76,7 +76,7 @@ public static class AudioRouter
                         etag: $"{bootstrapper.CurrentVersion}-wem-{hash}.mp3",
                         contentType: "audio/mp3");
                 })
-                .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
                 .WithName("将wem转码成mp3")
                 .WithDescription("将wem转码成mp3，如果目标hash不是wem返回404")
                 .WithTags("Audio");
@@ -119,6 +119,7 @@ public static class AudioRouter
                         $"bank-hashIds-{page}-{pageSize}.json",
                     $"{bootstrapper.CurrentVersion}-bank-hashIds-{page}-{pageSize}.json");
                 })
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("遍历pck中的所有hash")
                 .WithDescription("遍历pck中所有hash")
                 .WithTags("Audio");

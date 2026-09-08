@@ -61,7 +61,7 @@ public static class BundleRouter
                         entityTag: new EntityTagHeaderValue(
                             $"\"{bootstrapper.CurrentVersion}-{assetInfo.Path}-{md5}\""));
                 }).CacheOutput(cfg => cfg.Expire(TimeSpan.FromDays(7)))
-                .AddResponseCacheHeader(RouterConstants.CacheExpireTimes * 12 * 7)
+                .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
                 .WithName("Bundle文件提取")
                 .WithDescription("从Bundle中提取指定的单个文件")
                 .WithTags("Bundle");
