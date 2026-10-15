@@ -37,8 +37,22 @@ public partial class VfsBlock(ILogger<VfsBlock> logger)
     {
         _ = Tree;
     }
+
+    public bool Initialize(string basePath, string blockPath)
+    {
+        try
+        {
+            InitializeCore(basePath, blockPath);
+            return true;    
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Failed to initialize VFS block {blockPath}", blockPath);
+            return false;
+        }
+    }
     
-    public void Initialize(string basePath, string blockPath)
+    private void InitializeCore(string basePath, string blockPath)
     {
         PersistentDirectory = Path.Combine(basePath, "Persistent", "VFS", blockPath);
         StreamingAssetsDirectory = Path.Combine(basePath, "StreamingAssets", "VFS", blockPath);

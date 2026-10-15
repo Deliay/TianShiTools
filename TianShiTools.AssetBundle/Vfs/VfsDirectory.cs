@@ -20,6 +20,17 @@ public partial class VfsDirectory(ILogger<VfsDirectory> logger, IServiceProvider
         => _vfsBlocks.TryGetValue(index, out value);
     
     public VfsManifest? Manifest { get; private set; }
+
+    private IReadOnlySet<EVFSBlockType> _requiredBlocks = new SortedSet<EVFSBlockType>(
+    [
+        EVFSBlockType.Audio,
+        EVFSBlockType.AudioChinese,
+        EVFSBlockType.Lua,
+        EVFSBlockType.JsonData,
+        EVFSBlockType.Table,
+        EVFSBlockType.Bundle,
+        EVFSBlockType.BundleManifest,
+    ]);
     
     public void Initialize(string? path = null)
     {
@@ -33,16 +44,18 @@ public partial class VfsDirectory(ILogger<VfsDirectory> logger, IServiceProvider
         var vfsDirPersistentPath = Path.Combine(path, "Persistent", "VFS");
         var blockDirList = Directory.EnumerateDirectories(vfsDirPersistentPath);
 
-        Parallel.ForEach(blockDirList,
-            new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4) },
-            (blockDir) =>
-            {
-                LogLoadingVfsBlockBlockdir(blockDir);
-                var block = serviceProvider.GetRequiredService<VfsBlock>();
-                block.Initialize(path, Path.GetFileName(blockDir));
-                block.InitializeFileTree();
-                _vfsBlocks.TryAdd(block.Info.blockType, block);
-            });
+        foreach (var blockDir in blockDirList)
+        {
+            LogLoadingVfsBlockBlockdir(blockDir);
+            var block = serviceProvider.GetRequiredService<VfsBlock>();
+            if (!block.Initialize(path, Path.GetFileName(blockDir))) continue;
+            
+            block.InitializeFileTree();
+            _vfsBlocks.TryAdd(block.Info.blockType, block);
+        }
+        
+        if (!_requiredBlocks.IsSubsetOf(_vfsBlocks.Keys))
+            throw new Exception("Missing required blocks");
     }
 
     public void InitializeBundle()
