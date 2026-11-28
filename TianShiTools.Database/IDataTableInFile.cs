@@ -1,5 +1,3 @@
-using TianShiTools.Database.Endfield.Data;
-
 namespace TianShiTools.Database;
 
 public interface IDataTableInFile

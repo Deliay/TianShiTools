@@ -1,4 +1,3 @@
-using System.Data;
 using System.Reflection;
 using AwaitableObject;
 using Microsoft.Extensions.DependencyInjection;
@@ -114,7 +113,8 @@ public static class EndfieldDataExtensions
 
             var methodInfo =
                 type.GetMethod(nameof(IDataTableInFile<>.LoadFromString)) ??
-                targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromString))!;
+                targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromString)) ??
+                type.GetMethod(nameof(I18N.LoadFromStream))!;
             return methodInfo.Invoke(null, [json])!;
         }
     }

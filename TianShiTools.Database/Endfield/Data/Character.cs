@@ -1,5 +1,3 @@
-using System.Collections;
-
 namespace TianShiTools.Database.Endfield.Data;
 
 public readonly record struct CharacterAttributeList(AttributeList Attribute, int breakStage)

@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using TianShiTools.Gameplay.Entities.Equipments.Weapons;
 
 namespace TianShiTools.Gameplay.Entities.Characters;
 

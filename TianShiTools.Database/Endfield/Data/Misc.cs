@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace TianShiTools.Database.Endfield.Data;
 
 public struct StrIdNumDic(Dictionary<string, int> dic);

@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.ObjectPool;
 
@@ -164,6 +163,7 @@ namespace BydTools.VFS.SparkBuffer
                         manager.EnumTypeFromHash(typeDef.typeHash2!.Value)
                     ),
                     SparkType.Bool => binaryReader.ReadSparkBufferBool(),
+                    SparkType.Long => binaryReader.ReadSparkBufferLong(),
                     _ => throw new NotSupportedException(
                         string.Format("Unsupported map value type {0}", typeDef.type3)
                     ),

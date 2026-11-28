@@ -1,6 +1,6 @@
 namespace TianShiTools.Database;
 
-internal class EndfieldMessageHandler : HttpClientHandler
+public class EndfieldMessageHandler : HttpClientHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {

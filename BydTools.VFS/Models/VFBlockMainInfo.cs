@@ -79,7 +79,8 @@ public class VFBlockMainInfo
             // EVFSFileTag (serialized as int32, only low byte is meaningful)
             chunk.fileTag = (EVFSFileTag)
                 (byte)BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset));
-            offset += sizeof(int);
+            if (chunk.blockType == EVFSBlockType.AuditAudio) offset += sizeof(int);
+            else offset += sizeof(long);
 
             // Read file count and allocate array
             var fileCount = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset));
@@ -135,7 +136,7 @@ public class VFBlockMainInfo
                 // EVFSFileTag (serialized as int32, only low byte is meaningful)
                 file.fileTag = (EVFSFileTag)
                     (byte)BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset));
-                offset += sizeof(int);
+                offset += sizeof(long);
             }
         }
     }

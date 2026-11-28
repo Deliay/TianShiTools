@@ -1,6 +1,6 @@
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Cronos;
+using Downloader;
 using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.Database.Api.Endfield.GameVersion;
 
@@ -10,9 +10,13 @@ public partial class VfsBoostrapService(
     GameVersionService versionService, 
     VfsDirectory vfs,
     TableManager table,
-    ILogger<VfsBoostrapService> logger)
+    AudioManager audio,
+    ILogger<VfsBoostrapService> logger,
+    IServiceProvider serviceProvider)
 {
-    private static readonly CronExpression CronExpr = CronExpression.Parse("0 */2 * * *");
+    const string StreamingAssets = "StreamingAssets";
+    const string Persistent = "Persistent";
+    private static readonly CronExpression CronExpr = CronExpression.Parse("0 * * * *");
 
     private static readonly HttpClient Client = new();
 
@@ -20,7 +24,6 @@ public partial class VfsBoostrapService(
                                           ?? throw new InvalidOperationException("Cron expression is invalid");
 
     public string CurrentVersion { get; private set; } = "";
-
     private static readonly SemaphoreSlim Semaphore = new(1);
 
     
@@ -39,21 +42,63 @@ public partial class VfsBoostrapService(
         }
     }
     
-    private static async Task InitializeAsync(CancellationToken cancellationToken = default)
+    private async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         _streamAssetsIndexes.Clear();
-        var path = Path.Combine(Environment.EndfieldDirectory, "StreamingAssets");
-        var initialStream = File.OpenRead(Path.Combine(path, "index_initial.json"));
+        var path = Path.Combine(Environment.EndfieldDirectory, StreamingAssets);
+        var initialPath = Path.Combine(path, "index_initial.json");
+        var mainPath = Path.Combine(path, "index_main.json");
+
+        if (!File.Exists(initialPath) && !File.Exists(mainPath))
+        {
+            await CheckUpdateAsync(cancellationToken);
+        }
+        
+        await using var initialStream = File.OpenRead(initialPath);
+        await using var mainStream = File.OpenRead(mainPath);
         var initial = await IndexJsonContentDecrypter.Parse(initialStream, cancellationToken);
-        IndexIndexFile(initial);
-        var mainStream = File.OpenRead(Path.Combine(path, "index_main.json"));
         var main = await IndexJsonContentDecrypter.Parse(mainStream, cancellationToken);
+        IndexIndexFile(initial);
         IndexIndexFile(main);
     }
 
-    private static Func<string, Task<Stream>> GetDownloader(string path)
+    private readonly SemaphoreSlim _downloadLock = new(4);
+    private Func<string, string, Task> GetDownloader(string path, CancellationToken cancellationToken = default)
     {
-        return (file) => Client.GetStreamAsync($"{path}/{file}");
+        return async (file, destPath) =>
+        {
+            await _downloadLock.WaitAsync(cancellationToken);
+            try
+            {
+                await using var downloadService = serviceProvider.GetRequiredService<DownloadService>();
+                var tcs = new TaskCompletionSource();
+                var lastProgressLoggingAt = DateTimeOffset.Now;
+                downloadService.DownloadFileCompleted += (sender, args) => { tcs.SetResult(); };
+                downloadService.DownloadProgressChanged += (sender, args) =>
+                {
+                    if (DateTimeOffset.Now - lastProgressLoggingAt < TimeSpan.FromSeconds(5)) return;
+                    LogDownloadingTaskFilePercentageSpeedMbytesS(destPath,
+                        args.ProgressPercentage, args.AverageBytesPerSecondSpeed / 1048576d,
+                        args.ReceivedBytesSize / 1048576d,
+                        args.TotalBytesToReceive / 1048576d);
+                    lastProgressLoggingAt = DateTimeOffset.Now;
+                };
+                await downloadService.DownloadFileTaskAsync($"{path}/{file}", destPath, cancellationToken);
+                var retryCount = 10;
+                while (!File.Exists(destPath) && retryCount > 0)
+                {
+                    await Task.Delay(1000, cancellationToken);
+                    retryCount -= 1;
+                }
+
+                if (File.Exists(destPath)) return;
+                throw new Exception("Download failed, wait library process exceed max retired count!");
+            }
+            finally
+            {
+                _downloadLock.Release();
+            }
+        };
     }
 
     private static async Task<bool> ChecksumCoreAsync(string md5, string filePath, CancellationToken cancellationToken = default)
@@ -66,68 +111,99 @@ public partial class VfsBoostrapService(
         return currentMd5 == md5;
     }
 
-    private static async Task<bool> ChecksumAsync(IndexFile file, CancellationToken cancellationToken = default)
+    private async Task<bool> ChecksumAsync(IndexFile file, CancellationToken cancellationToken = default)
     {
-        var persistentPath = Path.Combine(Environment.EndfieldDirectory, "Persistent", file.name);
-        var streamingAssetsPath = Path.Combine(Environment.EndfieldDirectory, "StreamingAssets", file.name);
+        var persistentPath = Path.Combine(Environment.EndfieldDirectory, Persistent, file.name);
+        var streamingAssetsPath = Path.Combine(Environment.EndfieldDirectory, StreamingAssets, file.name);
         var existsInPersistent = File.Exists(persistentPath);
         var existsInStreaming = File.Exists(streamingAssetsPath);
+        var lookupResult = TryLookupInStreamAssetsIndexes(file.name, out var srcFile);
         // 如果文件StreamingAssets有，则看最新Persistent  hash和原始hash，相同则没有改变
-        if (existsInStreaming && TryLookupInStreamAssetsIndexes(file.name, out var srcFile))
+        LogFileNameStreamingfolderexistsFileexistsPathPathIndexlookupIndexexists(file.name, existsInStreaming, streamingAssetsPath, lookupResult);
+        if (existsInStreaming && lookupResult)
         {
+            LogFileMd5StreamingindexStreamingmd5PersistentindexPersistentmd5(srcFile.md5, file.md5);
             if (file.md5 == srcFile.md5) return true;
             // 已经不同了则对比Persistent中的hash
         }
         // 其他情况都进行一次hash比对，或者是文件不存在，返回false
-        return existsInPersistent && await ChecksumCoreAsync(file.md5, persistentPath, cancellationToken);
-    }
+        var result = existsInPersistent && await ChecksumCoreAsync(file.md5, persistentPath, cancellationToken);
 
-    private static async Task DownloadAsync(Func<string, Task<Stream>> downloader, IndexFile file, CancellationToken cancellationToken = default)
-    {
-        var downloadStream = await downloader(file.name);
-        var targetFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}");
-        var targetOldFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}.old");
-        var targetDownloadPath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{file.name}.download");
+        // 比较成功如果是persistentPath的，则将文件移动到SA
+        if (existsInPersistent && result)
         {
-            await using var fileStream = File.OpenWrite(targetDownloadPath);
-            await downloadStream.CopyToAsync(fileStream, cancellationToken);
+            if (File.Exists(streamingAssetsPath)) File.Delete(streamingAssetsPath);
+            var dir = Path.GetDirectoryName(streamingAssetsPath);
+            if (dir is { Length: > 0 } && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            File.Move(persistentPath, streamingAssetsPath);
+            return true;
         }
+        
+        // 否则对比sa的
+        return existsInStreaming && await ChecksumCoreAsync(file.md5, streamingAssetsPath, cancellationToken);
+    }
+    
+    private static async Task<string> DownloadManifestAsync(Func<string, string, Task> downloader, EndfieldLatestResource file, CancellationToken cancellationToken = default)
+    {
+        var fileName = $"index_{file.name}.json";
+        var targetFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{fileName}");
+        var targetOldFilePath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{fileName}.old");
+        var targetDownloadPath = Path.Combine(Environment.EndfieldDirectory, "Persistent", $"{fileName}.download");
+        await downloader(fileName, targetDownloadPath);
         
         if (File.Exists(targetOldFilePath)) File.Delete(targetOldFilePath);
         if (File.Exists(targetFilePath)) File.Move(targetFilePath, targetOldFilePath);
         File.Move(targetDownloadPath, targetFilePath);
+
+        return targetFilePath;
+    }
+
+    private async Task DownloadAsync(Func<string, string, Task> downloader, IndexFile file, CancellationToken cancellationToken = default)
+    {
+        var targetFilePath = Path.Combine(Environment.EndfieldDirectory, Persistent, $"{file.name}");
+        var targetSaFilePath = Path.Combine(Environment.EndfieldDirectory, StreamingAssets, $"{file.name}");
+        var targetOldFilePath = Path.Combine(Environment.EndfieldDirectory, Persistent, $"{file.name}.old");
+        var targetDownloadPath = Path.Combine(Environment.EndfieldDirectory, Persistent, $"{file.name}.download");
+        await downloader(file.name, targetDownloadPath);
+        
+        if (File.Exists(targetOldFilePath)) File.Delete(targetOldFilePath);
+        if (File.Exists(targetFilePath)) File.Move(targetFilePath, targetOldFilePath);
+        File.Move(targetDownloadPath, targetFilePath);
+        
+        if (await ChecksumAsync(file, cancellationToken)) File.Delete(targetOldFilePath);
+        else throw new InvalidOperationException("Downloaded file checksum failed!");
     }
 
     private async Task UpdateResource(EndfieldLatestResource endfieldLatestResource,
         CancellationToken cancellationToken = default)
     {
         LogUpdatingResourceTypeToVersionVer(endfieldLatestResource.name, endfieldLatestResource.version);
-        var downloader = GetDownloader(endfieldLatestResource.path);
-        var indexStream = await downloader($"index_{endfieldLatestResource.name}.json");
+        var downloader = GetDownloader(endfieldLatestResource.path, cancellationToken);
+        var path = await DownloadManifestAsync(downloader, endfieldLatestResource, cancellationToken);
+        await using var indexStream = File.OpenRead(path);
         var index = await IndexJsonContentDecrypter.Parse(indexStream, cancellationToken);
         
         LogLoadedFilecountInVersionVer(index.files.Count, index.version);
 
-        foreach (var file in index.files.AsParallel().WithDegreeOfParallelism(Math.Min(Environment.ProcessorCount, 4)))
+        await Parallel.ForEachAsync(index.files, new ParallelOptions()
         {
-            if (await ChecksumAsync(file, cancellationToken))
+            CancellationToken = cancellationToken,
+            MaxDegreeOfParallelism = Environment.ProcessorCount / 2,
+        }, async (file, ct) =>
+        {
+
+            if (await ChecksumAsync(file, ct))
             {
                 LogFileFileIsUpToDate(file.name);
-                continue;
+                return;
             }
-            
+
             LogDownloadingFile(file.name);
-            await DownloadAsync(downloader, file, cancellationToken);
-            
-            if (await ChecksumAsync(file, cancellationToken))
-            {
-                LogDownloadedAndVerifiedFile(file.name);
-            }
-            else
-            {
-                throw new InvalidOperationException("Downloaded file checksum failed!");
-            }
-        }
+            await DownloadAsync(downloader, file, ct);
+        });
+        
+        // 每次完成都把manifest复制到sa，默认所有文件已经 up to date
+        File.Copy(path, Path.Combine(Environment.EndfieldDirectory, StreamingAssets, $"index_{endfieldLatestResource.name}.json"), true);
     }
     
     private async Task CheckUpdateAsync(CancellationToken cancellationToken = default)
@@ -146,15 +222,21 @@ public partial class VfsBoostrapService(
                 return;
             }
 
-            LogUpdateAvailableFromCurrentToLatest(CurrentVersion, latestVersion);
-            foreach (var endfieldLatestResource in latest.resources)
+            if (Environment.GetEnvironmentVariable("TIANSHITOOLS_DISABLE_UPDATE") is not { Length: > 0 })
             {
-                await UpdateResource(endfieldLatestResource, cancellationToken);
+                LogUpdateAvailableFromCurrentToLatest(CurrentVersion, latestVersion);
+                foreach (var endfieldLatestResource in latest.resources)
+                {
+                    await UpdateResource(endfieldLatestResource, cancellationToken);
+                }
             }
 
             logger.LogInformation("Update complete, initializing VFS and DataTable");
             vfs.Initialize();
+            await audio.InitializeAsync();
             table.Initialize();
+            audio.InitializeAudioDialog();
+            vfs.InitializeBundle();
             CurrentVersion = latestVersion;
         }
         finally
@@ -213,6 +295,7 @@ public partial class VfsBoostrapService(
 
     public async Task PrepareAsync(CancellationToken cancellationToken = default)
     {
+        
         await InitializeAsync(cancellationToken);
         await CheckUpdateAsync(cancellationToken);
         
@@ -242,4 +325,16 @@ public partial class VfsBoostrapService(
 
     [LoggerMessage(LogLevel.Information, "Next check update at: {time} UTC+0")]
     partial void LogNextCheckUpdateAtTimeUtc(DateTimeOffset time);
+
+    [LoggerMessage(LogLevel.Information, "File {name}, StreamingFolderExists: {fileExists} (Path: {path}), IndexLookup: {indexExists}")]
+    partial void LogFileNameStreamingfolderexistsFileexistsPathPathIndexlookupIndexexists(string name, bool fileExists, string path, bool indexExists);
+
+    [LoggerMessage(LogLevel.Information, "File MD5 StreamingIndex: {streamingMd5}, PersistentIndex: {persistentMd5}")]
+    partial void LogFileMd5StreamingindexStreamingmd5PersistentindexPersistentmd5(string streamingMd5, string persistentMd5);
+
+    [LoggerMessage(LogLevel.Information, "Download started: {file}")]
+    partial void LogDownloadStartedFile(string file);
+
+    [LoggerMessage(LogLevel.Information, "Downloading {file}, {percentage:F}%, {speed:F}MBytes/s, {current:F}MiB/{total:F}MiB")]
+    partial void LogDownloadingTaskFilePercentageSpeedMbytesS(string file, double percentage, double speed, double current, double total);
 }

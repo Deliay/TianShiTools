@@ -1,4 +1,3 @@
-using TianShiTools.Database;
 using TianShiTools.Database.Endfield.Data;
 using TianShiTools.Gameplay.Entities.Equipments.Armors;
 

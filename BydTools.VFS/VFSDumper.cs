@@ -60,6 +60,7 @@ public class VFSDumper : IVFSDumper
         { EVFSBlockType.AuditStreaming, "6432320A" },
         { EVFSBlockType.AuditVideo, "2E6CE44D" },
         { EVFSBlockType.HotfixAudio, "F151B649" },
+        { EVFSBlockType.Terrain, "F151B649"}
     }.ToFrozenDictionary();
 
     public static IReadOnlyDictionary<EVFSBlockType, string> BlockHashMap => blockHashMap;

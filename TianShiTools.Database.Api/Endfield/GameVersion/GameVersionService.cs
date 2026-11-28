@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace TianShiTools.Database.Api.Endfield.GameVersion;
@@ -72,8 +73,9 @@ public class GameVersionService
         return latest.res_version;
     }
 
-    private static byte[] DecryptRcContent(byte[] data)
+    private static byte[] DecryptRcContent(byte[] raw)
     {
+        var data = Convert.FromBase64String(Encoding.UTF8.GetString(raw));
         var iv = data[..16];
         var cipher = data[16..];
         

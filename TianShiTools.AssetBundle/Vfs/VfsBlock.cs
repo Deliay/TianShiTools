@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using BydTools.VFS;
 using Microsoft.Extensions.Logging;
 
@@ -12,6 +11,16 @@ public partial class VfsBlock(ILogger<VfsBlock> logger)
 
     private IReadOnlyDictionary<string, FVFBlockFileInfo> _files = null!;
 
+    public FileTree Tree
+    {
+        get
+        {
+            field ??= [..Files];
+
+            return field;
+        }
+    } = null;
+
     public string PersistentDirectory { get; private set; }
     public string StreamingAssetsDirectory { get; private set; }
 
@@ -24,7 +33,26 @@ public partial class VfsBlock(ILogger<VfsBlock> logger)
 
     public bool ContainsKey(string key) => _files.ContainsKey(key);
 
-    public void Initialize(string basePath, string blockPath)
+    public void InitializeFileTree()
+    {
+        _ = Tree;
+    }
+
+    public bool Initialize(string basePath, string blockPath)
+    {
+        try
+        {
+            InitializeCore(basePath, blockPath);
+            return true;    
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Failed to initialize VFS block {blockPath}", blockPath);
+            return false;
+        }
+    }
+    
+    private void InitializeCore(string basePath, string blockPath)
     {
         PersistentDirectory = Path.Combine(basePath, "Persistent", "VFS", blockPath);
         StreamingAssetsDirectory = Path.Combine(basePath, "StreamingAssets", "VFS", blockPath);

@@ -1,9 +1,8 @@
-using AnimeStudio;
 using BydTools.Utils.Extensions;
 using BydTools.VFS;
-using SixLabors.ImageSharp;
+using BydTools.VFS.SparkBuffer;
+using TianShiTools.AssetBundle.Unity;
 using TianShiTools.AssetBundle.Vfs.Streams;
-using TianShiTools.AssetBundle.Vfs.Visitor;
 
 namespace TianShiTools.AssetBundle.Vfs;
 
@@ -58,6 +57,12 @@ public static class VfsExtensions
             ms.Seek(0, SeekOrigin.Begin);
             return ms;
         }
+
+        public string ExtractAsSparkBuffer(in FVFBlockFileInfo file)
+        {
+            using var stream = block.OpenVfsFulfilledStream(file);
+            return stream.DecryptSparkBuffer();
+        }
     }
 
     extension(in FVFBlockFileInfo file)
@@ -89,13 +94,6 @@ public static class VfsExtensions
             return new VfsFilePassthroughStream(block, file);
         }
 
-        public FileReader OpenAbFileReader(VfsBlock block)
-        {
-            var stream = block.OpenVfsExtractStream(file);
-            
-            return new FileReader(file.fileName, stream);
-        }
-
         public Stream Extract(VfsBlock block, AssetInfo assetInfo)
         {
             return ExtractContext.TryGetValue(assetInfo.Path, out var context) 
@@ -105,21 +103,14 @@ public static class VfsExtensions
         
         public Stream ExtractTextureAsWebP(VfsBlock block, AssetInfo assetInfo)
         {
-            using var reader = file.OpenAbFileReader(block);
+            using var bundleStream = block.OpenVfsExtractStream(file);
+            using var bundle = UnityBundle.Open(bundleStream, file.fileName);
+
             var targetFileName = Path.GetFileNameWithoutExtension(assetInfo.Path);
-            var textureVisitor = new TextureExportVisitor(texture => texture.Name == targetFileName);
-            var textures = textureVisitor.LoadTextures(reader);
-
-            var ms = new MemoryStream();
-
-            foreach (var texture in textures) using(texture)
-            {
-                if (ms.Position != 0) continue;
-                texture.Seek(0, SeekOrigin.Begin);
-                texture.CopyTo(ms);
-            }
-            ms.Seek(0, SeekOrigin.Begin);
-            return ms;
+            var texture = bundle.FindTexture(targetFileName);
+            return texture is null
+                ? new MemoryStream()
+                : Texture2DConverter.ConvertToWebP(texture, bundle);
         }
     }
 }
