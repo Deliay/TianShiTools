@@ -1,58 +1,104 @@
-﻿using AnimeStudio;
+﻿using TianShiTools.AssetBundle.Unity;
+using TianShiTools.AssetBundle.Unity.Endfield;
 
 namespace TianShiTools.AssetBundle.Vfs.Visitor;
 
+public readonly record struct BundleStreamFile(string FileName, Stream Stream);
+
 public abstract class VfsAssetBundleVisitor
 {
-    public readonly AssetsManager Manager = new()
-    {
-        Game = new Game(GameType.ArknightsEndfield, ""),
-        Silent = true,
-        ResolveDependencies = false,
-    };
-
     public virtual void OnSerializedFile(SerializedFile file)
     {
-        
     }
 
-    public virtual void OnBundle(StreamFile file)
+    public virtual void OnBundle(BundleStreamFile file)
     {
-        
     }
 
-    public virtual void OnResourceFile(FileReader file)
+    public virtual void OnResourceFile(string fileName, Stream stream)
     {
-        
     }
 
-    private SerializedFile ReadSerializedFile(FileReader reader)
+    public void Load(Stream stream, string fileName = "")
     {
-        return reader.FileType == FileType.AssetsFile 
-            ? new SerializedFile(reader, Manager) 
-            : throw new InvalidDataException("Invalid file type");
+        var data = ReadAllBytes(stream);
+        Load(data, fileName);
     }
-    
-    public void Load(FileReader reader)
+
+    public void Load(byte[] data, string fileName = "")
     {
-        if (reader.FileType == FileType.AssetsFile)
+        if (EndfieldBundleFile.IsEndfieldBundle(data))
         {
-            OnSerializedFile(ReadSerializedFile(reader));
-        }
-        else if (reader.FileType == FileType.VFSFile)
-        {
-            var vfs = new VFSFile(reader, "", GameType.ArknightsEndfield);
-        
-            foreach (var streamFile in vfs.fileList)
+            var bundle = EndfieldBundleFile.Parse(data);
+            var openedStreams = new List<Stream>(bundle.Nodes.Count);
+            try
             {
-                OnBundle(streamFile);
-                using var inner = new FileReader(streamFile.fileName, streamFile.stream);
-                Load(inner);
+                foreach (var node in bundle.Nodes)
+                {
+                    var nodeStream = bundle.OpenNodeStream(node);
+                    openedStreams.Add(nodeStream);
+                    OnBundle(new BundleStreamFile(node.Path, nodeStream));
+
+                    if (node.Path.EndsWith(".resS", StringComparison.OrdinalIgnoreCase) ||
+                        node.Path.EndsWith(".resource", StringComparison.OrdinalIgnoreCase))
+                    {
+                        OnResourceFile(Path.GetFileName(node.Path), nodeStream);
+                        continue;
+                    }
+
+                    using var reader = new EndianBinaryReader(nodeStream, isBigEndian: true, leaveOpen: true);
+                    if (SerializedFile.LooksLikeSerializedFile(reader, node.Path))
+                    {
+                        var serializedFile = new SerializedFile(reader, node.Path);
+                        OnSerializedFile(serializedFile);
+                    }
+                    else
+                    {
+                        nodeStream.Position = 0;
+                        OnResourceFile(Path.GetFileName(node.Path), nodeStream);
+                    }
+                }
+
+                OnLoadCompleted();
             }
+            finally
+            {
+                foreach (var s in openedStreams)
+                {
+                    s.Dispose();
+                }
+            }
+
+            return;
         }
-        else if (reader.FileType == FileType.ResourceFile)
+
+        using var ms = new MemoryStream(data, writable: false);
+        using var singleReader = new EndianBinaryReader(ms, isBigEndian: true, leaveOpen: true);
+        if (SerializedFile.LooksLikeSerializedFile(singleReader, fileName))
         {
-            OnResourceFile(reader);
+            var serializedFile = new SerializedFile(singleReader, fileName);
+            OnSerializedFile(serializedFile);
         }
+        else
+        {
+            ms.Position = 0;
+            OnResourceFile(Path.GetFileName(fileName), ms);
+        }
+
+        OnLoadCompleted();
+    }
+
+    protected virtual void OnLoadCompleted()
+    {
+    }
+
+    private static byte[] ReadAllBytes(Stream stream)
+    {
+        if (stream is MemoryStream ms && ms.Position == 0 && ms.TryGetBuffer(out var seg) && seg.Offset == 0 && seg.Count == seg.Array!.Length)
+            return seg.Array;
+
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return copy.ToArray();
     }
 }

@@ -1,58 +1,53 @@
-using AnimeStudio;
-using SixLabors.ImageSharp;
+using TianShiTools.AssetBundle.Unity;
 
 namespace TianShiTools.AssetBundle.Vfs.Visitor;
 
-public class TextureExportVisitor(Predicate<Texture2D> predicate) : VfsAssetBundleVisitor
+public class TextureExportVisitor(
+    Predicate<Texture2D> predicate,
+    TextureImageFormat imageFormat = TextureImageFormat.WebP) : VfsAssetBundleVisitor
 {
-    private readonly Dictionary<string, List<Texture2D>> _exportList = [];
+    private readonly List<Texture2D> _matchedTextures = [];
+    private readonly Dictionary<string, Stream> _resourceStreams = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<MemoryStream> _exported = [];
-    
-    public override void OnResourceFile(FileReader file)
-    {
-        if (!_exportList.TryGetValue(file.FileName, out var textures)) return;
 
-        Manager.resourceFileReaders.Add(file.FileName, file);
-        try
-        {
-            foreach (var texture in textures)
-            {
-                var ms = new MemoryStream();
-                try
-                {
-                    var image = texture.ConvertToImage(true);
-                    image.SaveAsWebp(ms);
-                    _exported.Add(ms);
-                }
-                catch
-                {
-                    ms.Dispose();
-                }
-            }
-        }
-        finally
-        {
-            Manager.resourceFileReaders.Remove(file.FileName);
-        }
+    public override void OnResourceFile(string fileName, Stream stream)
+    {
+        _resourceStreams[fileName] = stream;
     }
 
     public override void OnSerializedFile(SerializedFile file)
     {
-        foreach (var texture in file.m_Objects
-                     .Where(obj => obj.classID == (int)ClassIDType.Texture2D)
-                     .Select(obj => new ObjectReader(file.reader, file, obj, Manager.Game))
-                     .Select(obj => new Texture2D(obj))
-                     .Where(tex => predicate(tex)))
+        foreach (var obj in file.Objects)
         {
-            var target = Path.GetFileName(texture.m_StreamData.path);
-            if (!_exportList.TryGetValue(target, out var textures)) _exportList.Add(target, textures = []);
-            textures.Add(texture);
+            if (obj.ClassId != (int)ClassIDType.Texture2D)
+                continue;
+
+            var texture = new Texture2D(file, obj);
+            if (predicate(texture))
+            {
+                _matchedTextures.Add(texture);
+            }
         }
     }
 
-    public IEnumerable<Stream> LoadTextures(FileReader reader)
+    protected override void OnLoadCompleted()
     {
-        base.Load(reader);
+        foreach (var texture in _matchedTextures)
+        {
+            try
+            {
+                _exported.Add(Texture2DConverter.ConvertToStream(texture, _resourceStreams, imageFormat, flip: true));
+            }
+            catch
+            {
+                // Skip undecodable textures, preserving previous visitor behavior
+            }
+        }
+    }
+
+    public IEnumerable<Stream> LoadTextures(Stream stream, string fileName = "")
+    {
+        Load(stream, fileName);
         return _exported;
     }
 }
