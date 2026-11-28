@@ -19,33 +19,35 @@ public static class BundleRouter
             var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
             var bootstrapper = app.Services.GetRequiredService<VfsBoostrapService>();
             
-            app.MapGet("/vfs/Bundle/tree/{*folder}", ([FromRoute] string? folder) => vfsDir.Manifest is not { } manifest
+            app.MapGet("/vfs/Bundle/tree/{*folder}", ([FromRoute] string? folder, CancellationToken cancellationToken) => vfsDir.Manifest is not { } manifest
                     ? Results.NotFound()
                     : Results.JsonAsFile(manifest.GetFolders(folder ?? ""),
                         fileName: $"vfs_tree_{(folder ?? "").Replace('/', '_')}.json",
-                        etag: $"{bootstrapper.CurrentVersion}-tree-{folder}")).CacheOutput()
+                        etag: $"{bootstrapper.CurrentVersion}-tree-{folder}",
+                        cancellationToken: cancellationToken)).CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("Bundle目录树")
                 .WithDescription("获取指定目录下的Bundle文件夹结构")
                 .WithTags("Bundle");
 
-            app.MapGet("/vfs/Bundle/files/{*folder}", ([FromRoute] string? folder) =>
+            app.MapGet("/vfs/Bundle/files/{*folder}", ([FromRoute] string? folder, CancellationToken cancellationToken) =>
                 vfsDir.Manifest is not { } manifest || folder is not { Length: > 0 }
                     ? Results.NotFound()
                     : Results.JsonAsFile(manifest.GetFiles(folder),
-                        fileName: $"vfs_files_{(folder ?? "").Replace('/', '_')}.json",
-                        etag: $"{bootstrapper.CurrentVersion}-files-{folder}")).CacheOutput()
+                        fileName: $"vfs_files_{folder.Replace('/', '_')}.json",
+                        etag: $"{bootstrapper.CurrentVersion}-files-{folder}",
+                        cancellationToken: cancellationToken)).CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("Bundle文件列表")
                 .WithDescription("获取指定目录下的所有Bundle文件列表")
                 .WithTags("Bundle");
 
-            app.MapGet("/vfs/Bundle/file/{*file}", ([FromRoute] string? file) =>
+            app.MapGet("/vfs/Bundle/file/{*file}", async ([FromRoute] string? file, CancellationToken cancellationToken) =>
                 {
                     if (vfsDir.Manifest is not { } manifest
                         || file is not { Length: > 0 }
                         || !manifest.TryGetAssetInfo(file, out var assetInfo)
-                        || !ExtractContext.TryGetValue(assetInfo.Path, out var extractContext)
+                        || !ExtractContext.TryGetValue(assetInfo.Path.AsSpan(), out var extractContext)
                         || !manifest.TryGetFileBundleInfo(assetInfo, out var bundleFile)
                         || !vfsDir.TryGetValue(EVFSBlockType.Bundle, out var bundleBlock)
                         || !bundleBlock.TryGetFile($"Data/Bundles/Windows/{bundleFile.Name}", out var bundleFileInfo))
@@ -54,10 +56,11 @@ public static class BundleRouter
                     var md5 = bundleFileInfo.fileDataMD5.ToHexStringLittleEndian();
                     var fileName = Path.ChangeExtension(Path.GetFileName(assetInfo.Path), extractContext.Ext);
                     var mineType = extractContext.MimeType;
+                    var extractedStream = await bundleFileInfo.ExtractAsync(bundleBlock, assetInfo, cancellationToken);
                     return Results.File(
-                        bundleFileInfo.Extract(bundleBlock, assetInfo),
+                        extractedStream,
                         mineType,
-                        fileDownloadName: $"{fileName}",
+                        fileDownloadName: fileName,
                         entityTag: new EntityTagHeaderValue(
                             $"\"{bootstrapper.CurrentVersion}-{assetInfo.Path}-{md5}\""));
                 }).CacheOutput(cfg => cfg.Expire(TimeSpan.FromDays(7)))
@@ -66,7 +69,7 @@ public static class BundleRouter
                 .WithDescription("从Bundle中提取指定的单个文件")
                 .WithTags("Bundle");
 
-            app.MapGet("/vfs/Bundle/search/{*query}", ([FromRoute] string? query, [FromQuery] string? suffix) =>
+            app.MapGet("/vfs/Bundle/search/{*query}", ([FromRoute] string? query, [FromQuery] string? suffix, CancellationToken cancellationToken) =>
                 {
                     if (vfsDir.Manifest is not { } manifest || query is not { Length: > 0 })
                         return Results.NotFound();
@@ -76,7 +79,8 @@ public static class BundleRouter
                         var regex = new Regex(query, RegexOptions.IgnoreCase | RegexOptions.NonBacktracking,
                             TimeSpan.FromSeconds(5));
                         return Results.JsonAsFile(manifest.SearchFiles(regex, suffix).Take(500), null,
-                            $"vfs-search-{Convert.ToBase64String(Encoding.UTF8.GetBytes(query))}-{Convert.ToBase64String(Encoding.UTF8.GetBytes(suffix ?? ""))}.json");
+                            $"vfs-search-{Convert.ToBase64String(Encoding.UTF8.GetBytes(query))}-{Convert.ToBase64String(Encoding.UTF8.GetBytes(suffix ?? ""))}.json",
+                            cancellationToken);
                     }
                     catch (ArgumentException)
                     {
@@ -89,17 +93,19 @@ public static class BundleRouter
 
             var extractableTypesStr = string.Join(",", ExtractContext.Extensions);
             app.MapGet("/vfs/Bundle/extractable_types",
-                    () => Results.JsonAsFile(
+                    (CancellationToken cancellationToken) => Results.JsonAsFile(
                         ExtractContext.Extensions, "extractable_types.json",
-                        $"{bootstrapper.CurrentVersion}-{extractableTypesStr}"))
+                        $"{bootstrapper.CurrentVersion}-{extractableTypesStr}",
+                        cancellationToken))
                 .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("可提取文件类型")
                 .WithDescription("获取所有支持提取的文件类型列表")
                 .WithTags("Bundle");
             app.MapGet("/vfs/extractable_types",
-                    () => Results.JsonAsFile(
+                    (CancellationToken cancellationToken) => Results.JsonAsFile(
                         ExtractContext.Extensions, "extractable_types.json",
-                        $"{bootstrapper.CurrentVersion}-{extractableTypesStr}"))
+                        $"{bootstrapper.CurrentVersion}-{extractableTypesStr}",
+                        cancellationToken))
                 .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("可提取文件类型(deprecated)")
                 .WithDescription("获取所有支持提取的文件类型列表(deprecated)")

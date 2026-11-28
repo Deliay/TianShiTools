@@ -10,6 +10,8 @@ public sealed class NullLogger : ILogger
 
     private NullLogger() { }
 
+    public bool IsVerboseEnabled => false;
+
     public void Info(string message) { }
 
     public void Info(string format, params object[] args) { }

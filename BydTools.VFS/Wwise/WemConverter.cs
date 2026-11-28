@@ -17,6 +17,15 @@ public sealed class WemConverter : IWemConverter
 
     public void Convert(string wemPath, string outputPath)
     {
+        ConvertAsync(wemPath, outputPath).AsTask().GetAwaiter().GetResult();
+    }
+
+    public async ValueTask ConvertAsync(
+        string wemPath,
+        string outputPath,
+        CancellationToken cancellationToken = default
+    )
+    {
         if (!File.Exists(wemPath))
             throw new FileNotFoundException("WEM file not found", wemPath);
 
@@ -42,9 +51,12 @@ public sealed class WemConverter : IWemConverter
             Process.Start(psi)
             ?? throw new InvalidOperationException("Failed to start vgmstream-cli");
 
-        proc.StandardOutput.ReadToEnd();
-        string stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit();
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync(cancellationToken);
+        var stderrTask = proc.StandardError.ReadToEndAsync(cancellationToken);
+
+        await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        await stdoutTask.ConfigureAwait(false);
+        string stderr = await stderrTask.ConfigureAwait(false);
 
         if (proc.ExitCode != 0)
             throw new InvalidOperationException(
@@ -65,7 +77,6 @@ public sealed class WemConverter : IWemConverter
     {
         string name = OperatingSystem.IsWindows() ? "vgmstream-cli.exe" : "vgmstream-cli";
 
-        // 1. Next to the current executable
         string? exeDir = Path.GetDirectoryName(Environment.ProcessPath);
         if (exeDir != null)
         {
@@ -73,13 +84,11 @@ public sealed class WemConverter : IWemConverter
             if (File.Exists(local))
                 return local;
 
-            // Also check a vgmstream/ subdirectory
             string sub = Path.Combine(exeDir, "vgmstream", name);
             if (File.Exists(sub))
                 return sub;
         }
 
-        // 2. PATH
         string? pathEnv = Environment.GetEnvironmentVariable("PATH");
         if (pathEnv != null)
         {

@@ -16,8 +16,15 @@ public class VfsFilePassthroughStream : Stream
 
     protected override void Dispose(bool disposing)
     {
-        _chkStream.Dispose();
+        if (disposing)
+            _chkStream.Dispose();
         base.Dispose(disposing);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await _chkStream.DisposeAsync().ConfigureAwait(false);
+        await base.DisposeAsync().ConfigureAwait(false);
     }
 
     public override void Flush()
@@ -25,11 +32,31 @@ public class VfsFilePassthroughStream : Stream
         throw new NotImplementedException();
     }
 
-    public override int Read(byte[] buffer, int offset, int count)
+    public override int Read(byte[] buffer, int offset, int count) =>
+        Read(buffer.AsSpan(offset, count));
+
+    public override int Read(Span<byte> buffer)
     {
-        var safeCount = Math.Min((int)(Length - Position), count);
-        return _chkStream.Read(buffer, offset, safeCount);
+        var remaining = Length - Position;
+        if (remaining <= 0 || buffer.IsEmpty)
+            return 0;
+
+        var safeCount = (int)Math.Min(remaining, buffer.Length);
+        return _chkStream.Read(buffer[..safeCount]);
     }
+
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        var remaining = Length - Position;
+        if (remaining <= 0 || buffer.IsEmpty)
+            return ValueTask.FromResult(0);
+
+        var safeCount = (int)Math.Min(remaining, buffer.Length);
+        return _chkStream.ReadAsync(buffer[..safeCount], cancellationToken);
+    }
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
     public override long Seek(long offset, SeekOrigin origin)
     {
@@ -41,12 +68,13 @@ public class VfsFilePassthroughStream : Stream
             _ => throw new ArgumentOutOfRangeException(nameof(origin))
         };
 
-        if (realOffset < 0 || realOffset > Length || realOffset > Length)
+        if (realOffset < 0 || realOffset > Length)
             throw new ArgumentOutOfRangeException(nameof(offset));
-        
+
         if (realOffset == Position) return Position;
-        
-        return _chkStream.Seek(_file.offset + realOffset, SeekOrigin.Begin);
+
+        _chkStream.Seek(_file.offset + realOffset, SeekOrigin.Begin);
+        return realOffset;
     }
 
     public override void SetLength(long value)
@@ -59,14 +87,13 @@ public class VfsFilePassthroughStream : Stream
         throw new NotImplementedException();
     }
 
-
     public override bool CanRead => true;
     public override bool CanSeek => true;
     public override bool CanWrite => false;
     public override long Length => _file.len;
-    public override long Position 
-    { 
-        get => _chkStream.Position - _file.offset; 
-        set => _chkStream.Position = value + _file.offset; 
+    public override long Position
+    {
+        get => _chkStream.Position - _file.offset;
+        set => _chkStream.Position = value + _file.offset;
     }
 }

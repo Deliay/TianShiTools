@@ -8,44 +8,65 @@ public class FileTree : IEnumerable<string>
     public IEnumerator<string> GetEnumerator() => _files.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => _files.GetEnumerator();
-    
-    private readonly SortedDictionary<string, HashSet<string>> _treeFolder = new()
+
+    private readonly Dictionary<string, HashSet<string>> _treeFolder = new(StringComparer.Ordinal)
     {
-        { Root, [] },
+        { Root, new HashSet<string>(StringComparer.Ordinal) },
     };
 
-    private readonly SortedDictionary<string, HashSet<string>> _treeFiles = [];
+    private readonly Dictionary<string, HashSet<string>> _treeFiles = new(StringComparer.Ordinal);
     private readonly List<string> _files = [];
 
     public const string Root = "";
 
     public void AddRange(IEnumerable<string> paths)
     {
+        if (paths is ICollection<string> col)
+            _files.EnsureCapacity(_files.Count + col.Count);
+
         foreach (var path in paths)
         {
             Add(path);
         }
     }
-    
+
     public void Add(string path)
     {
-        var dir = Path.GetDirectoryName(path) ?? Root;
-        if (!_treeFiles.TryGetValue(dir, out var files)) _treeFiles.Add(dir, files = []);
-        files.Add(path);
         _files.Add(path);
 
-        var folder = dir;
-        var parent = Path.GetDirectoryName(dir) ?? string.Empty;
-        while (parent != string.Empty)
+        var dirSpan = Path.GetDirectoryName(path.AsSpan());
+        var filesLookup = _treeFiles.GetAlternateLookup<ReadOnlySpan<char>>();
+        if (filesLookup.TryGetValue(dirSpan, out var files))
         {
-            if (!_treeFolder.TryGetValue(parent, out var parentDirs)) _treeFolder.Add(parent, parentDirs = []);
-            parentDirs.Add(folder);
-
-            folder = parent;
-            parent = Path.GetDirectoryName(parent) ?? string.Empty;
+            files.Add(path);
+            return;
         }
 
-        _treeFolder[string.Empty].Add(folder);
+        var dir = dirSpan.IsEmpty ? Root : dirSpan.ToString();
+        files = new HashSet<string>(StringComparer.Ordinal) { path };
+        _treeFiles.Add(dir, files);
+
+        var folder = dir;
+        var parentSpan = Path.GetDirectoryName(folder.AsSpan());
+        var folderLookup = _treeFolder.GetAlternateLookup<ReadOnlySpan<char>>();
+
+        while (!parentSpan.IsEmpty)
+        {
+            if (folderLookup.TryGetValue(parentSpan, out var parentDirs))
+            {
+                parentDirs.Add(folder);
+                return;
+            }
+
+            var parent = parentSpan.ToString();
+            parentDirs = new HashSet<string>(StringComparer.Ordinal) { folder };
+            _treeFolder.Add(parent, parentDirs);
+
+            folder = parent;
+            parentSpan = Path.GetDirectoryName(folder.AsSpan());
+        }
+
+        _treeFolder[Root].Add(folder);
     }
 
     public IEnumerable<string> GetFolders(string path = Root)
@@ -60,7 +81,12 @@ public class FileTree : IEnumerable<string>
 
     public IEnumerable<string> SearchFiles(Regex regex, string? suffix)
     {
-        return _files.Where(f =>
-            regex.IsMatch(f) && (suffix is null || f.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)));
+        foreach (var f in _files)
+        {
+            if (suffix is not null && !f.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (regex.IsMatch(f))
+                yield return f;
+        }
     }
 }

@@ -13,6 +13,7 @@ public static class EndfieldDataExtensions
             service.AddAssetBundle();
             service.AddDataTableManager();
             service.AddSingleton<I18nSearchService>();
+            service.AddHttpClient(GameVersionService.HttpClientName);
             service.AddSingleton<GameVersionService>();
             service.AddSingleton<VfsBoostrapService>();
             service.AddSingleton<AudioManager>();

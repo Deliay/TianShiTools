@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using AwaitableObject;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,7 +8,11 @@ namespace TianShiTools.Database.Endfield.Extensions;
 
 public static class EndfieldDataExtensions
 {
-    private static readonly HashSet<Type> RegisteredTypes = [];
+    private static readonly ConcurrentDictionary<Type, byte> RegisteredTypes = new();
+    private static readonly ConcurrentDictionary<Type, MethodInfo> LoadFolderMethodCache = new();
+    private static readonly ConcurrentDictionary<Type, MethodInfo> LoadStreamMethodCache = new();
+    private static readonly ConcurrentDictionary<Type, MethodInfo> LoadStringMethodCache = new();
+
     extension(IServiceCollection services)
     {
         public async ValueTask AddEndfieldDataTableByRequirements(string tableCfgDir, Assembly[] assemblies,
@@ -17,21 +22,19 @@ public static class EndfieldDataExtensions
 
             foreach (var tableType in tableTypes)
             {
-                if (RegisteredTypes.Contains(tableType)) continue;
                 if (tableType.ContainsGenericParameters) continue;
+                if (!RegisteredTypes.TryAdd(tableType, 0)) continue;
                 await services.AddTableLoadAsync(tableType, tableCfgDir, cancellationToken);
-                RegisteredTypes.Add(tableType);
             }
         }
 
         public async ValueTask AddEndfieldI18N<TLocale>(string tableCfgDir, CancellationToken cancellationToken = default)
             where TLocale : class, ILocale
         {
-            if (RegisteredTypes.Contains(typeof(I18N<TLocale>))) return;
+            if (!RegisteredTypes.TryAdd(typeof(I18N<TLocale>), 0)) return;
             
             var instance = await I18N<TLocale>.LoadFromTableCfgFolder(tableCfgDir, cancellationToken);
             services.AddSingleton(instance);
-            RegisteredTypes.Add(typeof(I18N<TLocale>));
 
             if (services.Any(p => p.ServiceType == typeof(I18N))) return;
             services.AddSingleton<I18N>(sp => sp.GetRequiredService<I18N<TLocale>>());
@@ -40,16 +43,23 @@ public static class EndfieldDataExtensions
         public async ValueTask AddDataTable<T>(string tableCfgDir, CancellationToken cancellationToken = default)
             where T : class, IDataTableInFile<T>
         {
-            if (RegisteredTypes.Contains(typeof(T))) return;
+            if (!RegisteredTypes.TryAdd(typeof(T), 0)) return;
             services.AddSingleton(await T.LoadFromTableCfgFolder(tableCfgDir, cancellationToken));
-            RegisteredTypes.Add(typeof(T));
         }
 
         public async ValueTask AddAllDataTable(string tableCfgDir, CancellationToken cancellationToken = default)
         {
-            foreach (var dataTableType in GetAllDataTableTypes())
+            var loaded = new ConcurrentBag<(Type Type, object Instance)>();
+            await Parallel.ForEachAsync(GetAllDataTableTypes(), cancellationToken, async (dataTableType, ct) =>
             {
-                await services.AddTableLoadAsync(dataTableType, tableCfgDir, cancellationToken);
+                var instance = await dataTableType.LoadDataTable(tableCfgDir, ct);
+                loaded.Add((dataTableType, instance));
+            });
+
+            foreach (var (type, instance) in loaded)
+            {
+                services.AddSingleton(type, instance);
+                services.AddSingleton(typeof(IDataTableInFile), instance);
             }
         }
         
@@ -91,30 +101,35 @@ public static class EndfieldDataExtensions
         public async ValueTask<object> LoadDataTable(string tableCfgDir,
             CancellationToken cancellationToken = default)
         {
-            var targetType = type.BaseType ?? throw new ArgumentException("Invalid DataTable type", nameof(type));
-
-            var methodInfo = targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromTableCfgFolder))!;
+            var methodInfo = LoadFolderMethodCache.GetOrAdd(type, static t =>
+            {
+                var targetType = t.BaseType ?? throw new ArgumentException("Invalid DataTable type", nameof(t));
+                return targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromTableCfgFolder))!;
+            });
             var ret = methodInfo.Invoke(null, [tableCfgDir, cancellationToken])!;
             return await AwaitableWrapper.Wrap(ret);
         }
         
         public async ValueTask<object> LoadDataTable(Stream stream, CancellationToken cancellationToken = default)
         {
-            var targetType = type.BaseType ?? throw new ArgumentException("Invalid DataTable type", nameof(type));
-
-            var methodInfo = targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromStream))!;
+            var methodInfo = LoadStreamMethodCache.GetOrAdd(type, static t =>
+            {
+                var targetType = t.BaseType ?? throw new ArgumentException("Invalid DataTable type", nameof(t));
+                return targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromStream))!;
+            });
             var ret = methodInfo.Invoke(null, [stream, cancellationToken])!;
             return await AwaitableWrapper.Wrap(ret);
         }
         
         public object LoadDataTableFromString(string json)
         {
-            var targetType = type.BaseType ?? throw new ArgumentException("Invalid DataTable type", nameof(type));
-
-            var methodInfo =
-                type.GetMethod(nameof(IDataTableInFile<>.LoadFromString)) ??
-                targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromString)) ??
-                type.GetMethod(nameof(I18N.LoadFromStream))!;
+            var methodInfo = LoadStringMethodCache.GetOrAdd(type, static t =>
+            {
+                var targetType = t.BaseType ?? throw new ArgumentException("Invalid DataTable type", nameof(t));
+                return t.GetMethod(nameof(IDataTableInFile<>.LoadFromString)) ??
+                       targetType.GetMethod(nameof(IDataTableInFile<>.LoadFromString)) ??
+                       t.GetMethod(nameof(I18N.LoadFromStream))!;
+            });
             return methodInfo.Invoke(null, [json])!;
         }
     }

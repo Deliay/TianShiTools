@@ -5,39 +5,38 @@ namespace BydTools.VFS.CriUsm;
 
 /// <summary>
 /// Extracts embedded file names from CRI USM container headers.
-/// When a Video asset in the VFS has an empty fileName, the real name
-/// can sometimes be recovered from the CRID / CRIUSF_DIR_STREAM metadata.
-/// Ported from BeyondToolsSRC's VFSDump.GetNameFromUsm.
 /// </summary>
 public static class UsmNameReader
 {
     private const int CRID_SIGNATURE = 0x44495243; // "CRID" as little-endian int32
-    private static readonly byte[] DIR_STREAM_TAG = "CRIUSF_DIR_STREAM"u8.ToArray();
+    private static ReadOnlySpan<byte> DIR_STREAM_TAG => "CRIUSF_DIR_STREAM"u8;
 
     /// <summary>
     /// Attempts to extract a .usm filename from the CRID header block.
     /// </summary>
-    /// <returns>The filename (without leading root), or <c>null</c> if not found.</returns>
-    public static string? TryGetName(byte[] usmData)
+    public static string? TryGetName(byte[] usmData) => TryGetName(usmData.AsSpan());
+
+    /// <summary>
+    /// Attempts to extract a .usm filename from the CRID header block.
+    /// </summary>
+    public static string? TryGetName(ReadOnlySpan<byte> usmData)
     {
         if (usmData.Length < 12)
             return null;
 
-        var span = usmData.AsSpan();
-
-        int cridSign = BinaryPrimitives.ReadInt32LittleEndian(span);
+        int cridSign = BinaryPrimitives.ReadInt32LittleEndian(usmData);
         if (cridSign != CRID_SIGNATURE)
             return null;
 
-        int blockSize = BinaryPrimitives.ReadInt32BigEndian(span[4..]);
-        short payloadOffset = BinaryPrimitives.ReadInt16BigEndian(span[8..]);
-        short paddingSize = BinaryPrimitives.ReadInt16BigEndian(span[10..]);
+        int blockSize = BinaryPrimitives.ReadInt32BigEndian(usmData[4..]);
+        short payloadOffset = BinaryPrimitives.ReadInt16BigEndian(usmData[8..]);
+        short paddingSize = BinaryPrimitives.ReadInt16BigEndian(usmData[10..]);
 
         int dataLen = blockSize - paddingSize - payloadOffset;
         if (dataLen <= 0 || 12 + dataLen > usmData.Length)
             return null;
 
-        var buff = span.Slice(12, dataLen);
+        var buff = usmData.Slice(12, dataLen);
 
         int dirStreamIndex = buff.IndexOf(DIR_STREAM_TAG);
         if (dirStreamIndex < 0)

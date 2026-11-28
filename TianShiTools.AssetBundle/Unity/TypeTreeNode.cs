@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Buffers.Binary;
+using System.Collections.Frozen;
 using System.Text;
 
 namespace TianShiTools.AssetBundle.Unity;
@@ -38,7 +40,7 @@ public sealed class TypeTreeNode
                 ByteSize = reader.ReadInt32(),
             };
             if (version == 2)
-                _ = reader.ReadInt32(); // variableCount
+                reader.Skip(4); // variableCount
             if (version != 3)
                 node.Index = reader.ReadInt32();
             node.TypeFlags = reader.ReadInt32();
@@ -61,78 +63,99 @@ public sealed class TypeTreeNode
         var stringBufferSize = reader.ReadInt32();
 
         var nodeSize = version >= 19 ? 32 : 24;
-        var rawNodes = reader.ReadBytes(nodeCount * nodeSize);
-        var stringBuffer = reader.ReadBytes(stringBufferSize);
-        var isBe = reader.IsBigEndian;
+        var rawNodesLen = nodeCount * nodeSize;
+        var rawNodesPool = rawNodesLen > 0 ? ArrayPool<byte>.Shared.Rent(rawNodesLen) : null;
+        var stringBufferPool = stringBufferSize > 0 ? ArrayPool<byte>.Shared.Rent(stringBufferSize) : null;
 
-        string ReadString(uint offsetVal)
+        try
         {
-            if ((offsetVal & 0x80000000u) == 0)
+            var rawNodesSpan = rawNodesPool is not null ? rawNodesPool.AsSpan(0, rawNodesLen) : Span<byte>.Empty;
+            var stringBufferSpan = stringBufferPool is not null ? stringBufferPool.AsSpan(0, stringBufferSize) : Span<byte>.Empty;
+
+            if (rawNodesLen > 0)
+                reader.ReadExactly(rawNodesSpan);
+            if (stringBufferSize > 0)
+                reader.ReadExactly(stringBufferSpan);
+
+            var isBe = reader.IsBigEndian;
+
+            var fakeRoot = new TypeTreeNode { Level = -1 };
+            var stack = new Stack<TypeTreeNode>();
+            stack.Push(fakeRoot);
+            var parent = fakeRoot;
+            var prev = fakeRoot;
+
+            for (var i = 0; i < nodeCount; i++)
             {
-                var start = (int)offsetVal;
-                if (start < 0 || start >= stringBuffer.Length)
-                    return string.Empty;
-                var end = Array.IndexOf(stringBuffer, (byte)0, start);
-                if (end < 0) end = stringBuffer.Length;
-                return Encoding.UTF8.GetString(stringBuffer, start, end - start);
-            }
+                var span = rawNodesSpan.Slice(i * nodeSize, nodeSize);
+                var nodeVersion = isBe ? BinaryPrimitives.ReadInt16BigEndian(span) : BinaryPrimitives.ReadInt16LittleEndian(span);
+                var level = span[2];
+                var typeFlags = span[3];
+                var typeStrOffset = isBe ? BinaryPrimitives.ReadUInt32BigEndian(span[4..]) : BinaryPrimitives.ReadUInt32LittleEndian(span[4..]);
+                var nameStrOffset = isBe ? BinaryPrimitives.ReadUInt32BigEndian(span[8..]) : BinaryPrimitives.ReadUInt32LittleEndian(span[8..]);
+                var byteSize = isBe ? BinaryPrimitives.ReadInt32BigEndian(span[12..]) : BinaryPrimitives.ReadInt32LittleEndian(span[12..]);
+                var index = isBe ? BinaryPrimitives.ReadInt32BigEndian(span[16..]) : BinaryPrimitives.ReadInt32LittleEndian(span[16..]);
+                var metaFlag = isBe ? BinaryPrimitives.ReadInt32BigEndian(span[20..]) : BinaryPrimitives.ReadInt32LittleEndian(span[20..]);
+                ulong refTypeHash = 0;
+                if (version >= 19)
+                    refTypeHash = isBe ? BinaryPrimitives.ReadUInt64BigEndian(span[24..]) : BinaryPrimitives.ReadUInt64LittleEndian(span[24..]);
 
-            var commonOffset = (int)(offsetVal & 0x7FFFFFFFu);
-            return CommonStrings.TryGetValue(commonOffset, out var s) ? s : commonOffset.ToString();
-        }
-
-        var fakeRoot = new TypeTreeNode { Level = -1 };
-        var stack = new Stack<TypeTreeNode>();
-        stack.Push(fakeRoot);
-        var parent = fakeRoot;
-        var prev = fakeRoot;
-
-        for (var i = 0; i < nodeCount; i++)
-        {
-            var span = rawNodes.AsSpan(i * nodeSize, nodeSize);
-            var nodeVersion = isBe ? BinaryPrimitives.ReadInt16BigEndian(span) : BinaryPrimitives.ReadInt16LittleEndian(span);
-            var level = span[2];
-            var typeFlags = span[3];
-            var typeStrOffset = isBe ? BinaryPrimitives.ReadUInt32BigEndian(span[4..]) : BinaryPrimitives.ReadUInt32LittleEndian(span[4..]);
-            var nameStrOffset = isBe ? BinaryPrimitives.ReadUInt32BigEndian(span[8..]) : BinaryPrimitives.ReadUInt32LittleEndian(span[8..]);
-            var byteSize = isBe ? BinaryPrimitives.ReadInt32BigEndian(span[12..]) : BinaryPrimitives.ReadInt32LittleEndian(span[12..]);
-            var index = isBe ? BinaryPrimitives.ReadInt32BigEndian(span[16..]) : BinaryPrimitives.ReadInt32LittleEndian(span[16..]);
-            var metaFlag = isBe ? BinaryPrimitives.ReadInt32BigEndian(span[20..]) : BinaryPrimitives.ReadInt32LittleEndian(span[20..]);
-            ulong refTypeHash = 0;
-            if (version >= 19)
-                refTypeHash = isBe ? BinaryPrimitives.ReadUInt64BigEndian(span[24..]) : BinaryPrimitives.ReadUInt64LittleEndian(span[24..]);
-
-            var node = new TypeTreeNode
-            {
-                Version = nodeVersion,
-                Level = level,
-                TypeFlags = typeFlags,
-                Type = ReadString(typeStrOffset),
-                Name = ReadString(nameStrOffset),
-                ByteSize = byteSize,
-                Index = index,
-                MetaFlag = metaFlag,
-                RefTypeHash = refTypeHash,
-            };
-
-            if (node.Level > prev.Level)
-            {
-                stack.Push(parent);
-                parent = prev;
-            }
-            else if (node.Level < prev.Level)
-            {
-                while (node.Level <= parent.Level)
+                var node = new TypeTreeNode
                 {
-                    parent = stack.Pop();
+                    Version = nodeVersion,
+                    Level = level,
+                    TypeFlags = typeFlags,
+                    Type = ReadString(stringBufferSpan, typeStrOffset),
+                    Name = ReadString(stringBufferSpan, nameStrOffset),
+                    ByteSize = byteSize,
+                    Index = index,
+                    MetaFlag = metaFlag,
+                    RefTypeHash = refTypeHash,
+                };
+
+                if (node.Level > prev.Level)
+                {
+                    stack.Push(parent);
+                    parent = prev;
                 }
+                else if (node.Level < prev.Level)
+                {
+                    while (node.Level <= parent.Level)
+                    {
+                        parent = stack.Pop();
+                    }
+                }
+
+                parent.Children.Add(node);
+                prev = node;
             }
 
-            parent.Children.Add(node);
-            prev = node;
+            return fakeRoot.Children.Count > 0 ? fakeRoot.Children[0] : fakeRoot;
+        }
+        finally
+        {
+            if (rawNodesPool is not null)
+                ArrayPool<byte>.Shared.Return(rawNodesPool);
+            if (stringBufferPool is not null)
+                ArrayPool<byte>.Shared.Return(stringBufferPool);
+        }
+    }
+
+    private static string ReadString(ReadOnlySpan<byte> stringBuffer, uint offsetVal)
+    {
+        if ((offsetVal & 0x80000000u) == 0)
+        {
+            var start = (int)offsetVal;
+            if ((uint)start >= (uint)stringBuffer.Length)
+                return string.Empty;
+            var slice = stringBuffer[start..];
+            var end = slice.IndexOf((byte)0);
+            if (end >= 0) slice = slice[..end];
+            return Encoding.UTF8.GetString(slice);
         }
 
-        return fakeRoot.Children.Count > 0 ? fakeRoot.Children[0] : fakeRoot;
+        var commonOffset = (int)(offsetVal & 0x7FFFFFFFu);
+        return CommonStrings.TryGetValue(commonOffset, out var s) ? s : commonOffset.ToString();
     }
 
     public static (byte[] Hash, TypeTreeNode? Node, List<byte[]> RefHashes) ParseNodeInfoHandler(EndianBinaryReader reader)
@@ -142,8 +165,9 @@ public sealed class TypeTreeNode
         if (serializedSize < 8)
             return (hash, null, []);
 
-        var magic = reader.ReadBytes(4);
-        if (magic[0] != (byte)'m' || magic[1] != (byte)'h' || magic[2] != (byte)'t' || magic[3] != (byte)'t')
+        Span<byte> magic = stackalloc byte[4];
+        reader.ReadExactly(magic);
+        if (!magic.SequenceEqual("mhtt"u8))
             throw new InvalidDataException("Invalid type tree blob magic");
 
         var version = reader.ReadInt32();
@@ -159,7 +183,7 @@ public sealed class TypeTreeNode
     }
 
     // Standard Unity CommonString table offsets
-    private static readonly Dictionary<int, string> CommonStrings = new()
+    private static readonly FrozenDictionary<int, string> CommonStrings = new Dictionary<int, string>
     {
         [0] = "AABB", [5] = "AnimationClip", [19] = "AnimationCurve", [34] = "AnimationState",
         [49] = "Array", [55] = "Base", [60] = "BitField", [69] = "bitset",
@@ -189,5 +213,5 @@ public sealed class TypeTreeNode
         [1051] = "Type*", [1057] = "int2_storage", [1070] = "int3_storage", [1083] = "BoundsInt",
         [1093] = "m_CorrespondingSourceObject", [1121] = "m_PrefabInstance", [1138] = "m_PrefabAsset", [1152] = "FileSize",
         [1161] = "Hash128",
-    };
+    }.ToFrozenDictionary();
 }

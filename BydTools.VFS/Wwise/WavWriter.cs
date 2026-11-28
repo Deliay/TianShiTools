@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+
 namespace BydTools.VFS.Wwise;
 
 /// <summary>
@@ -5,8 +7,10 @@ namespace BydTools.VFS.Wwise;
 /// </summary>
 internal static class WavWriter
 {
+    public const int HeaderSize = 44;
+
     public static void WriteHeader(
-        BinaryWriter w,
+        Span<byte> destination,
         int channels,
         int sampleRate,
         int bitsPerSample,
@@ -16,24 +20,34 @@ internal static class WavWriter
         int blockAlign = channels * (bitsPerSample / 8);
         int avgBytesPerSec = sampleRate * blockAlign;
 
-        // RIFF header
-        w.Write("RIFF"u8);
-        w.Write(36 + dataBytes); // file size - 8
-        w.Write("WAVE"u8);
+        "RIFF"u8.CopyTo(destination[0..4]);
+        BinaryPrimitives.WriteInt32LittleEndian(destination[4..8], 36 + dataBytes);
+        "WAVE"u8.CopyTo(destination[8..12]);
 
-        // fmt chunk
-        w.Write("fmt "u8);
-        w.Write(16); // chunk size
-        w.Write((short)1); // PCM format
-        w.Write((short)channels);
-        w.Write(sampleRate);
-        w.Write(avgBytesPerSec);
-        w.Write((short)blockAlign);
-        w.Write((short)bitsPerSample);
+        "fmt "u8.CopyTo(destination[12..16]);
+        BinaryPrimitives.WriteInt32LittleEndian(destination[16..20], 16);
+        BinaryPrimitives.WriteInt16LittleEndian(destination[20..22], 1);
+        BinaryPrimitives.WriteInt16LittleEndian(destination[22..24], (short)channels);
+        BinaryPrimitives.WriteInt32LittleEndian(destination[24..28], sampleRate);
+        BinaryPrimitives.WriteInt32LittleEndian(destination[28..32], avgBytesPerSec);
+        BinaryPrimitives.WriteInt16LittleEndian(destination[32..34], (short)blockAlign);
+        BinaryPrimitives.WriteInt16LittleEndian(destination[34..36], (short)bitsPerSample);
 
-        // data chunk header
-        w.Write("data"u8);
-        w.Write(dataBytes);
+        "data"u8.CopyTo(destination[36..40]);
+        BinaryPrimitives.WriteInt32LittleEndian(destination[40..44], dataBytes);
+    }
+
+    public static void WriteHeader(
+        BinaryWriter w,
+        int channels,
+        int sampleRate,
+        int bitsPerSample,
+        int dataBytes
+    )
+    {
+        Span<byte> header = stackalloc byte[HeaderSize];
+        WriteHeader(header, channels, sampleRate, bitsPerSample, dataBytes);
+        w.Write(header);
     }
 
     /// <summary>
@@ -47,9 +61,11 @@ internal static class WavWriter
         byte[] pcmData
     )
     {
+        Span<byte> header = stackalloc byte[HeaderSize];
+        WriteHeader(header, channels, sampleRate, bitsPerSample, pcmData.Length);
+
         using var fs = File.Create(path);
-        using var w = new BinaryWriter(fs);
-        WriteHeader(w, channels, sampleRate, bitsPerSample, pcmData.Length);
-        w.Write(pcmData);
+        fs.Write(header);
+        fs.Write(pcmData);
     }
 }

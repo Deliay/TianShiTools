@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using BydTools.VFS;
@@ -12,7 +14,7 @@ namespace TianShiTools.Database.Api.Endfield;
 
 public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<AudioManager> logger)
 {
-    private static readonly HashSet<EVFSBlockType> KnownAudioBlocks =
+    private static readonly FrozenSet<EVFSBlockType> KnownAudioBlocks = FrozenSet.ToFrozenSet(
     [
         EVFSBlockType.Audio,
         EVFSBlockType.InitAudio,
@@ -22,17 +24,22 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         EVFSBlockType.AudioEnglish, 
         EVFSBlockType.AudioJapanese, 
         EVFSBlockType.AudioKorean,
-    ];
+    ]);
 
-    private readonly Dictionary<string, List<VfsAudioPck>> _languageToPck = [];
-    private HashSet<string> _audioFiles = [];
+    private static readonly SoundBankChunkType[] AllChunkTypes = Enum.GetValues<SoundBankChunkType>();
 
-    public HashSet<string> AudioFiles => _audioFiles;
+    private FrozenDictionary<string, VfsAudioPck[]> _languageToPck = FrozenDictionary<string, VfsAudioPck[]>.Empty;
+    private FrozenDictionary<ulong, VfsAudioPck[]> _hashToPcks = FrozenDictionary<ulong, VfsAudioPck[]>.Empty;
+    private VfsAudioPck[] _allPcks = [];
+    private string[] _languages = [];
+    private FrozenSet<string> _audioFiles = FrozenSet<string>.Empty;
 
-    public IEnumerable<string> Languages => _languageToPck.Where(p => p.Value.Count > 1).Select(p => p.Key);
+    public IReadOnlySet<string> AudioFiles => _audioFiles;
 
-    private static void AddToListDict<TDic, TKey, TValue>(TDic dict, TKey key, TValue value)
-    where TDic : IDictionary<TKey, List<TValue>>
+    public IEnumerable<string> Languages => _languages;
+
+    private static void AddToListDict<TKey, TValue>(Dictionary<TKey, List<TValue>> dict, TKey key, TValue value)
+        where TKey : notnull
     {
         if (dict.TryGetValue(key, out var list))
         {
@@ -47,47 +54,89 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
     public void InitializeAudioDialog()
     {
         var table = tableManager.GetGenericTable("AudioDialog");
-        
-        _audioFiles = table.Select(kv => kv.Value.GetProperty("path")!.GetString()!).ToHashSet();
-
+        PopulateAudioFiles(table);
     }
 
-    private readonly Dictionary<ulong, HIRCObjectBase> _musicBankCache = new();
-    private MusicSwitchContainer MusicSwitchContainer => _musicBankCache.Values.OfType<MusicSwitchContainer>().First();
-    
-    private void InitializeMusicBank()
+    public async Task InitializeAudioDialogAsync(CancellationToken cancellationToken = default)
     {
-        if (!TryGetBankChunks(PckMapper.ComputeFNV1HashForVoId(MusicPlayBank), out var list)) return;
+        var table = await tableManager.TryGetGenericTableAsync("AudioDialog", cancellationToken)
+            ?? throw new ArgumentOutOfRangeException("AudioDialog");
+        PopulateAudioFiles(table);
+    }
 
-        _musicBankCache.Clear();
-        foreach (var soundBankChunk in list.OfType<SoundBankHierarchyChunk>())
+    private void PopulateAudioFiles(GenericTable table)
+    {
+        var set = new HashSet<string>(table.Count, StringComparer.Ordinal);
+        foreach (var (_, value) in table)
         {
-            foreach (var hircObjectBase in soundBankChunk.Objects)
+            if (value.TryGetProperty("path"u8, out var pathProp) && pathProp.GetString() is { } path)
             {
-                _musicBankCache.Add(hircObjectBase.Id, hircObjectBase);
+                set.Add(path);
             }
         }
+        _audioFiles = set.ToFrozenSet(StringComparer.Ordinal);
+    }
+
+    private FrozenDictionary<ulong, HIRCObjectBase> _musicBankCache = FrozenDictionary<ulong, HIRCObjectBase>.Empty;
+    private MusicSwitchContainer? _musicSwitchContainer;
+    private readonly ConcurrentDictionary<string, ulong?> _spaceshipMusicAudioIdCache = new(StringComparer.Ordinal);
+    
+    private async ValueTask InitializeMusicBankAsync(CancellationToken cancellationToken = default)
+    {
+        _spaceshipMusicAudioIdCache.Clear();
+        var list = await TryGetBankChunksAsync(PckMapper.ComputeFNV1HashForVoId(MusicPlayBank), cancellationToken);
+        if (list is null) return;
+
+        var bankDict = new Dictionary<ulong, HIRCObjectBase>();
+        MusicSwitchContainer? switchContainer = null;
+        foreach (var soundBankChunk in list)
+        {
+            if (soundBankChunk is not SoundBankHierarchyChunk hierarchy) continue;
+            foreach (var hircObjectBase in hierarchy.Objects)
+            {
+                bankDict[hircObjectBase.Id] = hircObjectBase;
+                if (switchContainer is null && hircObjectBase is MusicSwitchContainer msc)
+                {
+                    switchContainer = msc;
+                }
+            }
+        }
+        _musicBankCache = bankDict.ToFrozenDictionary();
+        _musicSwitchContainer = switchContainer;
     }
     
-    public async ValueTask InitializeAsync()
+    public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
     {
-        _languageToPck.Clear();
+        var langDict = new Dictionary<string, List<VfsAudioPck>>(StringComparer.Ordinal);
+        var hashDict = new Dictionary<ulong, List<VfsAudioPck>>();
+        var allPcks = new List<VfsAudioPck>();
         
-        await foreach (var vfsAudioPck in GetAudioPckContentAsync())
+        await foreach (var vfsAudioPck in GetAudioPckContentAsync(cancellationToken).WithCancellation(cancellationToken))
         {
+            allPcks.Add(vfsAudioPck);
             foreach (var contentLanguage in vfsAudioPck.Content.Languages)
             {
                 logger.LogInformation("Indexing audio package [{block}]:[{lang}] {path}", vfsAudioPck.Block, contentLanguage.Name, vfsAudioPck.Path);
-                AddToListDict(_languageToPck, contentLanguage.Name, vfsAudioPck);
+                AddToListDict(langDict, contentLanguage.Name, vfsAudioPck);
+            }
+
+            foreach (var entry in vfsAudioPck.Content.Entries)
+            {
+                AddToListDict(hashDict, entry.FileId, vfsAudioPck);
             }
         }
-        InitializeMusicBank();
+
+        _allPcks = allPcks.ToArray();
+        _languageToPck = langDict.ToFrozenDictionary(kv => kv.Key, kv => kv.Value.ToArray(), StringComparer.Ordinal);
+        _hashToPcks = hashDict.ToFrozenDictionary(kv => kv.Key, kv => kv.Value.ToArray());
+        _languages = _languageToPck.Where(p => p.Value.Length > 1).Select(p => p.Key).ToArray();
+        await InitializeMusicBankAsync(cancellationToken);
     }
     
-    private IAsyncEnumerable<VfsAudioPck> GetAudioPckContentAsync()
+    private IAsyncEnumerable<VfsAudioPck> GetAudioPckContentAsync(CancellationToken cancellationToken = default)
     {
         return vfs.BlockTypes.Intersect(KnownAudioBlocks).ToAsyncEnumerable()
-            .SelectMany(blockType => vfs[blockType].ParseAudioPckFromBlockAsync()
+            .SelectMany(blockType => vfs[blockType].ParseAudioPckFromBlockAsync(cancellationToken)
                 .Select(c => new VfsAudioPck(blockType, c.Item1, c.Item2)));
     }
 
@@ -97,18 +146,17 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         
         var table = tableManager.GetGenericTable("AudioDialog");
         if (!table.TryGetValue(hash, out var json)
-            || !json.TryGetProperty("path", out var pathProperty)
+            || !json.TryGetProperty("path"u8, out var pathProperty)
             || pathProperty.GetString() is not { Length: > 0 } path) return false;
         
-        if (_languageToPck.FirstOrDefault(k => k.Key == language) is not { Value.Count: > 0 } pair) return false;
-        foreach (var vfsAudioPck in pair.Value)
+        if (!_languageToPck.TryGetValue(language, out var pcks) || pcks.Length == 0) return false;
+        foreach (var vfsAudioPck in pcks)
         {
             if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
-            if (!vfs[vfsAudioPck.Block].TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+            if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out _)) continue;
             foreach (var audioHash in PckMapper.GetAudioHashes(language, path, voId))
             {
-                if (!vfsAudioPck.Content.TryGetEntry(audioHash, out var pckEntry)) continue;
-                return true;
+                if (vfsAudioPck.Content.TryGetEntry(audioHash, out _)) return true;
             }
         }
 
@@ -122,7 +170,7 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         
         var table = tableManager.GetGenericTable("AudioDialog");
         if (!table.TryGetValue(hash, out var json)
-            || !json.TryGetProperty("path", out var pathProperty)
+            || !json.TryGetProperty("path"u8, out var pathProperty)
             || pathProperty.GetString() is not { Length: > 0 } path) return false;
 
         return TryExtractAudioFile(language, path, null, out data);
@@ -133,16 +181,42 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         data = null;
         if (!TryGetBankChunks(pckEntry.FileId, out var chunks)) return false;
 
-        var hircChunk = chunks.OfType<SoundBankHierarchyChunk>().FirstOrDefault();
+        SoundBankHierarchyChunk? hircChunk = null;
+        foreach (var chunk in chunks)
+        {
+            if (chunk is SoundBankHierarchyChunk h) { hircChunk = h; break; }
+        }
         if (hircChunk is null) return false;
 
         var hircObjects = hircChunk.Objects;
         // resolve route: event -> action -> container -> source -> media chunk
+        Event? root = null;
+        foreach (var obj in hircObjects)
+        {
+            if (obj is Event e && e.Id == pckEntry.FileId) { root = e; break; }
+        }
+        if (root is null) return false;
 
-        if (hircObjects.OfType<Event>().FirstOrDefault(e => e.Id == pckEntry.FileId) is not {} root
-            || hircObjects.OfType<EventAction>().FirstOrDefault(a => root.ActionIds.Contains(a.Id)) is not {} action
-            || hircObjects.OfType<Container>().FirstOrDefault(c => action.ObjectId == c.Id) is not {} container
-            || hircObjects.OfType<Sound>().FirstOrDefault(s => container.ChildIds.Contains(s.Id)) is not {} sound) return false;
+        EventAction? action = null;
+        foreach (var obj in hircObjects)
+        {
+            if (obj is EventAction a && root.ActionIds.Contains(a.Id)) { action = a; break; }
+        }
+        if (action is null) return false;
+
+        Container? container = null;
+        foreach (var obj in hircObjects)
+        {
+            if (obj is Container c && action.ObjectId == c.Id) { container = c; break; }
+        }
+        if (container is null) return false;
+
+        Sound? sound = null;
+        foreach (var obj in hircObjects)
+        {
+            if (obj is Sound s && container.ChildIds.Contains(s.Id)) { sound = s; break; }
+        }
+        if (sound is null) return false;
         
         return TryGetWemTo(sound.AudioId, out data);
     }
@@ -158,7 +232,7 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         data = null;
         if (!history.Add(pckEntry.FileId)) return false;
         using var pckStream = vfsBlock.OpenPckFileStream(in pck, pckEntry, manifest.Content.Encrypted);
-        Span<byte> magic = new byte[4];
+        Span<byte> magic = stackalloc byte[4];
         pckStream.ReadExactly(magic);
         pckStream.Seek(0, SeekOrigin.Begin);
 
@@ -180,77 +254,70 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
     private const string MusicPlayBank = MusicPlayPrefix + "play";
     private const string MusicPlayPrefix = "au_music_dijiang_player_";
 
-    public bool HasSpaceShipMusic(string itemId)
+    private ulong? ResolveSpaceShipMusicAudioId(string itemId)
     {
-        if (!tableManager.GenericFactory.TryGetGenericValue("SpaceshipMusicTable", out var table)
-            || !table.TryGetValue(itemId, out var musicItem)
-            || !musicItem.TryGetProperty("musicEvent", out var musicEventProperty)
-            || musicEventProperty.GetString() is not { Length: > 0} musicEvent) return false;
-        
-        var stateHash = PckMapper.ComputeFNV1HashForVoId(musicEvent);
+        return _spaceshipMusicAudioIdCache.GetOrAdd(itemId, id =>
+        {
+            if (_musicSwitchContainer is null
+                || !tableManager.GenericFactory.TryGetGenericValue("SpaceshipMusicTable", out var table)
+                || !table.TryGetValue(id, out var musicItem)
+                || !musicItem.TryGetProperty("musicEvent"u8, out var musicEventProperty)
+                || musicEventProperty.GetString() is not { Length: > 0 } musicEvent) return null;
 
-        if (!TryGetBankChunks(stateHash, out var eventChunks)
-            || eventChunks.OfType<SoundBankHierarchyChunk>().FirstOrDefault() is not {} hircChunk
-            || hircChunk.Objects.OfType<EventAction>().FirstOrDefault(e => e.StateId > 0) is not {} action) return false;
+            var stateHash = PckMapper.ComputeFNV1HashForVoId(musicEvent);
 
-        var targetStateId = action.StateId;
+            if (!TryGetBankChunks(stateHash, out var eventChunks)) return null;
 
-        if (MusicSwitchContainer.Paths.Children
-                .OfType<MusicPathEndpoint>()
-                .FirstOrDefault(c => c.FromStateOrSwitchId == targetStateId) is not {} state
-            || !_musicBankCache.TryGetValue(state.AudioId, out var rawMusicObject)
-            || rawMusicObject is not MusicPlaylistContainer container
-            || container.ChildIds.Length == 0
-            || !_musicBankCache.TryGetValue(container.ChildIds[0], out var rawMusicSeg)
-            || rawMusicSeg is not MusicSegment segment
-            || segment.ChildIds.Length == 0
-            || !_musicBankCache.TryGetValue(segment.ChildIds[0], out var rawTrack)
-            || rawTrack is not MusicTrack track
-            || track.Sounds.Length == 0) return false;
+            EventAction? action = null;
+            foreach (var chunk in eventChunks)
+            {
+                if (chunk is not SoundBankHierarchyChunk hircChunk) continue;
+                foreach (var obj in hircChunk.Objects)
+                {
+                    if (obj is EventAction a && a.StateId > 0) { action = a; break; }
+                }
+                if (action is not null) break;
+            }
+            if (action is null) return null;
 
-        return true;
+            var targetStateId = action.StateId;
+            MusicPathEndpoint? state = null;
+            foreach (var child in _musicSwitchContainer.Paths.Children)
+            {
+                if (child is MusicPathEndpoint ep && ep.FromStateOrSwitchId == targetStateId) { state = ep; break; }
+            }
+
+            if (state is null
+                || !_musicBankCache.TryGetValue(state.AudioId, out var rawMusicObject)
+                || rawMusicObject is not MusicPlaylistContainer container
+                || container.ChildIds.Length == 0
+                || !_musicBankCache.TryGetValue(container.ChildIds[0], out var rawMusicSeg)
+                || rawMusicSeg is not MusicSegment segment
+                || segment.ChildIds.Length == 0
+                || !_musicBankCache.TryGetValue(segment.ChildIds[0], out var rawTrack)
+                || rawTrack is not MusicTrack track
+                || track.Sounds.Length == 0) return null;
+
+            return track.Sounds[0].AudioId;
+        });
     }
+
+    public bool HasSpaceShipMusic(string itemId) => ResolveSpaceShipMusicAudioId(itemId).HasValue;
     
     public bool TryGetSpaceShipMusic(string itemId, [NotNullWhen(true)] out Stream? data)
     {
         data = null;
-        if (!tableManager.GenericFactory.TryGetGenericValue("SpaceshipMusicTable", out var table)
-            || !table.TryGetValue(itemId, out var musicItem)
-            || !musicItem.TryGetProperty("musicEvent", out var musicEventProperty)
-            || musicEventProperty.GetString() is not { Length: > 0} musicEvent) return false;
-        
-        var stateHash = PckMapper.ComputeFNV1HashForVoId(musicEvent);
-
-        if (!TryGetBankChunks(stateHash, out var eventChunks)
-            || eventChunks.OfType<SoundBankHierarchyChunk>().FirstOrDefault() is not {} hircChunk
-            || hircChunk.Objects.OfType<EventAction>().FirstOrDefault(e => e.StateId > 0) is not {} action) return false;
-
-        var targetStateId = action.StateId;
-
-        if (MusicSwitchContainer.Paths.Children
-                .OfType<MusicPathEndpoint>()
-                .FirstOrDefault(c => c.FromStateOrSwitchId == targetStateId) is not {} state
-            || !_musicBankCache.TryGetValue(state.AudioId, out var rawMusicObject)
-            || rawMusicObject is not MusicPlaylistContainer container
-            || container.ChildIds.Length == 0
-            || !_musicBankCache.TryGetValue(container.ChildIds[0], out var rawMusicSeg)
-            || rawMusicSeg is not MusicSegment segment
-            || segment.ChildIds.Length == 0
-            || !_musicBankCache.TryGetValue(segment.ChildIds[0], out var rawTrack)
-            || rawTrack is not MusicTrack track
-            || track.Sounds.Length == 0) return false;
-        
-        return TryGetWemTo(track.Sounds[0].AudioId, out data);
+        return ResolveSpaceShipMusicAudioId(itemId) is { } audioId && TryGetWemTo(audioId, out data);
     }
     
     public bool TryExtractAudioFile(string language, string? path, string? voId, [NotNullWhen(true)] out Stream? data)
     {
         data = null;
-        if (_languageToPck.FirstOrDefault(k => k.Key == language) is not { Value.Count: > 0 } pair) return false;
-        foreach (var vfsAudioPck in pair.Value)
+        if (!_languageToPck.TryGetValue(language, out var pcks) || pcks.Length == 0) return false;
+        foreach (var vfsAudioPck in pcks)
         {
             if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
-            if (!vfs[vfsAudioPck.Block].TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+            if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
             foreach (var audioHash in PckMapper.GetAudioHashes(language, path, voId))
             {
                 if (!vfsAudioPck.Content.TryGetEntry(audioHash, out var pckEntry)) continue;
@@ -266,10 +333,11 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
     public bool TryGetWemTo(ulong hash, [NotNullWhen(true)] out Stream? mp3)
     {
         mp3 = null;
-        foreach (var vfsAudioPck in _languageToPck.Values.SelectMany(i => i))
+        if (!_hashToPcks.TryGetValue(hash, out var pcks)) return false;
+        foreach (var vfsAudioPck in pcks)
         {
             if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
-            if (!vfs[vfsAudioPck.Block].TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+            if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
             if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
             
             using var pckStream = vfsBlock.OpenPckFileStream(in vfsFileInfo, pckEntry, vfsAudioPck.Content.Encrypted);
@@ -286,10 +354,11 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
     public bool TryGetBankChunks(ulong hash, [NotNullWhen(true)]out List<SoundBankChunk>? chunks)
     {
         chunks = null;
-        foreach (var vfsAudioPck in _languageToPck.Values.SelectMany(i => i))
+        if (!_hashToPcks.TryGetValue(hash, out var pcks)) return false;
+        foreach (var vfsAudioPck in pcks)
         {
             if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
-            if (!vfs[vfsAudioPck.Block].TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+            if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
             if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
 
             using var pckStream = vfsBlock.OpenPckFileStream(in vfsFileInfo, pckEntry, vfsAudioPck.Content.Encrypted);
@@ -299,7 +368,7 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
             var sb = new InMemorySoundBank(pckStream.ReadFullPckEntry((int)pckEntry.Size));
             
             chunks = [];
-            foreach (var soundBankChunkType in Enum.GetValues<SoundBankChunkType>())
+            foreach (var soundBankChunkType in AllChunkTypes)
             {
                 if (sb.GetChunk(soundBankChunkType) is {} chunk) chunks.Add(chunk);
             }
@@ -313,11 +382,12 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
     public IEnumerable<BankResult> FindHash(ulong hash, HashSet<ulong> history)
     {
         if (!history.Add(hash)) yield break;
+        if (!_hashToPcks.TryGetValue(hash, out var pcks)) yield break;
         
-        foreach (var vfsAudioPck in _languageToPck.Values.SelectMany(i => i))
+        foreach (var vfsAudioPck in pcks)
         {
             if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
-            if (!vfs[vfsAudioPck.Block].TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+            if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
             if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
 
             using var pckStream = vfsBlock.OpenPckFileStream(in vfsFileInfo, pckEntry, vfsAudioPck.Content.Encrypted);
@@ -334,7 +404,7 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
                         switch (hierarchyObject)
                         {
                             case Event hierarchyEvent:
-                                treeEventIds.AddRange(hierarchyEvent.ActionIds.Select(a => (ulong)a));
+                                foreach (var a in hierarchyEvent.ActionIds) treeEventIds.Add(a);
                                 break;
                             case EventAction hierarchyEventAction:
                                 if (hierarchyEventAction.ObjectId > 0) treeEventIds.Add(hierarchyEventAction.ObjectId);
@@ -342,20 +412,32 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
                                 if (hierarchyEventAction.GroupId > 0) treeEventIds.Add(hierarchyEventAction.GroupId);
                                 break;
                             case MusicTrack track:
-                                treeEventIds.AddRange((track.ChildIds ?? []).Select(a => (ulong)a));
-                                treeEventIds.AddRange((track.Sounds ?? []).SelectMany(s => (s.ChildIds ?? []).Append(s.AudioId)).Select(a => (ulong)a));
+                                if (track.ChildIds is not null)
+                                    foreach (var a in track.ChildIds) treeEventIds.Add(a);
+                                if (track.Sounds is not null)
+                                {
+                                    foreach (var s in track.Sounds)
+                                    {
+                                        if (s.ChildIds is not null)
+                                            foreach (var a in s.ChildIds) treeEventIds.Add(a);
+                                        treeEventIds.Add(s.AudioId);
+                                    }
+                                }
                                 break;
                             case MusicPlaylistContainer playlistContainer:
                                 treeEventIds.AddRange(playlistContainer.Playlist.SegmentId);
                                 break;
                             case MusicObject musicObject:
-                                treeEventIds.AddRange(musicObject.ChildIds.Select(a => (ulong)a));
+                                foreach (var a in musicObject.ChildIds) treeEventIds.Add(a);
                                 break;
                         }
                     }
-                    foreach (var bankResult in treeEventIds.SelectMany(hircSubTrack => FindHash(hircSubTrack, history)))
+                    foreach (var hircSubTrack in treeEventIds)
                     {
-                        yield return bankResult;
+                        foreach (var bankResult in FindHash(hircSubTrack, history))
+                        {
+                            yield return bankResult;
+                        }
                     }
                 }
                 yield return new BankResult(hash, vfsAudioPck.Block, vfsAudioPck.Path, EntryType.Bank, treeEventIds);
@@ -371,11 +453,12 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
     {
         stream = null;
         if (!history.Add(hash)) return false;
+        if (!_hashToPcks.TryGetValue(hash, out var pcks)) return false;
         
-        foreach (var vfsAudioPck in _languageToPck.Values.SelectMany(i => i))
+        foreach (var vfsAudioPck in pcks)
         {
             if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
-            if (!vfs[vfsAudioPck.Block].TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+            if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
             if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
 
             stream = vfsBlock.OpenPckFileStream(in vfsFileInfo, pckEntry, vfsAudioPck.Content.Encrypted);
@@ -388,9 +471,327 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
 
     public IEnumerable<ulong> EnumerableBankIds(int page = 0, int pageSize = 1000)
     {
-        return _languageToPck.Values.SelectMany(i => i.SelectMany(p => p.Content.Entries.Select(e => e.FileId)))
+        return _allPcks.SelectMany(p => p.Content.Entries.Select(e => e.FileId))
             .Skip(page * pageSize)
             .Take(Math.Min(1000, pageSize));
+    }
+
+    public async ValueTask<bool> HasAudioByVoiceIdAsync(string language, string voId, CancellationToken cancellationToken = default)
+    {
+        var hash = ((int)PckMapper.ComputeFNV1HashForVoId(voId)).ToString();
+
+        var table = await tableManager.TryGetGenericTableAsync("AudioDialog", cancellationToken);
+        if (table is null
+            || !table.TryGetValue(hash, out var json)
+            || !json.TryGetProperty("path"u8, out var pathProperty)
+            || pathProperty.GetString() is not { Length: > 0 } path) return false;
+
+        if (!_languageToPck.TryGetValue(language, out var pcks) || pcks.Length == 0) return false;
+        foreach (var vfsAudioPck in pcks)
+        {
+            if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
+            if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out _)) continue;
+            foreach (var audioHash in PckMapper.GetAudioHashes(language, path, voId))
+            {
+                if (vfsAudioPck.Content.TryGetEntry(audioHash, out _)) return true;
+            }
+        }
+
+        return false;
+    }
+
+    public async ValueTask<Stream?> TryExtractAudioByVoiceIdAsync(string language, string voId, CancellationToken cancellationToken = default)
+    {
+        var hash = ((int)PckMapper.ComputeFNV1HashForVoId(voId)).ToString();
+
+        var table = await tableManager.TryGetGenericTableAsync("AudioDialog", cancellationToken);
+        if (table is null
+            || !table.TryGetValue(hash, out var json)
+            || !json.TryGetProperty("path"u8, out var pathProperty)
+            || pathProperty.GetString() is not { Length: > 0 } path) return null;
+
+        return await TryExtractAudioFileAsync(language, path, null, cancellationToken);
+    }
+
+    public async ValueTask<Stream?> TryExtractAudioFileAsync(string language, string? path, string? voId, CancellationToken cancellationToken = default)
+    {
+        if (!_languageToPck.TryGetValue(language, out var pcks) || pcks.Length == 0) return null;
+        HashSet<ulong>? history = null;
+        foreach (var vfsAudioPck in pcks)
+        {
+            if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
+            if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+            foreach (var audioHash in PckMapper.GetAudioHashes(language, path, voId))
+            {
+                if (!vfsAudioPck.Content.TryGetEntry(audioHash, out var pckEntry)) continue;
+                history ??= [];
+                var data = await TryExtractAudioFileCoreAsync(vfsBlock, vfsFileInfo, vfsAudioPck, pckEntry, history, cancellationToken);
+                if (data is not null) return data;
+            }
+        }
+
+        return null;
+    }
+
+    private async ValueTask<Stream?> TryExtractAudioFileCoreAsync(
+        VfsBlock vfsBlock,
+        FVFBlockFileInfo pck,
+        VfsAudioPck manifest,
+        PckFileEntry pckEntry,
+        HashSet<ulong> history,
+        CancellationToken cancellationToken)
+    {
+        if (!history.Add(pckEntry.FileId)) return null;
+        await using var pckStream = vfsBlock.OpenPckFileStream(in pck, pckEntry, manifest.Content.Encrypted);
+        var entryType = await pckStream.PeekPckEntryTypeAsync(cancellationToken);
+
+        if (entryType == EntryType.Wem)
+        {
+            return await WemExtractor.DecodeToAsync(pckStream, cancellationToken: cancellationToken);
+        }
+
+        if (entryType == EntryType.Bank)
+        {
+            return await TryExtractHircEventFileCoreAsync(pckEntry, cancellationToken);
+        }
+
+        logger.LogWarning("Not supported codec: {entryType}", entryType);
+        return null;
+    }
+
+    private async ValueTask<Stream?> TryExtractHircEventFileCoreAsync(PckFileEntry pckEntry, CancellationToken cancellationToken)
+    {
+        var chunks = await TryGetBankChunksAsync(pckEntry.FileId, cancellationToken);
+        if (chunks is null) return null;
+
+        SoundBankHierarchyChunk? hircChunk = null;
+        foreach (var chunk in chunks)
+        {
+            if (chunk is SoundBankHierarchyChunk h) { hircChunk = h; break; }
+        }
+        if (hircChunk is null) return null;
+
+        var hircObjects = hircChunk.Objects;
+        Event? root = null;
+        foreach (var obj in hircObjects)
+        {
+            if (obj is Event e && e.Id == pckEntry.FileId) { root = e; break; }
+        }
+        if (root is null) return null;
+
+        EventAction? action = null;
+        foreach (var obj in hircObjects)
+        {
+            if (obj is EventAction a && root.ActionIds.Contains(a.Id)) { action = a; break; }
+        }
+        if (action is null) return null;
+
+        Container? container = null;
+        foreach (var obj in hircObjects)
+        {
+            if (obj is Container c && action.ObjectId == c.Id) { container = c; break; }
+        }
+        if (container is null) return null;
+
+        Sound? sound = null;
+        foreach (var obj in hircObjects)
+        {
+            if (obj is Sound s && container.ChildIds.Contains(s.Id)) { sound = s; break; }
+        }
+        if (sound is null) return null;
+
+        return await TryGetWemToAsync(sound.AudioId, cancellationToken);
+    }
+
+    private async ValueTask<ulong?> ResolveSpaceShipMusicAudioIdAsync(string itemId, CancellationToken cancellationToken)
+    {
+        if (_spaceshipMusicAudioIdCache.TryGetValue(itemId, out var cached)) return cached;
+
+        ulong? resolved = null;
+        if (_musicSwitchContainer is not null)
+        {
+            var table = await tableManager.TryGetGenericTableAsync("SpaceshipMusicTable", cancellationToken);
+            if (table is not null
+                && table.TryGetValue(itemId, out var musicItem)
+                && musicItem.TryGetProperty("musicEvent"u8, out var musicEventProperty)
+                && musicEventProperty.GetString() is { Length: > 0 } musicEvent)
+            {
+                var stateHash = PckMapper.ComputeFNV1HashForVoId(musicEvent);
+                var eventChunks = await TryGetBankChunksAsync(stateHash, cancellationToken);
+                if (eventChunks is not null)
+                {
+                    EventAction? action = null;
+                    foreach (var chunk in eventChunks)
+                    {
+                        if (chunk is not SoundBankHierarchyChunk hircChunk) continue;
+                        foreach (var obj in hircChunk.Objects)
+                        {
+                            if (obj is EventAction a && a.StateId > 0) { action = a; break; }
+                        }
+                        if (action is not null) break;
+                    }
+
+                    if (action is not null)
+                    {
+                        var targetStateId = action.StateId;
+                        MusicPathEndpoint? state = null;
+                        foreach (var child in _musicSwitchContainer.Paths.Children)
+                        {
+                            if (child is MusicPathEndpoint ep && ep.FromStateOrSwitchId == targetStateId) { state = ep; break; }
+                        }
+
+                        if (state is not null
+                            && _musicBankCache.TryGetValue(state.AudioId, out var rawMusicObject)
+                            && rawMusicObject is MusicPlaylistContainer container
+                            && container.ChildIds.Length > 0
+                            && _musicBankCache.TryGetValue(container.ChildIds[0], out var rawMusicSeg)
+                            && rawMusicSeg is MusicSegment segment
+                            && segment.ChildIds.Length > 0
+                            && _musicBankCache.TryGetValue(segment.ChildIds[0], out var rawTrack)
+                            && rawTrack is MusicTrack track
+                            && track.Sounds.Length > 0)
+                        {
+                            resolved = track.Sounds[0].AudioId;
+                        }
+                    }
+                }
+            }
+        }
+
+        _spaceshipMusicAudioIdCache[itemId] = resolved;
+        return resolved;
+    }
+
+    public async ValueTask<bool> HasSpaceShipMusicAsync(string itemId, CancellationToken cancellationToken = default)
+        => (await ResolveSpaceShipMusicAudioIdAsync(itemId, cancellationToken)).HasValue;
+
+    public async ValueTask<Stream?> TryGetSpaceShipMusicAsync(string itemId, CancellationToken cancellationToken = default)
+        => await ResolveSpaceShipMusicAudioIdAsync(itemId, cancellationToken) is { } audioId
+            ? await TryGetWemToAsync(audioId, cancellationToken)
+            : null;
+
+    public async ValueTask<Stream?> TryGetWemToAsync(ulong hash, CancellationToken cancellationToken = default)
+    {
+        if (!_hashToPcks.TryGetValue(hash, out var pcks)) return null;
+        foreach (var vfsAudioPck in pcks)
+        {
+            if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
+            if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+            if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
+
+            await using var pckStream = vfsBlock.OpenPckFileStream(in vfsFileInfo, pckEntry, vfsAudioPck.Content.Encrypted);
+            var entryType = await pckStream.PeekPckEntryTypeAsync(cancellationToken);
+            if (entryType != EntryType.Wem) return null;
+
+            return await WemExtractor.DecodeToAsync(pckStream, cancellationToken: cancellationToken);
+        }
+
+        return null;
+    }
+
+    public async ValueTask<List<SoundBankChunk>?> TryGetBankChunksAsync(ulong hash, CancellationToken cancellationToken = default)
+    {
+        if (!_hashToPcks.TryGetValue(hash, out var pcks)) return null;
+        foreach (var vfsAudioPck in pcks)
+        {
+            if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
+            if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+            if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
+
+            await using var pckStream = vfsBlock.OpenPckFileStream(in vfsFileInfo, pckEntry, vfsAudioPck.Content.Encrypted);
+            var entryType = await pckStream.PeekPckEntryTypeAsync(cancellationToken);
+
+            if (entryType != EntryType.Bank) return null;
+            var rawBank = await pckStream.ReadFullPckEntryAsync((int)pckEntry.Size, cancellationToken);
+            var sb = new InMemorySoundBank(rawBank);
+
+            var chunks = new List<SoundBankChunk>();
+            foreach (var soundBankChunkType in AllChunkTypes)
+            {
+                if (sb.GetChunk(soundBankChunkType) is { } chunk) chunks.Add(chunk);
+            }
+
+            return chunks;
+        }
+
+        return null;
+    }
+
+    public async ValueTask<List<BankResult>> FindHashAsync(ulong hash, HashSet<ulong> history, CancellationToken cancellationToken = default)
+    {
+        var results = new List<BankResult>();
+        await FindHashCoreAsync(hash, history, results, cancellationToken);
+        return results;
+    }
+
+    private async ValueTask FindHashCoreAsync(ulong hash, HashSet<ulong> history, List<BankResult> results, CancellationToken cancellationToken)
+    {
+        if (!history.Add(hash)) return;
+        if (!_hashToPcks.TryGetValue(hash, out var pcks)) return;
+
+        foreach (var vfsAudioPck in pcks)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
+            if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+            if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
+
+            await using var pckStream = vfsBlock.OpenPckFileStream(in vfsFileInfo, pckEntry, vfsAudioPck.Content.Encrypted);
+            var entryType = await pckStream.PeekPckEntryTypeAsync(cancellationToken);
+
+            if (entryType == EntryType.Bank)
+            {
+                var rawBank = await pckStream.ReadFullPckEntryAsync((int)pckEntry.Size, cancellationToken);
+                var sb = new InMemorySoundBank(rawBank);
+                List<ulong> treeEventIds = [];
+                if (sb.GetChunk(SoundBankChunkType.HIRC) is SoundBankHierarchyChunk hierarchy)
+                {
+                    foreach (var hierarchyObject in hierarchy.Objects)
+                    {
+                        switch (hierarchyObject)
+                        {
+                            case Event hierarchyEvent:
+                                foreach (var a in hierarchyEvent.ActionIds) treeEventIds.Add(a);
+                                break;
+                            case EventAction hierarchyEventAction:
+                                if (hierarchyEventAction.ObjectId > 0) treeEventIds.Add(hierarchyEventAction.ObjectId);
+                                if (hierarchyEventAction.StateId > 0) treeEventIds.Add(hierarchyEventAction.StateId);
+                                if (hierarchyEventAction.GroupId > 0) treeEventIds.Add(hierarchyEventAction.GroupId);
+                                break;
+                            case MusicTrack track:
+                                if (track.ChildIds is not null)
+                                    foreach (var a in track.ChildIds) treeEventIds.Add(a);
+                                if (track.Sounds is not null)
+                                {
+                                    foreach (var s in track.Sounds)
+                                    {
+                                        if (s.ChildIds is not null)
+                                            foreach (var a in s.ChildIds) treeEventIds.Add(a);
+                                        treeEventIds.Add(s.AudioId);
+                                    }
+                                }
+                                break;
+                            case MusicPlaylistContainer playlistContainer:
+                                treeEventIds.AddRange(playlistContainer.Playlist.SegmentId);
+                                break;
+                            case MusicObject musicObject:
+                                foreach (var a in musicObject.ChildIds) treeEventIds.Add(a);
+                                break;
+                        }
+                    }
+
+                    foreach (var hircSubTrack in treeEventIds)
+                    {
+                        await FindHashCoreAsync(hircSubTrack, history, results, cancellationToken);
+                    }
+                }
+                results.Add(new BankResult(hash, vfsAudioPck.Block, vfsAudioPck.Path, EntryType.Bank, treeEventIds));
+            }
+            else
+            {
+                results.Add(new BankResult(hash, vfsAudioPck.Block, vfsAudioPck.Path, entryType, []));
+            }
+        }
     }
 }
 

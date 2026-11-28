@@ -24,25 +24,23 @@ public sealed class NetworkDataTable<TTable, TData>(HttpClient client, IMemoryCa
 
 public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INetworkStorage storage) : INetworkDataTable
 {
-    private readonly SemaphoreSlim _lock = new(1, 1);
-    private readonly Dictionary<string, SemaphoreSlim> _locks = [];
+    private const int LockStripeCount = 32;
+    private readonly SemaphoreSlim[] _stripedLocks = CreateStripedLocks();
 
-    private async ValueTask<SemaphoreSlim> GetKeyLockAsync(string key)
+    private static SemaphoreSlim[] CreateStripedLocks()
     {
-        await _lock.WaitAsync();
-        try
+        var locks = new SemaphoreSlim[LockStripeCount];
+        for (var i = 0; i < locks.Length; i++)
         {
-            if (!_locks.TryGetValue(key, out var keyLock))
-            {
-                keyLock = new SemaphoreSlim(1, 1);
-                _locks[key] = keyLock;
-            }
-            return keyLock;
+            locks[i] = new SemaphoreSlim(1, 1);
         }
-        finally
-        {
-            _lock.Release();
-        }
+        return locks;
+    }
+
+    private SemaphoreSlim GetKeyLock(string key)
+    {
+        var index = (uint)StringComparer.Ordinal.GetHashCode(key) % LockStripeCount;
+        return _stripedLocks[index];
     }
     protected virtual string GetTableBriefKey()
     {
@@ -84,7 +82,15 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
     protected virtual async ValueTask<TData?> GetValueCoreAsync(string key, CancellationToken cancellationToken = default)
     {
         var path = GetTableKeyPath(key);
-        if (await storage.ContainsKeyAsync(path, cancellationToken))
+        if (!typeof(TData).IsValueType)
+        {
+            var stored = await storage.GetAsync<TData>(path, cancellationToken);
+            if (stored is not null)
+            {
+                return stored;
+            }
+        }
+        else if (await storage.ContainsKeyAsync(path, cancellationToken))
         {
             return await storage.GetAsync<TData>(path, cancellationToken);
         }
@@ -97,7 +103,7 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
         return result;
     }
 
-    private readonly MemoryCacheEntryOptions _cacheOptions = new()
+    private static readonly MemoryCacheEntryOptions CacheOptions = new()
     {
         AbsoluteExpiration = DateTimeOffset.MaxValue,
     };
@@ -105,22 +111,32 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
     public virtual async ValueTask<HashSet<string>> GetKeysAsync(CancellationToken cancellationToken = default)
     {
         var cacheKey = GetTableCacheKey();
-        var keyLock = await GetKeyLockAsync(cacheKey);
+        if (cache.TryGetValue(cacheKey, out HashSet<string>? cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var keyLock = GetKeyLock(cacheKey);
         await keyLock.WaitAsync(cancellationToken);
         try
         {
-            if (await storage.ContainsKeyAsync(cacheKey, cancellationToken))
+            if (cache.TryGetValue(cacheKey, out cached) && cached is not null)
             {
-                return await storage.GetAsync<HashSet<string>>(cacheKey, cancellationToken) ?? [];
+                return cached;
             }
 
-            return await cache.GetOrCreateAsync(cacheKey, async (_) =>
+            var stored = await storage.GetAsync<HashSet<string>>(cacheKey, cancellationToken);
+            if (stored is not null)
             {
-                var result = await client.GetFromJsonAsync<HashSet<string>>(GetTablePath(), cancellationToken)
-                    ?? [];
-                await storage.PutAsync(cacheKey, result, cancellationToken);
-                return result;
-            }, _cacheOptions) ?? [];
+                cache.Set(cacheKey, stored, CacheOptions);
+                return stored;
+            }
+
+            var result = await client.GetFromJsonAsync<HashSet<string>>(GetTablePath(), cancellationToken)
+                ?? [];
+            await storage.PutAsync(cacheKey, result, cancellationToken);
+            cache.Set(cacheKey, result, CacheOptions);
+            return result;
         }
         finally
         {
@@ -133,15 +149,29 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
         return await this.GetValueAsync(key, cancellationToken);
     }
 
-    public new async ValueTask<TData> GetValueAsync(string key, CancellationToken cancellationToken = default)
+    public async ValueTask<TData> GetValueAsync(string key, CancellationToken cancellationToken = default)
     {
         var cacheKey = GetTableItemCacheKey(key);
-        var keyLock = await GetKeyLockAsync(cacheKey);
+        if (cache.TryGetValue(cacheKey, out TData? cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var keyLock = GetKeyLock(cacheKey);
         await keyLock.WaitAsync(cancellationToken);
         try
         {
-            return (await cache.GetOrCreateAsync(cacheKey,
-                async (_) => await GetValueCoreAsync(key, cancellationToken), _cacheOptions))!;
+            if (cache.TryGetValue(cacheKey, out cached) && cached is not null)
+            {
+                return cached;
+            }
+
+            var value = await GetValueCoreAsync(key, cancellationToken);
+            if (value is not null)
+            {
+                cache.Set(cacheKey, value, CacheOptions);
+            }
+            return value!;
         }
         finally
         {
@@ -152,24 +182,34 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
     public async ValueTask<IEnumerable<TData>> GetBriefAllAsync(CancellationToken cancellationToken = default)
     {
         var cacheKey = GetTableBriefKey();
-        var keyLock = await GetKeyLockAsync(cacheKey);
+        if (cache.TryGetValue(cacheKey, out List<TData>? cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var keyLock = GetKeyLock(cacheKey);
         await keyLock.WaitAsync(cancellationToken);
         try
         {
-            if (await storage.ContainsKeyAsync(cacheKey, cancellationToken))
+            if (cache.TryGetValue(cacheKey, out cached) && cached is not null)
             {
-                return await storage.GetAsync<List<TData>>(cacheKey, cancellationToken) ?? [];
+                return cached;
             }
 
-            return (await cache.GetOrCreateAsync(cacheKey, async (_) =>
+            var stored = await storage.GetAsync<List<TData>>(cacheKey, cancellationToken);
+            if (stored is not null)
             {
-                var result = await client.GetFromJsonAsync<List<TData>>($"table/{TableName}/brief", cancellationToken);
-                if (result is not null)
-                {
-                    await storage.PutAsync(cacheKey, result, cancellationToken);
-                }
-                return result;
-            }, _cacheOptions))!;
+                cache.Set(cacheKey, stored, CacheOptions);
+                return stored;
+            }
+
+            var result = await client.GetFromJsonAsync<List<TData>>($"table/{TableName}/brief", cancellationToken);
+            if (result is not null)
+            {
+                await storage.PutAsync(cacheKey, result, cancellationToken);
+                cache.Set(cacheKey, result, CacheOptions);
+            }
+            return result ?? [];
         }
         finally
         {
@@ -201,21 +241,32 @@ public class NetworkDataTable<TData>(HttpClient client, IMemoryCache cache, INet
         CancellationToken cancellationToken = default)
     {
         var cacheKey = GetTableAllKey();
-        var keyLock = await GetKeyLockAsync(cacheKey);
+        if (cache.TryGetValue(cacheKey, out Dictionary<string, TData>? cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var keyLock = GetKeyLock(cacheKey);
         await keyLock.WaitAsync(cancellationToken);
         try
         {
-            if (await storage.ContainsKeyAsync(cacheKey, cancellationToken))
+            if (cache.TryGetValue(cacheKey, out cached) && cached is not null)
             {
-                return await storage.GetAsync<Dictionary<string, TData>>(cacheKey, cancellationToken) ?? new Dictionary<string, TData>();
+                return cached;
             }
 
-            return (await cache.GetOrCreateAsync(cacheKey, async (_) =>
+            var stored = await storage.GetAsync<Dictionary<string, TData>>(cacheKey, cancellationToken);
+            if (stored is not null)
             {
-                var result = await client.GetFromJsonAsync<Dictionary<string, TData>>($"table/{TableName}/all", cancellationToken);
-                await storage.PutAsync(cacheKey, result, cancellationToken);
-                return result;
-            }, _cacheOptions))!;
+                cache.Set(cacheKey, stored, CacheOptions);
+                return stored;
+            }
+
+            var result = await client.GetFromJsonAsync<Dictionary<string, TData>>($"table/{TableName}/all", cancellationToken)
+                ?? new Dictionary<string, TData>();
+            await storage.PutAsync(cacheKey, result, cancellationToken);
+            cache.Set(cacheKey, result, CacheOptions);
+            return result;
         }
         finally
         {

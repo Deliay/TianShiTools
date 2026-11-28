@@ -15,7 +15,11 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
+using System.Buffers;
+using System.Buffers.Binary;
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
 namespace BydTools.Utils.Crypto;
@@ -73,6 +77,8 @@ public sealed class CSChaCha20 : IDisposable
 
     private const int stateLength = 16;
 
+    private static readonly SimdMode DefaultSimdMode = DetectSimdMode();
+
     /// <summary>
     /// The ChaCha20 state (aka "context")
     /// </summary>
@@ -83,68 +89,33 @@ public sealed class CSChaCha20 : IDisposable
     /// </summary>
     private bool isDisposed = false;
 
-    /// <summary>
-    /// Set up a new ChaCha20 state. The lengths of the given parameters are checked before encryption happens.
-    /// </summary>
-    /// <remarks>
-    /// See <a href="https://tools.ietf.org/html/rfc7539#page-10">ChaCha20 Spec Section 2.4</a> for a detailed description of the inputs.
-    /// </remarks>
-    /// <param name="key">
-    /// A 32-byte (256-bit) key, treated as a concatenation of eight 32-bit little-endian integers
-    /// </param>
-    /// <param name="nonce">
-    /// A 12-byte (96-bit) nonce, treated as a concatenation of three 32-bit little-endian integers
-    /// </param>
-    /// <param name="counter">
-    /// A 4-byte (32-bit) block counter, treated as a 32-bit little-endian integer
-    /// </param>
     public CSChaCha20(byte[] key, byte[] nonce, uint counter)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(nonce);
+        KeySetup(key.AsSpan());
+        IvSetup(nonce.AsSpan(), counter);
+    }
+
+    public CSChaCha20(ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce, uint counter)
     {
         KeySetup(key);
         IvSetup(nonce, counter);
     }
 
     /// <summary>
-    /// Set up a new ChaCha20 state. The lengths of the given parameters are checked before encryption happens.
-    /// </summary>
-    /// <remarks>
-    /// See <a href="https://tools.ietf.org/html/rfc7539#page-10">ChaCha20 Spec Section 2.4</a> for a detailed description of the inputs.
-    /// </remarks>
-    /// <param name="key">A 32-byte (256-bit) key, treated as a concatenation of eight 32-bit little-endian integers</param>
-    /// <param name="nonce">A 12-byte (96-bit) nonce, treated as a concatenation of three 32-bit little-endian integers</param>
-    /// <param name="counter">A 4-byte (32-bit) block counter, treated as a 32-bit little-endian unsigned integer</param>
-    public CSChaCha20(ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce, uint counter)
-    {
-        KeySetup(key.ToArray());
-        IvSetup(nonce.ToArray(), counter);
-    }
-
-    /// <summary>
     /// The ChaCha20 state (aka "context"). Read-Only.
     /// </summary>
-    public uint[] State
+    public uint[] State => state;
+
+    // "expand 32-byte k" in little-endian uint32 constants
+    private const uint Sigma0 = 0x61707865;
+    private const uint Sigma1 = 0x3320646E;
+    private const uint Sigma2 = 0x79622D32;
+    private const uint Sigma3 = 0x6B206574;
+
+    private void KeySetup(ReadOnlySpan<byte> key)
     {
-        get { return state; }
-    }
-
-    // These are the same constants defined in the reference implementation.
-    // http://cr.yp.to/streamciphers/timings/estreambench/submissions/salsa20/chacha8/ref/chacha.c
-    private static readonly byte[] sigma = "expand 32-byte k"u8.ToArray();
-    private static readonly byte[] tau = "expand 16-byte k"u8.ToArray();
-
-    /// <summary>
-    /// Set up the ChaCha state with the given key. A 32-byte key is required and enforced.
-    /// </summary>
-    /// <param name="key">
-    /// A 32-byte (256-bit) key, treated as a concatenation of eight 32-bit little-endian integers
-    /// </param>
-    private void KeySetup(byte[] key)
-    {
-        if (key == null)
-        {
-            throw new ArgumentNullException("Key is null");
-        }
-
         if (key.Length != allowedKeyLength)
         {
             throw new ArgumentException(
@@ -152,46 +123,25 @@ public sealed class CSChaCha20 : IDisposable
             );
         }
 
-        state[4] = Util.U8To32Little(key, 0);
-        state[5] = Util.U8To32Little(key, 4);
-        state[6] = Util.U8To32Little(key, 8);
-        state[7] = Util.U8To32Little(key, 12);
+        state[0] = Sigma0;
+        state[1] = Sigma1;
+        state[2] = Sigma2;
+        state[3] = Sigma3;
 
-        byte[] constants = key.Length == allowedKeyLength ? sigma : tau;
-        int keyIndex = key.Length - 16;
-
-        state[8] = Util.U8To32Little(key, keyIndex + 0);
-        state[9] = Util.U8To32Little(key, keyIndex + 4);
-        state[10] = Util.U8To32Little(key, keyIndex + 8);
-        state[11] = Util.U8To32Little(key, keyIndex + 12);
-
-        state[0] = Util.U8To32Little(constants, 0);
-        state[1] = Util.U8To32Little(constants, 4);
-        state[2] = Util.U8To32Little(constants, 8);
-        state[3] = Util.U8To32Little(constants, 12);
+        state[4] = BinaryPrimitives.ReadUInt32LittleEndian(key[0..4]);
+        state[5] = BinaryPrimitives.ReadUInt32LittleEndian(key[4..8]);
+        state[6] = BinaryPrimitives.ReadUInt32LittleEndian(key[8..12]);
+        state[7] = BinaryPrimitives.ReadUInt32LittleEndian(key[12..16]);
+        state[8] = BinaryPrimitives.ReadUInt32LittleEndian(key[16..20]);
+        state[9] = BinaryPrimitives.ReadUInt32LittleEndian(key[20..24]);
+        state[10] = BinaryPrimitives.ReadUInt32LittleEndian(key[24..28]);
+        state[11] = BinaryPrimitives.ReadUInt32LittleEndian(key[28..32]);
     }
 
-    /// <summary>
-    /// Set up the ChaCha state with the given nonce (aka Initialization Vector or IV) and block counter. A 12-byte nonce and a 4-byte counter are required.
-    /// </summary>
-    /// <param name="nonce">
-    /// A 12-byte (96-bit) nonce, treated as a concatenation of three 32-bit little-endian integers
-    /// </param>
-    /// <param name="counter">
-    /// A 4-byte (32-bit) block counter, treated as a 32-bit little-endian integer
-    /// </param>
-    private void IvSetup(byte[] nonce, uint counter)
+    private void IvSetup(ReadOnlySpan<byte> nonce, uint counter)
     {
-        if (nonce == null)
-        {
-            // There has already been some state set up. Clear it before exiting.
-            Dispose();
-            throw new ArgumentNullException("Nonce is null");
-        }
-
         if (nonce.Length != allowedNonceLength)
         {
-            // There has already been some state set up. Clear it before exiting.
             Dispose();
             throw new ArgumentException(
                 $"Nonce length must be {allowedNonceLength}. Actual: {nonce.Length}"
@@ -199,39 +149,82 @@ public sealed class CSChaCha20 : IDisposable
         }
 
         state[12] = counter;
-        state[13] = Util.U8To32Little(nonce, 0);
-        state[14] = Util.U8To32Little(nonce, 4);
-        state[15] = Util.U8To32Little(nonce, 8);
+        state[13] = BinaryPrimitives.ReadUInt32LittleEndian(nonce[0..4]);
+        state[14] = BinaryPrimitives.ReadUInt32LittleEndian(nonce[4..8]);
+        state[15] = BinaryPrimitives.ReadUInt32LittleEndian(nonce[8..12]);
+    }
+
+    /// <summary>
+    /// Sets the 32-bit block counter (state[12]) for random-access seeking.
+    /// </summary>
+    public void SetCounter(uint counter)
+    {
+        ObjectDisposedException.ThrowIf(isDisposed, this);
+        state[12] = counter;
+    }
+
+    /// <summary>
+    /// Generates a single 64-byte ChaCha20 keystream block into <paramref name="output"/>
+    /// and advances the block counter by 1. Zero heap allocations.
+    /// </summary>
+    public void GenerateKeystreamBlock(Span<byte> output)
+    {
+        ObjectDisposedException.ThrowIf(isDisposed, this);
+        if (output.Length < processBytesAtTime)
+            throw new ArgumentException($"Output span must be at least {processBytesAtTime} bytes.", nameof(output));
+
+        Span<uint> x = stackalloc uint[stateLength];
+        UpdateStateAndGenerateKeystream(state, x, output);
+    }
+
+    /// <summary>
+    /// Encrypts or decrypts <paramref name="input"/> into <paramref name="output"/> with zero heap allocations.
+    /// Supports in-place operation when <paramref name="input"/> and <paramref name="output"/> refer to the same buffer.
+    /// </summary>
+    public void Transform(
+        ReadOnlySpan<byte> input,
+        Span<byte> output,
+        SimdMode simdMode = SimdMode.AutoDetect
+    )
+    {
+        if (output.Length < input.Length)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(output),
+                $"Output span should be able to take at least {input.Length} bytes"
+            );
+        }
+
+        if (simdMode == SimdMode.AutoDetect)
+            simdMode = DefaultSimdMode;
+
+        WorkSpan(output, input, simdMode);
+    }
+
+    /// <summary>
+    /// Encrypts or decrypts <paramref name="buffer"/> in-place with zero heap allocations.
+    /// </summary>
+    public void TransformInPlace(Span<byte> buffer, SimdMode simdMode = SimdMode.AutoDetect)
+    {
+        if (simdMode == SimdMode.AutoDetect)
+            simdMode = DefaultSimdMode;
+
+        WorkSpan(buffer, buffer, simdMode);
     }
 
     private static SimdMode DetectSimdMode()
     {
         if (Vector512.IsHardwareAccelerated)
-        {
             return SimdMode.V512;
-        }
-        else if (Vector256.IsHardwareAccelerated)
-        {
+        if (Vector256.IsHardwareAccelerated)
             return SimdMode.V256;
-        }
-        else if (Vector128.IsHardwareAccelerated)
-        {
+        if (Vector128.IsHardwareAccelerated)
             return SimdMode.V128;
-        }
-
         return SimdMode.None;
     }
 
     #region Encryption methods
 
-    /// <summary>
-    /// Encrypt arbitrary-length byte array (input), writing the resulting byte array to preallocated output buffer.
-    /// </summary>
-    /// <remarks>Since this is symmetric operation, it doesn't really matter if you use Encrypt or Decrypt method</remarks>
-    /// <param name="output">Output byte array, must have enough bytes</param>
-    /// <param name="input">Input byte array</param>
-    /// <param name="numBytes">Number of bytes to encrypt</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
     public void EncryptBytes(
         byte[] output,
         byte[] input,
@@ -239,47 +232,17 @@ public sealed class CSChaCha20 : IDisposable
         SimdMode simdMode = SimdMode.AutoDetect
     )
     {
-        if (output == null)
-        {
-            throw new ArgumentNullException("output", "Output cannot be null");
-        }
-
-        if (input == null)
-        {
-            throw new ArgumentNullException("input", "Input cannot be null");
-        }
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(input);
 
         if (numBytes < 0 || numBytes > input.Length)
-        {
-            throw new ArgumentOutOfRangeException(
-                "numBytes",
-                "The number of bytes to read must be between [0..input.Length]"
-            );
-        }
-
+            throw new ArgumentOutOfRangeException(nameof(numBytes), "The number of bytes to read must be between [0..input.Length]");
         if (output.Length < numBytes)
-        {
-            throw new ArgumentOutOfRangeException(
-                "output",
-                $"Output byte array should be able to take at least {numBytes}"
-            );
-        }
+            throw new ArgumentOutOfRangeException(nameof(output), $"Output byte array should be able to take at least {numBytes}");
 
-        if (simdMode == SimdMode.AutoDetect)
-        {
-            simdMode = DetectSimdMode();
-        }
-
-        WorkBytes(output, input, numBytes, simdMode);
+        Transform(input.AsSpan(0, numBytes), output.AsSpan(0, numBytes), simdMode);
     }
 
-    /// <summary>
-    /// Encrypt arbitrary-length byte stream (input), writing the resulting bytes to another stream (output)
-    /// </summary>
-    /// <param name="output">Output stream</param>
-    /// <param name="input">Input stream</param>
-    /// <param name="howManyBytesToProcessAtTime">How many bytes to read and write at time, default is 1024</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
     public void EncryptStream(
         Stream output,
         Stream input,
@@ -288,158 +251,63 @@ public sealed class CSChaCha20 : IDisposable
     )
     {
         if (simdMode == SimdMode.AutoDetect)
-        {
-            simdMode = DetectSimdMode();
-        }
+            simdMode = DefaultSimdMode;
 
         WorkStreams(output, input, simdMode, howManyBytesToProcessAtTime);
     }
 
-    /// <summary>
-    /// Async encrypt arbitrary-length byte stream (input), writing the resulting bytes to another stream (output)
-    /// </summary>
-    /// <param name="output">Output stream</param>
-    /// <param name="input">Input stream</param>
-    /// <param name="howManyBytesToProcessAtTime">How many bytes to read and write at time, default is 1024</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
-    public async Task EncryptStreamAsync(
+    public Task EncryptStreamAsync(
         Stream output,
         Stream input,
         int howManyBytesToProcessAtTime = 1024,
-        SimdMode simdMode = SimdMode.AutoDetect
+        SimdMode simdMode = SimdMode.AutoDetect,
+        CancellationToken cancellationToken = default
     )
     {
         if (simdMode == SimdMode.AutoDetect)
-        {
-            simdMode = DetectSimdMode();
-        }
+            simdMode = DefaultSimdMode;
 
-        await WorkStreamsAsync(output, input, simdMode, howManyBytesToProcessAtTime);
+        return WorkStreamsAsync(output, input, simdMode, howManyBytesToProcessAtTime, cancellationToken);
     }
 
-    /// <summary>
-    /// Encrypt arbitrary-length byte array (input), writing the resulting byte array to preallocated output buffer.
-    /// </summary>
-    /// <remarks>Since this is symmetric operation, it doesn't really matter if you use Encrypt or Decrypt method</remarks>
-    /// <param name="output">Output byte array, must have enough bytes</param>
-    /// <param name="input">Input byte array</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
     public void EncryptBytes(byte[] output, byte[] input, SimdMode simdMode = SimdMode.AutoDetect)
     {
-        if (output == null)
-        {
-            throw new ArgumentNullException("output", "Output cannot be null");
-        }
-
-        if (input == null)
-        {
-            throw new ArgumentNullException("input", "Input cannot be null");
-        }
-
-        if (simdMode == SimdMode.AutoDetect)
-        {
-            simdMode = DetectSimdMode();
-        }
-
-        WorkBytes(output, input, input.Length, simdMode);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(input);
+        Transform(input.AsSpan(), output.AsSpan(), simdMode);
     }
 
-    /// <summary>
-    /// Encrypt arbitrary-length byte array (input), writing the resulting byte array that is allocated by method.
-    /// </summary>
-    /// <remarks>Since this is symmetric operation, it doesn't really matter if you use Encrypt or Decrypt method</remarks>
-    /// <param name="input">Input byte array</param>
-    /// <param name="numBytes">Number of bytes to encrypt</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
-    /// <returns>Byte array that contains encrypted bytes</returns>
     public byte[] EncryptBytes(byte[] input, int numBytes, SimdMode simdMode = SimdMode.AutoDetect)
     {
-        if (input == null)
-        {
-            throw new ArgumentNullException("input", "Input cannot be null");
-        }
-
+        ArgumentNullException.ThrowIfNull(input);
         if (numBytes < 0 || numBytes > input.Length)
-        {
-            throw new ArgumentOutOfRangeException(
-                "numBytes",
-                "The number of bytes to read must be between [0..input.Length]"
-            );
-        }
+            throw new ArgumentOutOfRangeException(nameof(numBytes), "The number of bytes to read must be between [0..input.Length]");
 
-        if (simdMode == SimdMode.AutoDetect)
-        {
-            simdMode = DetectSimdMode();
-        }
-
-        byte[] returnArray = new byte[numBytes];
-        WorkBytes(returnArray, input, numBytes, simdMode);
+        byte[] returnArray = GC.AllocateUninitializedArray<byte>(numBytes);
+        Transform(input.AsSpan(0, numBytes), returnArray, simdMode);
         return returnArray;
     }
 
-    /// <summary>
-    /// Encrypt arbitrary-length byte array (input), writing the resulting byte array that is allocated by method.
-    /// </summary>
-    /// <remarks>Since this is symmetric operation, it doesn't really matter if you use Encrypt or Decrypt method</remarks>
-    /// <param name="input">Input byte array</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
-    /// <returns>Byte array that contains encrypted bytes</returns>
     public byte[] EncryptBytes(byte[] input, SimdMode simdMode = SimdMode.AutoDetect)
     {
-        if (input == null)
-        {
-            throw new ArgumentNullException("input", "Input cannot be null");
-        }
-
-        if (simdMode == SimdMode.AutoDetect)
-        {
-            simdMode = DetectSimdMode();
-        }
-
-        byte[] returnArray = new byte[input.Length];
-        WorkBytes(returnArray, input, input.Length, simdMode);
+        ArgumentNullException.ThrowIfNull(input);
+        byte[] returnArray = GC.AllocateUninitializedArray<byte>(input.Length);
+        Transform(input.AsSpan(), returnArray, simdMode);
         return returnArray;
     }
 
-    /// <summary>
-    /// Encrypt string as UTF8 byte array, returns byte array that is allocated by method.
-    /// </summary>
-    /// <remarks>Here you can NOT swap encrypt and decrypt methods, because of bytes-string transform</remarks>
-    /// <param name="input">Input string</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
-    /// <returns>Byte array that contains encrypted bytes</returns>
     public byte[] EncryptString(string input, SimdMode simdMode = SimdMode.AutoDetect)
     {
-        if (input == null)
-        {
-            throw new ArgumentNullException("input", "Input cannot be null");
-        }
-
-        if (simdMode == SimdMode.AutoDetect)
-        {
-            simdMode = DetectSimdMode();
-        }
-
+        ArgumentNullException.ThrowIfNull(input);
         byte[] utf8Bytes = System.Text.Encoding.UTF8.GetBytes(input);
-        byte[] returnArray = new byte[utf8Bytes.Length];
-
-        WorkBytes(returnArray, utf8Bytes, utf8Bytes.Length, simdMode);
-        return returnArray;
+        TransformInPlace(utf8Bytes, simdMode);
+        return utf8Bytes;
     }
 
-    #endregion // Encryption methods
+    #endregion
 
+    #region Decryption methods
 
-    #region // Decryption methods
-
-    /// <summary>
-    /// Decrypt arbitrary-length byte array (input), writing the resulting byte array to the output buffer.
-    /// </summary>
-    /// <remarks>Since this is symmetric operation, it doesn't really matter if you use Encrypt or Decrypt method</remarks>
-    /// <param name="output">Output byte array</param>
-    /// <param name="input">Input byte array</param>
-    /// <param name="numBytes">Number of bytes to decrypt</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
     public void DecryptBytes(
         byte[] output,
         byte[] input,
@@ -447,47 +315,9 @@ public sealed class CSChaCha20 : IDisposable
         SimdMode simdMode = SimdMode.AutoDetect
     )
     {
-        if (output == null)
-        {
-            throw new ArgumentNullException("output", "Output cannot be null");
-        }
-
-        if (input == null)
-        {
-            throw new ArgumentNullException("input", "Input cannot be null");
-        }
-
-        if (numBytes < 0 || numBytes > input.Length)
-        {
-            throw new ArgumentOutOfRangeException(
-                "numBytes",
-                "The number of bytes to read must be between [0..input.Length]"
-            );
-        }
-
-        if (output.Length < numBytes)
-        {
-            throw new ArgumentOutOfRangeException(
-                "output",
-                $"Output byte array should be able to take at least {numBytes}"
-            );
-        }
-
-        if (simdMode == SimdMode.AutoDetect)
-        {
-            simdMode = DetectSimdMode();
-        }
-
-        WorkBytes(output, input, numBytes, simdMode);
+        EncryptBytes(output, input, numBytes, simdMode);
     }
 
-    /// <summary>
-    /// Decrypt arbitrary-length byte stream (input), writing the resulting bytes to another stream (output)
-    /// </summary>
-    /// <param name="output">Output stream</param>
-    /// <param name="input">Input stream</param>
-    /// <param name="howManyBytesToProcessAtTime">How many bytes to read and write at time, default is 1024</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
     public void DecryptStream(
         Stream output,
         Stream input,
@@ -495,146 +325,52 @@ public sealed class CSChaCha20 : IDisposable
         SimdMode simdMode = SimdMode.AutoDetect
     )
     {
-        if (simdMode == SimdMode.AutoDetect)
-        {
-            simdMode = DetectSimdMode();
-        }
-
-        WorkStreams(output, input, simdMode, howManyBytesToProcessAtTime);
+        EncryptStream(output, input, howManyBytesToProcessAtTime, simdMode);
     }
 
-    /// <summary>
-    /// Async decrypt arbitrary-length byte stream (input), writing the resulting bytes to another stream (output)
-    /// </summary>
-    /// <param name="output">Output stream</param>
-    /// <param name="input">Input stream</param>
-    /// <param name="howManyBytesToProcessAtTime">How many bytes to read and write at time, default is 1024</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
-    public async Task DecryptStreamAsync(
+    public Task DecryptStreamAsync(
         Stream output,
         Stream input,
         int howManyBytesToProcessAtTime = 1024,
-        SimdMode simdMode = SimdMode.AutoDetect
+        SimdMode simdMode = SimdMode.AutoDetect,
+        CancellationToken cancellationToken = default
     )
     {
-        if (simdMode == SimdMode.AutoDetect)
-        {
-            simdMode = DetectSimdMode();
-        }
-
-        await WorkStreamsAsync(output, input, simdMode, howManyBytesToProcessAtTime);
+        return EncryptStreamAsync(output, input, howManyBytesToProcessAtTime, simdMode, cancellationToken);
     }
 
-    /// <summary>
-    /// Decrypt arbitrary-length byte array (input), writing the resulting byte array to preallocated output buffer.
-    /// </summary>
-    /// <remarks>Since this is symmetric operation, it doesn't really matter if you use Encrypt or Decrypt method</remarks>
-    /// <param name="output">Output byte array, must have enough bytes</param>
-    /// <param name="input">Input byte array</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
     public void DecryptBytes(byte[] output, byte[] input, SimdMode simdMode = SimdMode.AutoDetect)
     {
-        if (output == null)
-        {
-            throw new ArgumentNullException("output", "Output cannot be null");
-        }
-
-        if (input == null)
-        {
-            throw new ArgumentNullException("input", "Input cannot be null");
-        }
-
-        if (simdMode == SimdMode.AutoDetect)
-        {
-            simdMode = DetectSimdMode();
-        }
-
-        WorkBytes(output, input, input.Length, simdMode);
+        EncryptBytes(output, input, simdMode);
     }
 
-    /// <summary>
-    /// Decrypt arbitrary-length byte array (input), writing the resulting byte array that is allocated by method.
-    /// </summary>
-    /// <remarks>Since this is symmetric operation, it doesn't really matter if you use Encrypt or Decrypt method</remarks>
-    /// <param name="input">Input byte array</param>
-    /// <param name="numBytes">Number of bytes to encrypt</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
-    /// <returns>Byte array that contains decrypted bytes</returns>
     public byte[] DecryptBytes(byte[] input, int numBytes, SimdMode simdMode = SimdMode.AutoDetect)
     {
-        if (input == null)
-        {
-            throw new ArgumentNullException("input", "Input cannot be null");
-        }
-
-        if (numBytes < 0 || numBytes > input.Length)
-        {
-            throw new ArgumentOutOfRangeException(
-                "numBytes",
-                "The number of bytes to read must be between [0..input.Length]"
-            );
-        }
-
-        if (simdMode == SimdMode.AutoDetect)
-        {
-            simdMode = DetectSimdMode();
-        }
-
-        byte[] returnArray = new byte[numBytes];
-        WorkBytes(returnArray, input, numBytes, simdMode);
-        return returnArray;
+        return EncryptBytes(input, numBytes, simdMode);
     }
 
-    /// <summary>
-    /// Decrypt arbitrary-length byte array (input), writing the resulting byte array that is allocated by method.
-    /// </summary>
-    /// <remarks>Since this is symmetric operation, it doesn't really matter if you use Encrypt or Decrypt method</remarks>
-    /// <param name="input">Input byte array</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
-    /// <returns>Byte array that contains decrypted bytes</returns>
     public byte[] DecryptBytes(byte[] input, SimdMode simdMode = SimdMode.AutoDetect)
     {
-        if (input == null)
-        {
-            throw new ArgumentNullException("input", "Input cannot be null");
-        }
-
-        if (simdMode == SimdMode.AutoDetect)
-        {
-            simdMode = DetectSimdMode();
-        }
-
-        byte[] returnArray = new byte[input.Length];
-        WorkBytes(returnArray, input, input.Length, simdMode);
-        return returnArray;
+        return EncryptBytes(input, simdMode);
     }
 
-    /// <summary>
-    /// Decrypt UTF8 byte array to string.
-    /// </summary>
-    /// <remarks>Here you can NOT swap encrypt and decrypt methods, because of bytes-string transform</remarks>
-    /// <param name="input">Byte array</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
-    /// <returns>Byte array that contains encrypted bytes</returns>
     public string DecryptUTF8ByteArray(byte[] input, SimdMode simdMode = SimdMode.AutoDetect)
     {
-        if (input == null)
+        ArgumentNullException.ThrowIfNull(input);
+        byte[] rented = ArrayPool<byte>.Shared.Rent(input.Length);
+        try
         {
-            throw new ArgumentNullException("input", "Input cannot be null");
+            Span<byte> dest = rented.AsSpan(0, input.Length);
+            Transform(input, dest, simdMode);
+            return System.Text.Encoding.UTF8.GetString(dest);
         }
-
-        if (simdMode == SimdMode.AutoDetect)
+        finally
         {
-            simdMode = DetectSimdMode();
+            ArrayPool<byte>.Shared.Return(rented);
         }
-
-        byte[] tempArray = new byte[input.Length];
-
-        WorkBytes(tempArray, input, input.Length, simdMode);
-        return System.Text.Encoding.UTF8.GetString(tempArray);
     }
 
-    #endregion // Decryption methods
+    #endregion
 
     private void WorkStreams(
         Stream output,
@@ -643,18 +379,20 @@ public sealed class CSChaCha20 : IDisposable
         int howManyBytesToProcessAtTime = 1024
     )
     {
-        int readBytes;
-
-        byte[] inputBuffer = new byte[howManyBytesToProcessAtTime];
-        byte[] outputBuffer = new byte[howManyBytesToProcessAtTime];
-
-        while ((readBytes = input.Read(inputBuffer, 0, howManyBytesToProcessAtTime)) > 0)
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(howManyBytesToProcessAtTime);
+        try
         {
-            // Encrypt or decrypt
-            WorkBytes(output: outputBuffer, input: inputBuffer, numBytes: readBytes, simdMode);
-
-            // Write buffer
-            output.Write(outputBuffer, 0, readBytes);
+            int readBytes;
+            while ((readBytes = input.Read(buffer, 0, howManyBytesToProcessAtTime)) > 0)
+            {
+                Span<byte> slice = buffer.AsSpan(0, readBytes);
+                WorkSpan(slice, slice, simdMode);
+                output.Write(slice);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
         }
     }
 
@@ -662,113 +400,81 @@ public sealed class CSChaCha20 : IDisposable
         Stream output,
         Stream input,
         SimdMode simdMode,
-        int howManyBytesToProcessAtTime = 1024
+        int howManyBytesToProcessAtTime = 1024,
+        CancellationToken cancellationToken = default
     )
     {
-        byte[] readBytesBuffer = new byte[howManyBytesToProcessAtTime];
-        byte[] writeBytesBuffer = new byte[howManyBytesToProcessAtTime];
-        int howManyBytesWereRead = await input.ReadAsync(
-            readBytesBuffer,
-            0,
-            howManyBytesToProcessAtTime
-        );
-
-        while (howManyBytesWereRead > 0)
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(howManyBytesToProcessAtTime);
+        try
         {
-            // Encrypt or decrypt
-            WorkBytes(
-                output: writeBytesBuffer,
-                input: readBytesBuffer,
-                numBytes: howManyBytesWereRead,
-                simdMode
-            );
-
-            // Write
-            await output.WriteAsync(writeBytesBuffer, 0, howManyBytesWereRead);
-
-            // Read more
-            howManyBytesWereRead = await input.ReadAsync(
-                readBytesBuffer,
-                0,
-                howManyBytesToProcessAtTime
-            );
+            Memory<byte> mem = buffer.AsMemory(0, howManyBytesToProcessAtTime);
+            int readBytes;
+            while ((readBytes = await input.ReadAsync(mem, cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                Span<byte> slice = buffer.AsSpan(0, readBytes);
+                WorkSpan(slice, slice, simdMode);
+                await output.WriteAsync(buffer.AsMemory(0, readBytes), cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
         }
     }
 
-    /// <summary>
-    /// Encrypt or decrypt an arbitrary-length byte array (input), writing the resulting byte array to the output buffer. The number of bytes to read from the input buffer is determined by numBytes.
-    /// </summary>
-    /// <param name="output">Output byte array</param>
-    /// <param name="input">Input byte array</param>
-    /// <param name="numBytes">How many bytes to process</param>
-    /// <param name="simdMode">Chosen SIMD mode (default is auto-detect)</param>
-    private void WorkBytes(byte[] output, byte[] input, int numBytes, SimdMode simdMode)
+    private void WorkSpan(Span<byte> output, ReadOnlySpan<byte> input, SimdMode simdMode)
     {
         if (isDisposed)
-        {
             throw new ObjectDisposedException("state", "The ChaCha state has been disposed");
-        }
 
-        uint[] x = new uint[stateLength]; // Working buffer
-        byte[] tmp = new byte[processBytesAtTime]; // Temporary buffer
+        int numBytes = input.Length;
+        if (numBytes == 0)
+            return;
+
+        Span<uint> x = stackalloc uint[stateLength];
+        Span<byte> tmp = stackalloc byte[processBytesAtTime];
         int offset = 0;
 
         int howManyFullLoops = numBytes / processBytesAtTime;
         int tailByteCount = numBytes - howManyFullLoops * processBytesAtTime;
 
+        ref byte inRef = ref MemoryMarshal.GetReference(input);
+        ref byte outRef = ref MemoryMarshal.GetReference(output);
+        ref byte tmpRef = ref MemoryMarshal.GetReference(tmp);
+
         for (int loop = 0; loop < howManyFullLoops; loop++)
         {
-            UpdateStateAndGenerateTemporaryBuffer(state, x, tmp);
+            UpdateStateAndGenerateKeystream(state, x, tmp);
 
             if (simdMode == SimdMode.V512)
             {
-                // 1 x 64 bytes
-                Vector512<byte> inputV = Vector512.Create(input, offset);
-                Vector512<byte> tmpV = Vector512.Create(tmp, 0);
-                Vector512<byte> outputV = inputV ^ tmpV;
-                outputV.CopyTo(output, offset);
+                Vector512<byte> inputV = Vector512.LoadUnsafe(ref inRef, (nuint)offset);
+                Vector512<byte> tmpV = Vector512.LoadUnsafe(ref tmpRef);
+                (inputV ^ tmpV).StoreUnsafe(ref outRef, (nuint)offset);
             }
             else if (simdMode == SimdMode.V256)
             {
-                // 2 x 32 bytes
-                Vector256<byte> inputV = Vector256.Create(input, offset);
-                Vector256<byte> tmpV = Vector256.Create(tmp, 0);
-                Vector256<byte> outputV = inputV ^ tmpV;
-                outputV.CopyTo(output, offset);
+                Vector256<byte> inputV0 = Vector256.LoadUnsafe(ref inRef, (nuint)offset);
+                Vector256<byte> tmpV0 = Vector256.LoadUnsafe(ref tmpRef);
+                (inputV0 ^ tmpV0).StoreUnsafe(ref outRef, (nuint)offset);
 
-                inputV = Vector256.Create(input, offset + 32);
-                tmpV = Vector256.Create(tmp, 32);
-                outputV = inputV ^ tmpV;
-                outputV.CopyTo(output, offset + 32);
+                Vector256<byte> inputV1 = Vector256.LoadUnsafe(ref inRef, (nuint)(offset + 32));
+                Vector256<byte> tmpV1 = Vector256.LoadUnsafe(ref tmpRef, 32);
+                (inputV1 ^ tmpV1).StoreUnsafe(ref outRef, (nuint)(offset + 32));
             }
             else if (simdMode == SimdMode.V128)
             {
-                // 4 x 16 bytes
-                Vector128<byte> inputV = Vector128.Create(input, offset);
-                Vector128<byte> tmpV = Vector128.Create(tmp, 0);
-                Vector128<byte> outputV = inputV ^ tmpV;
-                outputV.CopyTo(output, offset);
-
-                inputV = Vector128.Create(input, offset + 16);
-                tmpV = Vector128.Create(tmp, 16);
-                outputV = inputV ^ tmpV;
-                outputV.CopyTo(output, offset + 16);
-
-                inputV = Vector128.Create(input, offset + 32);
-                tmpV = Vector128.Create(tmp, 32);
-                outputV = inputV ^ tmpV;
-                outputV.CopyTo(output, offset + 32);
-
-                inputV = Vector128.Create(input, offset + 48);
-                tmpV = Vector128.Create(tmp, 48);
-                outputV = inputV ^ tmpV;
-                outputV.CopyTo(output, offset + 48);
+                for (nuint j = 0; j < 64; j += 16)
+                {
+                    Vector128<byte> inputV = Vector128.LoadUnsafe(ref inRef, (nuint)offset + j);
+                    Vector128<byte> tmpV = Vector128.LoadUnsafe(ref tmpRef, j);
+                    (inputV ^ tmpV).StoreUnsafe(ref outRef, (nuint)offset + j);
+                }
             }
             else
             {
                 for (int i = 0; i < processBytesAtTime; i += 4)
                 {
-                    // Small unroll
                     int start = i + offset;
                     output[start] = (byte)(input[start] ^ tmp[i]);
                     output[start + 1] = (byte)(input[start + 1] ^ tmp[i + 1]);
@@ -780,10 +486,9 @@ public sealed class CSChaCha20 : IDisposable
             offset += processBytesAtTime;
         }
 
-        // In case there are some bytes left
         if (tailByteCount > 0)
         {
-            UpdateStateAndGenerateTemporaryBuffer(state, x, tmp);
+            UpdateStateAndGenerateKeystream(state, x, tmp);
 
             for (int i = 0; i < tailByteCount; i++)
             {
@@ -793,114 +498,70 @@ public sealed class CSChaCha20 : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void UpdateStateAndGenerateTemporaryBuffer(
+    private static void UpdateStateAndGenerateKeystream(
         uint[] stateToModify,
-        uint[] workingBuffer,
-        byte[] temporaryBuffer
+        Span<uint> x,
+        Span<byte> temporaryBuffer
     )
     {
-        // Copy state to working buffer
-        Buffer.BlockCopy(stateToModify, 0, workingBuffer, 0, stateLength * sizeof(uint));
+        stateToModify.AsSpan().CopyTo(x);
 
         for (int i = 0; i < 10; i++)
         {
-            QuarterRound(workingBuffer, 0, 4, 8, 12);
-            QuarterRound(workingBuffer, 1, 5, 9, 13);
-            QuarterRound(workingBuffer, 2, 6, 10, 14);
-            QuarterRound(workingBuffer, 3, 7, 11, 15);
+            QuarterRound(x, 0, 4, 8, 12);
+            QuarterRound(x, 1, 5, 9, 13);
+            QuarterRound(x, 2, 6, 10, 14);
+            QuarterRound(x, 3, 7, 11, 15);
 
-            QuarterRound(workingBuffer, 0, 5, 10, 15);
-            QuarterRound(workingBuffer, 1, 6, 11, 12);
-            QuarterRound(workingBuffer, 2, 7, 8, 13);
-            QuarterRound(workingBuffer, 3, 4, 9, 14);
+            QuarterRound(x, 0, 5, 10, 15);
+            QuarterRound(x, 1, 6, 11, 12);
+            QuarterRound(x, 2, 7, 8, 13);
+            QuarterRound(x, 3, 4, 9, 14);
         }
 
         for (int i = 0; i < stateLength; i++)
         {
-            Util.ToBytes(temporaryBuffer, Util.Add(workingBuffer[i], stateToModify[i]), 4 * i);
+            BinaryPrimitives.WriteUInt32LittleEndian(
+                temporaryBuffer.Slice(4 * i, 4),
+                unchecked(x[i] + stateToModify[i])
+            );
         }
 
-        stateToModify[12] = Util.AddOne(stateToModify[12]);
-        if (stateToModify[12] <= 0)
+        stateToModify[12] = unchecked(stateToModify[12] + 1);
+        if (stateToModify[12] == 0)
         {
             /* Stopping at 2^70 bytes per nonce is the user's responsibility */
-            stateToModify[13] = Util.AddOne(stateToModify[13]);
+            stateToModify[13] = unchecked(stateToModify[13] + 1);
         }
     }
 
-    /// <summary>
-    /// The ChaCha Quarter Round operation. It operates on four 32-bit unsigned integers within the given buffer at indices a, b, c, and d.
-    /// </summary>
-    /// <remarks>
-    /// The ChaCha state does not have four integer numbers: it has 16. So the quarter-round operation works on only four of them -- hence the name. Each quarter round operates on four predetermined numbers in the ChaCha state.
-    /// See <a href="https://tools.ietf.org/html/rfc7539#page-4">ChaCha20 Spec Sections 2.1 - 2.2</a>.
-    /// </remarks>
-    /// <param name="x">A ChaCha state (vector). Must contain 16 elements.</param>
-    /// <param name="a">Index of the first number</param>
-    /// <param name="b">Index of the second number</param>
-    /// <param name="c">Index of the third number</param>
-    /// <param name="d">Index of the fourth number</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void QuarterRound(uint[] x, uint a, uint b, uint c, uint d)
+    private static void QuarterRound(Span<uint> x, int a, int b, int c, int d)
     {
-        x[a] = Util.Add(x[a], x[b]);
-        x[d] = Util.Rotate(Util.XOr(x[d], x[a]), 16);
+        unchecked
+        {
+            x[a] += x[b];
+            x[d] = BitOperations.RotateLeft(x[d] ^ x[a], 16);
 
-        x[c] = Util.Add(x[c], x[d]);
-        x[b] = Util.Rotate(Util.XOr(x[b], x[c]), 12);
+            x[c] += x[d];
+            x[b] = BitOperations.RotateLeft(x[b] ^ x[c], 12);
 
-        x[a] = Util.Add(x[a], x[b]);
-        x[d] = Util.Rotate(Util.XOr(x[d], x[a]), 8);
+            x[a] += x[b];
+            x[d] = BitOperations.RotateLeft(x[d] ^ x[a], 8);
 
-        x[c] = Util.Add(x[c], x[d]);
-        x[b] = Util.Rotate(Util.XOr(x[b], x[c]), 7);
+            x[c] += x[d];
+            x[b] = BitOperations.RotateLeft(x[b] ^ x[c], 7);
+        }
     }
 
-    #region Destructor and Disposer
-
-    /// <summary>
-    /// Clear and dispose of the internal state. The finalizer is only called if Dispose() was never called on this cipher.
-    /// </summary>
-    ~CSChaCha20()
-    {
-        Dispose(false);
-    }
-
-    /// <summary>
-    /// Clear and dispose of the internal state. Also request the GC not to call the finalizer, because all cleanup has been taken care of.
-    /// </summary>
     public void Dispose()
-    {
-        Dispose(true);
-        /*
-            * The Garbage Collector does not need to invoke the finalizer because Dispose(bool) has already done all the cleanup needed.
-            */
-        GC.SuppressFinalize(this);
-    }
-
-    /// <summary>
-    /// This method should only be invoked from Dispose() or the finalizer. This handles the actual cleanup of the resources.
-    /// </summary>
-    /// <param name="disposing">
-    /// Should be true if called by Dispose(); false if called by the finalizer
-    /// </param>
-    private void Dispose(bool disposing)
     {
         if (!isDisposed)
         {
-            if (disposing)
-            {
-                /* Cleanup managed objects by calling their Dispose() methods */
-            }
-
-            /* Cleanup any unmanaged objects here */
             Array.Clear(state, 0, stateLength);
+            isDisposed = true;
         }
-
-        isDisposed = true;
     }
-
-    #endregion // Destructor and Disposer
 }
 
 /// <summary>
@@ -908,95 +569,23 @@ public sealed class CSChaCha20 : IDisposable
 /// </summary>
 public static class Util
 {
-    /// <summary>
-    /// n-bit left rotation operation (towards the high bits) for 32-bit integers.
-    /// </summary>
-    /// <param name="v"></param>
-    /// <param name="c"></param>
-    /// <returns>The result of (v LEFTSHIFT c)</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static uint Rotate(uint v, int c)
-    {
-        unchecked
-        {
-            return v << c | v >> 32 - c;
-        }
-    }
+    public static uint Rotate(uint v, int c) => BitOperations.RotateLeft(v, c);
 
-    /// <summary>
-    /// Unchecked integer exclusive or (XOR) operation.
-    /// </summary>
-    /// <param name="v"></param>
-    /// <param name="w"></param>
-    /// <returns>The result of (v XOR w)</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static uint XOr(uint v, uint w)
-    {
-        return unchecked(v ^ w);
-    }
+    public static uint XOr(uint v, uint w) => unchecked(v ^ w);
 
-    /// <summary>
-    /// Unchecked integer addition. The ChaCha spec defines certain operations to use 32-bit unsigned integer addition modulo 2^32.
-    /// </summary>
-    /// <remarks>
-    /// See <a href="https://tools.ietf.org/html/rfc7539#page-4">ChaCha20 Spec Section 2.1</a>.
-    /// </remarks>
-    /// <param name="v"></param>
-    /// <param name="w"></param>
-    /// <returns>The result of (v + w) modulo 2^32</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static uint Add(uint v, uint w)
-    {
-        return unchecked(v + w);
-    }
+    public static uint Add(uint v, uint w) => unchecked(v + w);
 
-    /// <summary>
-    /// Add 1 to the input parameter using unchecked integer addition. The ChaCha spec defines certain operations to use 32-bit unsigned integer addition modulo 2^32.
-    /// </summary>
-    /// <remarks>
-    /// See <a href="https://tools.ietf.org/html/rfc7539#page-4">ChaCha20 Spec Section 2.1</a>.
-    /// </remarks>
-    /// <param name="v"></param>
-    /// <returns>The result of (v + 1) modulo 2^32</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static uint AddOne(uint v)
-    {
-        return unchecked(v + 1);
-    }
+    public static uint AddOne(uint v) => unchecked(v + 1);
 
-    /// <summary>
-    /// Convert four bytes of the input buffer into an unsigned 32-bit integer, beginning at the inputOffset.
-    /// </summary>
-    /// <param name="p"></param>
-    /// <param name="inputOffset"></param>
-    /// <returns>An unsigned 32-bit integer</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static uint U8To32Little(byte[] p, int inputOffset)
-    {
-        unchecked
-        {
-            return p[inputOffset]
-                | (uint)p[inputOffset + 1] << 8
-                | (uint)p[inputOffset + 2] << 16
-                | (uint)p[inputOffset + 3] << 24;
-        }
-    }
+    public static uint U8To32Little(byte[] p, int inputOffset) =>
+        BinaryPrimitives.ReadUInt32LittleEndian(p.AsSpan(inputOffset, 4));
 
-    /// <summary>
-    /// Serialize the input integer into the output buffer. The input integer will be split into 4 bytes and put into four sequential places in the output buffer, starting at the outputOffset.
-    /// </summary>
-    /// <param name="output"></param>
-    /// <param name="input"></param>
-    /// <param name="outputOffset"></param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void ToBytes(byte[] output, uint input, int outputOffset)
-    {
-        unchecked
-        {
-            output[outputOffset] = (byte)input;
-            output[outputOffset + 1] = (byte)(input >> 8);
-            output[outputOffset + 2] = (byte)(input >> 16);
-            output[outputOffset + 3] = (byte)(input >> 24);
-        }
-    }
+    public static void ToBytes(byte[] output, uint input, int outputOffset) =>
+        BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(outputOffset, 4), input);
 }

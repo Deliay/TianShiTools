@@ -18,9 +18,6 @@ public record DidxEntry(uint Id, uint Offset, uint Size) : IBnkEntry;
 
 /// <summary>
 /// A sound object entry from the HIRC section.
-/// <paramref name="StreamType"/> is 0 = embedded, 1 = streamed from memory,
-/// 2 = streamed from disk. <paramref name="SourceId"/> references the
-/// media id listed in DIDX.
 /// </summary>
 public record HircEntry(uint Id, byte StreamType, uint SourceId) : IBnkEntry;
 
@@ -48,41 +45,46 @@ public static class BnkParser
     /// </summary>
     public static List<BnkWemEntry> Parse(byte[] data)
     {
-        using var reader = new BinaryReader(new MemoryStream(data));
-
+        ReadOnlySpan<byte> span = data;
+        int position = 0;
+        int didxStart = -1;
+        uint didxSize = 0;
         long dataOffset = 0;
-        var entries = new List<BnkWemEntry>();
 
-        while (reader.BaseStream.Position + 8 <= reader.BaseStream.Length)
+        while (position + 8 <= span.Length)
         {
-            string sign = ReadSignature(reader);
-            uint sectionSize = reader.ReadUInt32();
-            long sectionStart = reader.BaseStream.Position;
+            ReadOnlySpan<byte> sign = span.Slice(position, 4);
+            uint sectionSize = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(position + 4, 4));
+            int sectionStart = position + 8;
 
-            if (sign == "DIDX")
+            if (sign.SequenceEqual("DIDX"u8))
             {
-                int wemCount = (int)(sectionSize / 12);
-                for (int i = 0; i < wemCount; i++)
-                {
-                    uint id = reader.ReadUInt32();
-                    uint offset = reader.ReadUInt32();
-                    uint size = reader.ReadUInt32();
-                    entries.Add(new BnkWemEntry(id, offset, size));
-                }
+                didxStart = sectionStart;
+                didxSize = sectionSize;
             }
-            else if (sign == "DATA")
+            else if (sign.SequenceEqual("DATA"u8))
             {
-                dataOffset = reader.BaseStream.Position;
+                dataOffset = sectionStart;
             }
 
-            reader.BaseStream.Position = sectionStart + sectionSize;
+            position = sectionStart + (int)sectionSize;
         }
 
-        if (dataOffset == 0 || entries.Count == 0)
+        if (dataOffset == 0 || didxStart < 0 || didxSize < 12)
             return [];
 
-        for (int i = 0; i < entries.Count; i++)
-            entries[i] = entries[i] with { Offset = (uint)(entries[i].Offset + dataOffset) };
+        int wemCount = (int)(didxSize / 12);
+        var entries = new List<BnkWemEntry>(wemCount);
+        int pos = didxStart;
+        int end = Math.Min(didxStart + (int)didxSize, span.Length);
+
+        for (int i = 0; i < wemCount && pos + 12 <= end; i++, pos += 12)
+        {
+            uint id = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(pos, 4));
+            uint offset = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(pos + 4, 4));
+            uint size = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(pos + 8, 4));
+            entries.Add(new BnkWemEntry(id, (uint)(offset + dataOffset), size));
+        }
 
         return entries;
     }
@@ -114,9 +116,6 @@ public static class BnkParser
 
     /// <summary>
     /// Parses a BNK byte span and returns the embedded entries.
-    /// Recognizes the standard Wwise chunk set (BKHD, DIDX, DATA, HIRC,
-    /// INIT, STID, PLAT, STMG, ...); unknown chunks are skipped by size.
-    /// Chunk boundaries are aligned to 4 bytes as per the BNK spec.
     /// </summary>
     public static List<IBnkEntry> Parse(ReadOnlySpan<byte> data)
     {
@@ -126,35 +125,35 @@ public static class BnkParser
 
         while (position + 8 <= data.Length)
         {
-            string sign = ReadSignature(data, position);
+            ReadOnlySpan<byte> sign = data.Slice(position, 4);
             position += 4;
             uint sectionSize = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(position, 4));
             position += 4;
             int sectionStart = position;
 
-            switch (sign)
+            if (sign.SequenceEqual("DIDX"u8))
             {
-                case "DIDX":
-                    int wemCount = (int)(sectionSize / 12);
-                    for (int i = 0; i < wemCount && position + 12 <= sectionStart + (int)sectionSize && position + 12 <= data.Length; i++)
-                    {
-                        uint id = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(position, 4));
-                        position += 4;
-                        uint offset = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(position, 4));
-                        position += 4;
-                        uint size = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(position, 4));
-                        position += 4;
-                        entries.Add(new DidxEntry(id, offset, size));
-                    }
-                    break;
-
-                case "DATA":
-                    dataOffset = sectionStart;
-                    break;
-
-                case "HIRC":
-                    ParseHirc(entries, data, sectionStart);
-                    break;
+                int wemCount = (int)(sectionSize / 12);
+                entries.EnsureCapacity(entries.Count + wemCount);
+                int maxEnd = Math.Min(sectionStart + (int)sectionSize, data.Length);
+                for (int i = 0; i < wemCount && position + 12 <= maxEnd; i++)
+                {
+                    uint id = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(position, 4));
+                    position += 4;
+                    uint offset = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(position, 4));
+                    position += 4;
+                    uint size = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(position, 4));
+                    position += 4;
+                    entries.Add(new DidxEntry(id, offset, size));
+                }
+            }
+            else if (sign.SequenceEqual("DATA"u8))
+            {
+                dataOffset = sectionStart;
+            }
+            else if (sign.SequenceEqual("HIRC"u8))
+            {
+                ParseHirc(entries, data, sectionStart);
             }
 
             long sectionEnd = sectionStart + (long)sectionSize;
@@ -217,15 +216,15 @@ public static class BnkParser
 
     private static List<uint> ReadContainerChildren(ReadOnlySpan<byte> data, int objectStart, int objectEnd, int countWidth)
     {
-        var children = new List<uint>();
         int position = objectStart + countWidth;
         if (position > objectEnd)
-            return children;
+            return [];
 
         int count = countWidth == 2
             ? BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(objectStart, 2))
             : data[objectStart];
 
+        var children = new List<uint>(Math.Min(count, (objectEnd - position) / 4));
         for (int i = 0; i < count && position + 4 <= objectEnd; i++)
         {
             children.Add(BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(position, 4)));
@@ -236,14 +235,16 @@ public static class BnkParser
 
     /// <summary>
     /// Recursively expands a HIRC object id (sound, container, or event) to
-    /// the media source ids it ultimately references, following container
-    /// children and resolving sounds to their <see cref="HircEntry.SourceId"/>.
+    /// the media source ids it ultimately references.
     /// </summary>
     public static List<uint> ResolveSourceIds(IReadOnlyList<IBnkEntry> entries, uint rootId)
     {
-        var index = new Dictionary<uint, IBnkEntry>();
-        foreach (var entry in entries)
+        var index = new Dictionary<uint, IBnkEntry>(entries.Count);
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
             index[entry.Id] = entry;
+        }
 
         var result = new List<uint>();
         var visited = new HashSet<uint>();
@@ -269,21 +270,5 @@ public static class BnkParser
                     Resolve(index, child, result, visited);
                 break;
         }
-    }
-
-    private static string ReadSignature(ReadOnlySpan<byte> data, int position)
-    {
-        Span<char> chars = stackalloc char[4];
-        for (int i = 0; i < 4; i++)
-            chars[i] = (char)data[position + i];
-        return new string(chars);
-    }
-
-    private static string ReadSignature(BinaryReader reader)
-    {
-        Span<char> chars = stackalloc char[4];
-        for (int i = 0; i < 4; i++)
-            chars[i] = (char)reader.ReadByte();
-        return new string(chars);
     }
 }

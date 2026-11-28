@@ -1,13 +1,15 @@
+using System.Buffers;
+using System.Buffers.Text;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 
 namespace TianShiTools.Database.Api.Endfield.GameVersion;
 
-public class GameVersionService
+public class GameVersionService(IHttpClientFactory httpClientFactory)
 {
+    public const string HttpClientName = "GameVersion";
     private const string GameLatestUrl = "https://launcher.hypergryph.com/api/game/get_latest?sub_channel=1&platform=Windows&channel=1&appcode=6LL0KJuqHBVz33WK&source=game";
-    private const string LatestResourceBaseUrl = $"https://launcher.hypergryph.com/api/game/get_latest_resources?platform=Windows";
+    private const string LatestResourceBaseUrl = "https://launcher.hypergryph.com/api/game/get_latest_resources?platform=Windows";
     private const string NetworkConfigUrl = "https://game-config.hypergryph.com/api/remote_config/v2/3/prod-obt/default/default/network_config";
     private const string GameConfigUrl = "https://game-config.hypergryph.com/api/remote_config/v2/3/prod-obt/default/Windows/game_config";
     private const string EndfieldRcKeyB64Oversea = "cZm86UfDp/kgJ3agKx+HZA==";
@@ -17,23 +19,32 @@ public class GameVersionService
         Convert.FromHexString("C0F30E1CE763BBC21CC355A34303AC50399444BFF68C4A22AF398C0A166EE143");
     
     private static readonly byte[] AesIv = Convert.FromHexString("33467861192750649501937264608400");
-    
-    private readonly HttpClient _client = new();
+
+    private HttpClient CreateClient() => httpClientFactory.CreateClient(HttpClientName);
 
     public async ValueTask<EndfieldLatestData> GetGameLatestDataAsync(CancellationToken cancellationToken = default)
     {
-        return await _client.GetFromJsonAsync<EndfieldLatestData>(GameLatestUrl, cancellationToken);
+        return await CreateClient().GetFromJsonAsync<EndfieldLatestData>(GameLatestUrl, cancellationToken);
     }
 
     public async ValueTask<EndfieldU8ExtraConfig> GetExtraConfigCoreAsync(EndfieldLatestData endfieldLatestData,
         CancellationToken cancellationToken = default)
     {
         var url = $"{endfieldLatestData.pkg.file_path}/U8Data/config/u8ExtraConfig.bin";
-        var data = await _client.GetByteArrayAsync(url, cancellationToken);
-        
-        using var aes = Aes.Create();
-        aes.Key = AesKey;
-        return JsonSerializer.Deserialize<EndfieldU8ExtraConfig>(aes.DecryptCbc(data, AesIv));
+        var data = await CreateClient().GetByteArrayAsync(url, cancellationToken);
+
+        var plainBuffer = ArrayPool<byte>.Shared.Rent(data.Length);
+        try
+        {
+            using var aes = Aes.Create();
+            aes.Key = AesKey;
+            var written = aes.DecryptCbc(data, AesIv, plainBuffer);
+            return JsonSerializer.Deserialize<EndfieldU8ExtraConfig>(plainBuffer.AsSpan(0, written));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(plainBuffer);
+        }
     }
     
     public async ValueTask<EndfieldLatestResources> GetLatestResourcesAsync(
@@ -47,13 +58,18 @@ public class GameVersionService
                     $"&game_version={mainVer}";
         var baseUrl = $"{LatestResourceBaseUrl}{query}";
 
-        var semi = long.Parse(endfieldLatestData.version[4..]);
+        var client = CreateClient();
+        var semi = long.Parse(endfieldLatestData.version.AsSpan(4));
         for (var i = 0; i < 2; i++)
         {
             try
             {
                 var url = $"{baseUrl}&version={mainVer}.{semi - i}";
-                return await _client.GetFromJsonAsync<EndfieldLatestResources>(url, cancellationToken);
+                return await client.GetFromJsonAsync<EndfieldLatestResources>(url, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch
             {
@@ -73,26 +89,40 @@ public class GameVersionService
         return latest.res_version;
     }
 
-    private static byte[] DecryptRcContent(byte[] raw)
+    private static T DecryptRcContentAndDeserialize<T>(ReadOnlySpan<byte> raw)
     {
-        var data = Convert.FromBase64String(Encoding.UTF8.GetString(raw));
-        var iv = data[..16];
-        var cipher = data[16..];
-        
-        using var aes = Aes.Create();
-        aes.Key = RcKeyCn;
-        return aes.DecryptCbc(cipher, iv);
+        var maxDecoded = Base64.GetMaxDecodedFromUtf8Length(raw.Length);
+        var decodedBuf = ArrayPool<byte>.Shared.Rent(maxDecoded);
+        var plainBuf = ArrayPool<byte>.Shared.Rent(maxDecoded);
+        try
+        {
+            if (Base64.DecodeFromUtf8(raw, decodedBuf, out _, out var decodedLen) != OperationStatus.Done || decodedLen < 16)
+                throw new FormatException("Invalid Base64 RC content.");
+
+            var iv = decodedBuf.AsSpan(0, 16);
+            var cipher = decodedBuf.AsSpan(16, decodedLen - 16);
+
+            using var aes = Aes.Create();
+            aes.Key = RcKeyCn;
+            var written = aes.DecryptCbc(cipher, iv, plainBuf);
+            return JsonSerializer.Deserialize<T>(plainBuf.AsSpan(0, written))!;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(decodedBuf);
+            ArrayPool<byte>.Shared.Return(plainBuf);
+        }
     }
 
     public async ValueTask<EndfieldNetworkConfig> GetNetworkConfigAsync(CancellationToken cancellationToken = default)
     {
-        var data = await _client.GetByteArrayAsync(NetworkConfigUrl, cancellationToken);
-        return JsonSerializer.Deserialize<EndfieldNetworkConfig>(DecryptRcContent(data));
+        var data = await CreateClient().GetByteArrayAsync(NetworkConfigUrl, cancellationToken);
+        return DecryptRcContentAndDeserialize<EndfieldNetworkConfig>(data);
     }
 
     public async ValueTask<EndfieldGameConfig> GetGameConfigAsync(CancellationToken cancellationToken = default)
     {
-        var data = await _client.GetByteArrayAsync(GameConfigUrl, cancellationToken);
-        return JsonSerializer.Deserialize<EndfieldGameConfig>(DecryptRcContent(data));
+        var data = await CreateClient().GetByteArrayAsync(GameConfigUrl, cancellationToken);
+        return DecryptRcContentAndDeserialize<EndfieldGameConfig>(data);
     }
 }

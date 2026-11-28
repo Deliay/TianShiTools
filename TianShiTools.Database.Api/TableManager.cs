@@ -1,22 +1,22 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.Database.Api.Endfield;
 
 namespace TianShiTools.Database.Api;
 
-public class TableManager(VfsDirectory vfs)
+public class TableManager(VfsDirectory vfs) : IDisposable
 {
-    private IServiceProvider? _serviceProvider;
+    private ServiceProvider? _serviceProvider;
+    private GenericTableFactory? _genericFactory;
+    private I18NTableList? _i18nTables;
 
-    public GenericTableFactory GenericFactory => _serviceProvider!.GetRequiredService<GenericTableFactory>();
+    public GenericTableFactory GenericFactory => _genericFactory!;
     
     public void Initialize()
     {
-        if (_serviceProvider is not null)
-        {
-            _serviceProvider = null;
-            GC.Collect();
-        }
-        
+        var oldProvider = _serviceProvider;
+
         IServiceCollection services = new ServiceCollection();
         
         services.AddDataTables();
@@ -24,7 +24,32 @@ public class TableManager(VfsDirectory vfs)
         services.AddSingleton(vfs);
         services.AddMemoryCache();
         
-        _serviceProvider = services.BuildServiceProvider();
+        var newProvider = services.BuildServiceProvider();
+        _genericFactory = newProvider.GetRequiredService<GenericTableFactory>();
+        _i18nTables = newProvider.GetRequiredService<I18NTableList>();
+        _serviceProvider = newProvider;
+
+        oldProvider?.Dispose();
+    }
+
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        var oldProvider = _serviceProvider;
+        var i18nTables = await vfs.InitializeAllLanguageTableAsync(cancellationToken);
+
+        IServiceCollection services = new ServiceCollection();
+
+        services.AddDataTables();
+        services.AddI18NTables(i18nTables);
+        services.AddSingleton(vfs);
+        services.AddMemoryCache();
+
+        var newProvider = services.BuildServiceProvider();
+        _genericFactory = newProvider.GetRequiredService<GenericTableFactory>();
+        _i18nTables = newProvider.GetRequiredService<I18NTableList>();
+        _serviceProvider = newProvider;
+
+        oldProvider?.Dispose();
     }
 
     public IEnumerable<T> ResolveTable<T>()
@@ -32,7 +57,7 @@ public class TableManager(VfsDirectory vfs)
         return _serviceProvider!.GetServices<T>();
     }
     
-    public I18NTableList I18nTables => _serviceProvider!.GetRequiredService<I18NTableList>();
+    public I18NTableList I18nTables => _i18nTables!;
     
     public IEnumerable<string> TableNames => GenericFactory.AllTableNames;
 
@@ -44,6 +69,12 @@ public class TableManager(VfsDirectory vfs)
     
     public GenericTable GetGenericTable(string tableName)
         => GenericFactory.TryGetGenericValue(tableName, out var generic) ? generic : throw new ArgumentOutOfRangeException(nameof(tableName));
+
+    public bool TryGetGenericTable(string tableName, [NotNullWhen(true)] out GenericTable? table)
+        => GenericFactory.TryGetGenericValue(tableName, out table);
+
+    public ValueTask<GenericTable?> TryGetGenericTableAsync(string tableName, CancellationToken cancellationToken = default)
+        => GenericFactory.TryGetGenericValueAsync(tableName, cancellationToken);
     
     public IEnumerable<string> GetTableKeys(string tableName)
     {
@@ -62,13 +93,16 @@ public class TableManager(VfsDirectory vfs)
         return null;
     }
 
-    public Dictionary<string, object> GetTableAllData(string tableName)
+    public IReadOnlyDictionary<string, JsonElement> GetTableAllData(string tableName)
     {
-        var table = GenericFactory.TryGetValue(tableName, out var generic) 
+        return GenericFactory.TryGetGenericValue(tableName, out var generic)
             ? generic
             : throw new FileNotFoundException();
+    }
 
-        return table.Keys.Zip(table.Values)
-            .ToDictionary(k => k.First,  v => v.Second);
+    public void Dispose()
+    {
+        _serviceProvider?.Dispose();
+        _serviceProvider = null;
     }
 }

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Text;
@@ -17,10 +18,11 @@ public sealed class EndfieldBundleFile
     private readonly long[] _blockEnds;
     private readonly byte[]?[] _decodedBlocks;
     private readonly string?[] _blockErrors;
+    private readonly Lock _decodeLock = new();
 
     public IReadOnlyList<EndfieldBundleNode> Nodes { get; }
 
-    private readonly record struct StoredBlock(int UncompressedSize, ushort Flags, byte[]? Extension, int DataOffset, int CompressedSize);
+    private readonly record struct StoredBlock(int UncompressedSize, ushort Flags, bool HasExtension, uint ExtensionKeyId, int DataOffset, int CompressedSize);
 
     private readonly byte[] _rawData;
 
@@ -90,166 +92,209 @@ public sealed class EndfieldBundleFile
             cursor.Skip(48 - cursor.Position);
 
         var metadataRaw = cursor.ReadSlice((int)csize);
-        var mode = flags & 63u;
-        byte[] metadata;
-        if (mode == 3)
-        {
-            var decrypted = EndfieldCipher.Crypt(metadataRaw);
-            metadata = new byte[usize];
-            var decoded = LZ4Codec.Decode(decrypted, 0, decrypted.Length, metadata, 0, metadata.Length);
-            if (decoded != (int)usize)
-                throw new InvalidDataException($"Endfield metadata LZ4 size mismatch: {decoded} != {usize}");
-        }
-        else if (mode == 0)
-        {
-            metadata = metadataRaw.ToArray();
-        }
-        else
-        {
-            throw new InvalidDataException($"Unsupported Endfield metadata compression: {mode}");
-        }
-
-        if (metadata.Length != (int)usize)
-            throw new InvalidDataException("Endfield metadata size mismatch");
-
-        var m = new SpanCursor(metadata);
-        var blockCount = DecodeCount(ref m, 0x8A7BF723u, 0x91CE0A4Fu);
-        var rawBlocks = new (int UncompressedSize, int CompressedSize, ushort Flags, byte[]? Extension)[blockCount];
-        long total = 0;
-
-        for (var i = 0; i < blockCount; i++)
-        {
-            var buh = m.ReadUInt16BE();
-            var bch = m.ReadUInt16BE();
-            var bul = m.ReadUInt16BE();
-            var bef = m.ReadUInt16BE();
-            var bcl = m.ReadUInt16BE();
-
-            bef ^= 0x9CD6;
-            var low = bef & 0xFF;
-            var high = bef >> 8;
-            var rotated = RotateLeft16((ushort)(((low ^ high) << 8) | low), 14);
-            var bf = (ushort)(bul ^ rotated ^ 0x523F);
-
-            var extension = (bf & 0x80) != 0 ? m.ReadSlice(4).ToArray() : null;
-            var us = DecodeSize(buh, bul);
-            var cs = DecodeSize(bch, bcl);
-            total += us;
-
-            if (total > MaxOutputSize || cs > (uint)data.Length)
-                throw new InvalidDataException("Endfield payload exceeds bounds");
-
-            rawBlocks[i] = ((int)us, (int)cs, bf, extension);
-        }
-
-        var nodeCount = DecodeCount(ref m, 0x5DE50A6Bu, 0xE4C1D9F2u);
-        var nodes = new EndfieldBundleNode[nodeCount];
-        long materialized = 0;
-
-        for (var i = 0; i < nodeCount; i++)
-        {
-            var nef = m.ReadUInt32BE();
-            var nsh = m.ReadUInt32BE();
-            var nol = m.ReadUInt32BE();
-            var noh = m.ReadUInt32BE();
-            var name = m.ReadObfuscatedName();
-            var nsl = m.ReadUInt32BE();
-
-            nef ^= 0x8E06A9F8u;
-            var low = nef & 0xFFFFu;
-            var high = nef >> 16;
-            var nf = BitOperations.RotateLeft(((high ^ low) << 16) | low, 14) ^ 0xF13927C4u ^ nsh;
-
-            var offset = (long)DecodeLong(noh, nol, 14);
-            var size = (long)DecodeLong(nsh, nsl, 14);
-            materialized += size;
-
-            if (materialized > MaxOutputSize)
-                throw new InvalidDataException("Endfield materialized nodes exceed output limit");
-            if (string.IsNullOrEmpty(name) || offset < 0 || size < 0 || offset + size > total)
-                throw new InvalidDataException($"Invalid Endfield node range: {name}");
-
-            nodes[i] = new EndfieldBundleNode(name, offset, size, nf);
-        }
-
-        if (m.Position != metadata.Length)
-            throw new InvalidDataException("Trailing Endfield metadata");
-
         if ((flags & 0x200u) != 0)
         {
             var pad = (int)((16 - (csize % 16)) % 16);
             cursor.Skip(pad);
         }
 
-        var storedBlocks = new StoredBlock[blockCount];
-        for (var i = 0; i < blockCount; i++)
+        var mode = flags & 63u;
+        byte[]? rentedMetadata = null;
+        try
         {
-            var (us, cs, bf, ext) = rawBlocks[i];
-            var dataOffset = cursor.Position;
-            cursor.Skip(cs);
-            storedBlocks[i] = new StoredBlock(us, bf, ext, dataOffset, cs);
+            ReadOnlySpan<byte> metadata;
+            if (mode == 3)
+            {
+                var csizeInt = (int)csize;
+                var usizeInt = (int)usize;
+                var decryptedPool = ArrayPool<byte>.Shared.Rent(csizeInt);
+                try
+                {
+                    EndfieldCipher.Crypt(metadataRaw, decryptedPool.AsSpan(0, csizeInt));
+                    rentedMetadata = ArrayPool<byte>.Shared.Rent(usizeInt);
+                    var decoded = LZ4Codec.Decode(decryptedPool, 0, csizeInt, rentedMetadata, 0, usizeInt);
+                    if (decoded != usizeInt)
+                        throw new InvalidDataException($"Endfield metadata LZ4 size mismatch: {decoded} != {usize}");
+                    metadata = rentedMetadata.AsSpan(0, usizeInt);
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(decryptedPool);
+                }
+            }
+            else if (mode == 0)
+            {
+                metadata = metadataRaw;
+            }
+            else
+            {
+                throw new InvalidDataException($"Unsupported Endfield metadata compression: {mode}");
+            }
+
+            if (metadata.Length != (int)usize)
+                throw new InvalidDataException("Endfield metadata size mismatch");
+
+            var m = new SpanCursor(metadata);
+            var blockCount = DecodeCount(ref m, 0x8A7BF723u, 0x91CE0A4Fu);
+            var storedBlocks = new StoredBlock[blockCount];
+            long total = 0;
+
+            for (var i = 0; i < blockCount; i++)
+            {
+                var buh = m.ReadUInt16BE();
+                var bch = m.ReadUInt16BE();
+                var bul = m.ReadUInt16BE();
+                var bef = m.ReadUInt16BE();
+                var bcl = m.ReadUInt16BE();
+
+                bef ^= 0x9CD6;
+                var low = bef & 0xFF;
+                var high = bef >> 8;
+                var rotated = RotateLeft16((ushort)(((low ^ high) << 8) | low), 14);
+                var bf = (ushort)(bul ^ rotated ^ 0x523F);
+
+                var hasExt = (bf & 0x80) != 0;
+                var extKeyId = hasExt ? m.ReadUInt32BE() : 0u;
+                var us = DecodeSize(buh, bul);
+                var cs = DecodeSize(bch, bcl);
+                total += us;
+
+                if (total > MaxOutputSize || cs > (uint)data.Length)
+                    throw new InvalidDataException("Endfield payload exceeds bounds");
+
+                var dataOffset = cursor.Position;
+                cursor.Skip((int)cs);
+                storedBlocks[i] = new StoredBlock((int)us, bf, hasExt, extKeyId, dataOffset, (int)cs);
+            }
+
+            var nodeCount = DecodeCount(ref m, 0x5DE50A6Bu, 0xE4C1D9F2u);
+            var nodes = new EndfieldBundleNode[nodeCount];
+            long materialized = 0;
+
+            for (var i = 0; i < nodeCount; i++)
+            {
+                var nef = m.ReadUInt32BE();
+                var nsh = m.ReadUInt32BE();
+                var nol = m.ReadUInt32BE();
+                var noh = m.ReadUInt32BE();
+                var name = m.ReadObfuscatedName();
+                var nsl = m.ReadUInt32BE();
+
+                nef ^= 0x8E06A9F8u;
+                var low = nef & 0xFFFFu;
+                var high = nef >> 16;
+                var nf = BitOperations.RotateLeft(((high ^ low) << 16) | low, 14) ^ 0xF13927C4u ^ nsh;
+
+                var offset = (long)DecodeLong(noh, nol, 14);
+                var size = (long)DecodeLong(nsh, nsl, 14);
+                materialized += size;
+
+                if (materialized > MaxOutputSize)
+                    throw new InvalidDataException("Endfield materialized nodes exceed output limit");
+                if (string.IsNullOrEmpty(name) || offset < 0 || size < 0 || offset + size > total)
+                    throw new InvalidDataException($"Invalid Endfield node range: {name}");
+
+                nodes[i] = new EndfieldBundleNode(name, offset, size, nf);
+            }
+
+            if (m.Position != metadata.Length)
+                throw new InvalidDataException("Trailing Endfield metadata");
+
+            if (cursor.Position != data.Length)
+                throw new InvalidDataException("Trailing Endfield bundle bytes");
+
+            return new EndfieldBundleFile(data, storedBlocks, nodes);
         }
-
-        if (cursor.Position != data.Length)
-            throw new InvalidDataException("Trailing Endfield bundle bytes");
-
-        return new EndfieldBundleFile(data, storedBlocks, nodes);
+        finally
+        {
+            if (rentedMetadata is not null)
+                ArrayPool<byte>.Shared.Return(rentedMetadata);
+        }
     }
 
     public Stream OpenNodeStream(EndfieldBundleNode node) => new NodeStream(this, node);
 
     private byte[] GetDecodedBlock(int index)
     {
-        var cached = _decodedBlocks[index];
+        var cached = Volatile.Read(ref _decodedBlocks[index]);
         if (cached is not null)
             return cached;
 
-        var err = _blockErrors[index];
+        var err = Volatile.Read(ref _blockErrors[index]);
         if (err is not null)
             throw new UnsupportedStorageBlockException(err);
 
-        var block = _blocks[index];
-        var raw = _rawData.AsSpan(block.DataOffset, block.CompressedSize);
-        var mode = block.Flags & 63;
-
-        byte[] decoded;
-        if (block.Extension is not null)
+        lock (_decodeLock)
         {
-            byte[]? compressed = null;
-            if (block.Flags == 0x85)
+            cached = _decodedBlocks[index];
+            if (cached is not null)
+                return cached;
+
+            err = _blockErrors[index];
+            if (err is not null)
+                throw new UnsupportedStorageBlockException(err);
+
+            var block = _blocks[index];
+            var raw = _rawData.AsSpan(block.DataOffset, block.CompressedSize);
+            var mode = block.Flags & 63;
+
+            byte[] decoded;
+            if (block.HasExtension)
             {
-                var keyId = BinaryPrimitives.ReadUInt32BigEndian(block.Extension);
-                compressed = EndfieldCipher.CryptExtendedBlock(raw, keyId);
+                if (block.Flags != 0x85)
+                {
+                    var msg = $"Endfield block flags=0x{block.Flags:x}, extension={block.ExtensionKeyId:x8}";
+                    Volatile.Write(ref _blockErrors[index], msg);
+                    throw new UnsupportedStorageBlockException(msg);
+                }
+
+                var temp = ArrayPool<byte>.Shared.Rent(raw.Length);
+                try
+                {
+                    var tempSpan = temp.AsSpan(0, raw.Length);
+                    if (!EndfieldCipher.TryCryptExtendedBlock(raw, tempSpan, block.ExtensionKeyId))
+                    {
+                        var msg = $"Endfield block flags=0x{block.Flags:x}, extension={block.ExtensionKeyId:x8}";
+                        Volatile.Write(ref _blockErrors[index], msg);
+                        throw new UnsupportedStorageBlockException(msg);
+                    }
+
+                    decoded = EndfieldLz4.Decompress(tempSpan, block.UncompressedSize);
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(temp);
+                }
+            }
+            else if (mode == 5)
+            {
+                var temp = ArrayPool<byte>.Shared.Rent(raw.Length);
+                try
+                {
+                    var tempSpan = temp.AsSpan(0, raw.Length);
+                    EndfieldCipher.Crypt(raw, tempSpan);
+                    decoded = EndfieldLz4.Decompress(tempSpan, block.UncompressedSize);
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(temp);
+                }
+            }
+            else if (mode == 0)
+            {
+                decoded = raw.ToArray();
+            }
+            else
+            {
+                throw new InvalidDataException($"Unsupported Endfield block compression: {mode}");
             }
 
-            if (compressed is null)
-            {
-                var msg = $"Endfield block flags=0x{block.Flags:x}, extension={Convert.ToHexStringLower(block.Extension)}";
-                _blockErrors[index] = msg;
-                throw new UnsupportedStorageBlockException(msg);
-            }
+            if (decoded.Length != block.UncompressedSize)
+                throw new InvalidDataException("Endfield block size mismatch");
 
-            decoded = EndfieldLz4.Decompress(compressed, block.UncompressedSize);
+            Volatile.Write(ref _decodedBlocks[index], decoded);
+            return decoded;
         }
-        else if (mode == 5)
-        {
-            var decrypted = EndfieldCipher.Crypt(raw);
-            decoded = EndfieldLz4.Decompress(decrypted, block.UncompressedSize);
-        }
-        else if (mode == 0)
-        {
-            decoded = raw.ToArray();
-        }
-        else
-        {
-            throw new InvalidDataException($"Unsupported Endfield block compression: {mode}");
-        }
-
-        if (decoded.Length != block.UncompressedSize)
-            throw new InvalidDataException("Endfield block size mismatch");
-
-        _decodedBlocks[index] = decoded;
-        return decoded;
     }
 
     private static uint DecodeSize(ushort high, ushort low)
@@ -308,24 +353,43 @@ public sealed class EndfieldBundleFile
 
         public string ReadObfuscatedName()
         {
-            var start = Position;
-            while (Position - start <= 32768)
-            {
-                if (ReadByte() == 0)
-                {
-                    var len = Position - start - 1;
-                    var raw = _data.Slice(start, len);
-                    var decoded = new byte[len];
-                    for (var i = 0; i < len; i++)
-                    {
-                        decoded[i] = (byte)(raw[i] ^ ((i ^ 0x97) & 0xFF));
-                    }
+            var remaining = _data[Position..];
+            var maxSearch = Math.Min(remaining.Length, 32769);
+            var len = remaining[..maxSearch].IndexOf((byte)0);
+            if (len < 0 || len > 32768)
+                throw new InvalidDataException("Endfield node name too long");
 
-                    return Encoding.UTF8.GetString(decoded);
+            var raw = remaining[..len];
+            Position += len + 1;
+
+            if (len == 0)
+                return string.Empty;
+
+            if (len <= 512)
+            {
+                Span<byte> decoded = stackalloc byte[len];
+                for (var i = 0; i < len; i++)
+                {
+                    decoded[i] = (byte)(raw[i] ^ ((i ^ 0x97) & 0xFF));
                 }
+
+                return Encoding.UTF8.GetString(decoded);
             }
 
-            throw new InvalidDataException("Endfield node name too long");
+            var rented = ArrayPool<byte>.Shared.Rent(len);
+            try
+            {
+                for (var i = 0; i < len; i++)
+                {
+                    rented[i] = (byte)(raw[i] ^ ((i ^ 0x97) & 0xFF));
+                }
+
+                return Encoding.UTF8.GetString(rented.AsSpan(0, len));
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
         }
     }
 
@@ -381,6 +445,22 @@ public sealed class EndfieldBundleFile
 
             _position += toRead;
             return toRead;
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                return ValueTask.FromCanceled<int>(cancellationToken);
+
+            return ValueTask.FromResult(Read(buffer.Span));
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                return Task.FromCanceled<int>(cancellationToken);
+
+            return Task.FromResult(Read(buffer.AsSpan(offset, count)));
         }
 
         public override long Seek(long offset, SeekOrigin origin)

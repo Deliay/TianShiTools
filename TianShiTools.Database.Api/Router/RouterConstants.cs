@@ -16,7 +16,6 @@ public static class RouterConstants
         {
             app.UseResponseCompression();
             app.UseOutputCache();
-            app.UseResponseCaching();
             app.MapOpenApi().CacheOutput();
             app.MapScalarApiReference().CacheOutput();
             app.UseExceptionHandler();
@@ -52,9 +51,11 @@ public static class RouterConstants
                     return Task.CompletedTask;
                 });
             });
-            service.AddOutputCache();
             service.AddMemoryCache();
-            service.AddResponseCompression();
+            service.AddResponseCompression(options =>
+            {
+                options.EnableForHttps = true;
+            });
             service.AddCors((cfg) =>
                 cfg.AddDefaultPolicy((policy) => policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
             service.AddExceptionHandler(cfg => cfg.ExceptionHandler = async req =>
@@ -75,7 +76,6 @@ public static class RouterConstants
                 cfg.DefaultExpirationTimeSpan = TimeSpan.FromHours(2);
                 cfg.AddBasePolicy(b => b.Expire(TimeSpan.FromHours(2)).Cache());
             });
-            service.AddResponseCaching();
             service.AddHealthChecks();
 
             return service;

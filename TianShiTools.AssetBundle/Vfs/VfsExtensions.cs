@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using BydTools.Utils.Extensions;
 using BydTools.VFS;
 using BydTools.VFS.SparkBuffer;
@@ -7,43 +8,125 @@ using TianShiTools.AssetBundle.Vfs.Streams;
 namespace TianShiTools.AssetBundle.Vfs;
 
 public delegate Stream Extractor(in FVFBlockFileInfo file, VfsBlock block, AssetInfo asset);
+public delegate Task<Stream> AsyncExtractor(in FVFBlockFileInfo file, VfsBlock block, AssetInfo asset, CancellationToken cancellationToken);
 
 public readonly record struct ExtractContext(string MimeType, string Ext, Extractor Extractor)
 {
-    private static readonly ExtractContext Texture2DAsWebP = new("image/webp", ".webp", VfsExtensions.ExtractTextureAsWebP);
+    public AsyncExtractor? AsyncExtractor { get; init; }
 
-    private static readonly IReadOnlyDictionary<string, ExtractContext> Extractors = new Dictionary<string, ExtractContext>()
+    private static readonly ExtractContext Texture2DAsWebP = new("image/webp", ".webp", VfsExtensions.ExtractTextureAsWebP)
+    {
+        AsyncExtractor = VfsExtensions.ExtractTextureAsWebPAsync,
+    };
+
+    private static readonly FrozenDictionary<string, ExtractContext> Extractors = new Dictionary<string, ExtractContext>(StringComparer.OrdinalIgnoreCase)
     {
         { ".png", Texture2DAsWebP },
         { ".tga", Texture2DAsWebP },
-    };
-    
+    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
     public static IEnumerable<string> Extensions => Extractors.Keys;
-    
-    public static bool IsSupported(string fullPath) => Extractors.ContainsKey(Path.GetExtension(fullPath));
+
+    public static bool IsSupported(string fullPath) => IsSupported(fullPath.AsSpan());
+
+    public static bool IsSupported(ReadOnlySpan<char> fullPath) =>
+        Extractors.GetAlternateLookup<ReadOnlySpan<char>>().ContainsKey(Path.GetExtension(fullPath));
 
     public static bool TryGetValue(string fullPath, out ExtractContext context) =>
-        Extractors.TryGetValue(Path.GetExtension(fullPath), out context);
+        TryGetValue(fullPath.AsSpan(), out context);
+
+    public static bool TryGetValue(ReadOnlySpan<char> fullPath, out ExtractContext context) =>
+        Extractors.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(Path.GetExtension(fullPath), out context);
+
+    public Task<Stream> InvokeAsync(in FVFBlockFileInfo file, VfsBlock block, AssetInfo asset, CancellationToken cancellationToken = default) =>
+        AsyncExtractor is not null
+            ? AsyncExtractor(in file, block, asset, cancellationToken)
+            : Task.FromResult(Extractor(in file, block, asset));
 }
 
 public static class VfsExtensions
 {
+    private static async Task<byte[]> ReadVfsBytesCoreAsync(Stream raw, int length, CancellationToken cancellationToken)
+    {
+        await using (raw.ConfigureAwait(false))
+        {
+            var buffer = new byte[length];
+            await raw.ReadExactlyAsync(buffer, cancellationToken).ConfigureAwait(false);
+            return buffer;
+        }
+    }
+
+    private static async Task<MemoryStream> OpenVfsFulfilledStreamCoreAsync(Stream raw, int length, CancellationToken cancellationToken)
+    {
+        var buffer = await ReadVfsBytesCoreAsync(raw, length, cancellationToken).ConfigureAwait(false);
+        return new MemoryStream(buffer, writable: false);
+    }
+
+    private static async Task<string> ExtractAsSparkBufferCoreAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        await using (stream.ConfigureAwait(false))
+        {
+            return await stream.DecryptSparkBufferAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<byte[]> ExtractAsSparkBufferUtf8CoreAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        await using (stream.ConfigureAwait(false))
+        {
+            return await stream.DecryptSparkBufferToUtf8Async(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task ExtractAsSparkBufferToStreamCoreAsync(Stream stream, Stream output, CancellationToken cancellationToken)
+    {
+        await using (stream.ConfigureAwait(false))
+        {
+            await stream.DecryptSparkBufferToStreamAsync(output, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<Stream> ExtractTextureAsWebPCoreAsync(
+        Stream bundleStream,
+        string fileName,
+        AssetInfo assetInfo,
+        CancellationToken cancellationToken)
+    {
+        await using (bundleStream.ConfigureAwait(false))
+        {
+            using var bundle = await UnityBundle.OpenAsync(bundleStream, fileName, cancellationToken).ConfigureAwait(false);
+
+            var targetFileName = Path.GetFileNameWithoutExtension(assetInfo.Path);
+            var texture = bundle.FindTexture(targetFileName);
+            return texture is null
+                ? new MemoryStream()
+                : await Texture2DConverter.ConvertToWebPAsync(texture, bundle, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     extension(VfsBlock block)
     {
         private string GetTargetFilePath(in FVFBlockFileInfo file)
         {
             return block.GetTargetFilePath(file.FileSystemFileName);
         }
+
         public Stream OpenFileSystemReadStream(in FVFBlockFileInfo file)
         {
             return block.OpenFileSystemReadStream(file.FileSystemFileName);
         }
-        
+
         public Stream OpenFileSystemReadStream(string fileName)
         {
-            return File.OpenRead(block.GetTargetFilePath(fileName));
+            return new FileStream(
+                block.GetTargetFilePath(fileName),
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 65536,
+                options: FileOptions.Asynchronous | FileOptions.SequentialScan);
         }
-        
+
         public Stream OpenVfsExtractStream(in FVFBlockFileInfo file)
         {
             return file.OpenReadStream(block);
@@ -52,16 +135,40 @@ public static class VfsExtensions
         public Stream OpenVfsFulfilledStream(in FVFBlockFileInfo file)
         {
             using var raw = file.OpenReadStream(block);
-            var ms = new MemoryStream();
-            raw.CopyTo(ms);
-            ms.Seek(0, SeekOrigin.Begin);
-            return ms;
+            var buffer = new byte[file.len];
+            raw.ReadExactly(buffer);
+            return new MemoryStream(buffer, writable: false);
+        }
+
+        public Task<MemoryStream> OpenVfsFulfilledStreamAsync(in FVFBlockFileInfo file, CancellationToken cancellationToken = default)
+        {
+            return OpenVfsFulfilledStreamCoreAsync(file.OpenReadStream(block), (int)file.len, cancellationToken);
+        }
+
+        public Task<byte[]> ReadVfsBytesAsync(in FVFBlockFileInfo file, CancellationToken cancellationToken = default)
+        {
+            return ReadVfsBytesCoreAsync(file.OpenReadStream(block), (int)file.len, cancellationToken);
         }
 
         public string ExtractAsSparkBuffer(in FVFBlockFileInfo file)
         {
             using var stream = block.OpenVfsFulfilledStream(file);
             return stream.DecryptSparkBuffer();
+        }
+
+        public Task<string> ExtractAsSparkBufferAsync(in FVFBlockFileInfo file, CancellationToken cancellationToken = default)
+        {
+            return ExtractAsSparkBufferCoreAsync(block.OpenVfsExtractStream(in file), cancellationToken);
+        }
+
+        public Task<byte[]> ExtractAsSparkBufferUtf8Async(in FVFBlockFileInfo file, CancellationToken cancellationToken = default)
+        {
+            return ExtractAsSparkBufferUtf8CoreAsync(block.OpenVfsExtractStream(in file), cancellationToken);
+        }
+
+        public Task ExtractAsSparkBufferToStreamAsync(in FVFBlockFileInfo file, Stream output, CancellationToken cancellationToken = default)
+        {
+            return ExtractAsSparkBufferToStreamCoreAsync(block.OpenVfsExtractStream(in file), output, cancellationToken);
         }
     }
 
@@ -70,21 +177,18 @@ public static class VfsExtensions
         public byte[] GetNonce(int version)
         {
             var nonce = new byte[VFSDefine.BLOCK_HEAD_LEN];
-            Buffer.BlockCopy(BitConverter.GetBytes(version), 0, nonce, 0, sizeof(int));
-            Buffer.BlockCopy(
-                BitConverter.GetBytes(file.ivSeed),
-                0,
-                nonce,
-                sizeof(int),
-                sizeof(long)
-            );
-
+            VfsReader.WriteNonce(nonce, version, file.ivSeed);
             return nonce;
+        }
+
+        public void WriteNonce(Span<byte> destination, int version)
+        {
+            VfsReader.WriteNonce(destination, version, file.ivSeed);
         }
 
         public string FileSystemFileName =>
             $"{file.fileChunkMD5Name.ToHexStringLittleEndian()}{FVFBlockChunkInfo.FILE_EXTENSION}";
-        
+
         public Stream OpenReadStream(VfsBlock block)
         {
             if (file.bUseEncrypt)
@@ -96,11 +200,18 @@ public static class VfsExtensions
 
         public Stream Extract(VfsBlock block, AssetInfo assetInfo)
         {
-            return ExtractContext.TryGetValue(assetInfo.Path, out var context) 
-                ? context.Extractor(file, block, assetInfo) 
+            return ExtractContext.TryGetValue(assetInfo.Path, out var context)
+                ? context.Extractor(file, block, assetInfo)
                 : throw new NotSupportedException();
         }
-        
+
+        public Task<Stream> ExtractAsync(VfsBlock block, AssetInfo assetInfo, CancellationToken cancellationToken = default)
+        {
+            return ExtractContext.TryGetValue(assetInfo.Path, out var context)
+                ? context.InvokeAsync(in file, block, assetInfo, cancellationToken)
+                : throw new NotSupportedException();
+        }
+
         public Stream ExtractTextureAsWebP(VfsBlock block, AssetInfo assetInfo)
         {
             using var bundleStream = block.OpenVfsExtractStream(file);
@@ -111,6 +222,11 @@ public static class VfsExtensions
             return texture is null
                 ? new MemoryStream()
                 : Texture2DConverter.ConvertToWebP(texture, bundle);
+        }
+
+        public Task<Stream> ExtractTextureAsWebPAsync(VfsBlock block, AssetInfo assetInfo, CancellationToken cancellationToken = default)
+        {
+            return ExtractTextureAsWebPCoreAsync(block.OpenVfsExtractStream(in file), file.fileName, assetInfo, cancellationToken);
         }
     }
 }

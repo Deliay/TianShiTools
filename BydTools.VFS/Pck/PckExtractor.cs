@@ -26,7 +26,8 @@ public class PckExtractor
         PckMapper? mapper = null,
         bool extractWem = true,
         bool extractBnk = true,
-        bool extractPlg = true
+        bool extractPlg = true,
+        CancellationToken cancellationToken = default
     )
     {
         if (!File.Exists(pckPath))
@@ -34,15 +35,23 @@ public class PckExtractor
 
         Directory.CreateDirectory(outputDir);
 
-        await using var fileStream = File.OpenRead(pckPath);
+        await using var fileStream = new FileStream(
+            pckPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            bufferSize: 64 * 1024,
+            FileOptions.Asynchronous
+        );
         var parser = new PckParser(fileStream);
-        var content = await parser.ParseAsync();
+        var content = await parser.ParseAsync(cancellationToken).ConfigureAwait(false);
 
         int savedCount = 0;
 
         foreach (var entry in content.Entries)
         {
-            byte[] fileData = parser.GetFileData(entry);
+            cancellationToken.ThrowIfCancellationRequested();
+            byte[] fileData = await parser.GetFileDataAsync(entry, cancellationToken).ConfigureAwait(false);
             if (fileData.Length < 4)
                 continue;
 
@@ -53,7 +62,7 @@ public class PckExtractor
                 if (!extractBnk)
                     continue;
 
-                savedCount += ExtractBnkWems(fileData, entry, outputDir, mapper, content.Languages);
+                savedCount += await ExtractBnkWemsAsync(fileData, entry, outputDir, mapper, cancellationToken).ConfigureAwait(false);
             }
             else if (magic.SequenceEqual("RIFF"u8) || magic.SequenceEqual("RIFX"u8))
             {
@@ -64,10 +73,10 @@ public class PckExtractor
                     entry.FileId,
                     mapper,
                     ".wem",
-                    content.Languages,
+                    content,
                     entry.LanguageId
                 );
-                SaveFile(outputDir, name, fileData);
+                await SaveFileAsync(outputDir, name, fileData, cancellationToken).ConfigureAwait(false);
                 savedCount++;
             }
             else if (magic.SequenceEqual("PLUG"u8))
@@ -79,10 +88,10 @@ public class PckExtractor
                     entry.FileId,
                     mapper,
                     ".plg",
-                    content.Languages,
+                    content,
                     entry.LanguageId
                 );
-                SaveFile(outputDir, name, fileData);
+                await SaveFileAsync(outputDir, name, fileData, cancellationToken).ConfigureAwait(false);
                 savedCount++;
             }
         }
@@ -90,12 +99,12 @@ public class PckExtractor
         _logger.Info($"Extracted {savedCount} files");
     }
 
-    private int ExtractBnkWems(
+    private static async ValueTask<int> ExtractBnkWemsAsync(
         byte[] bnkData,
         PckFileEntry bankEntry,
         string outputDir,
         PckMapper? mapper,
-        IEnumerable<PckLanguage> languages
+        CancellationToken cancellationToken
     )
     {
         var wemEntries = BnkParser.Parse(bnkData);
@@ -105,15 +114,34 @@ public class PckExtractor
         int count = 0;
         foreach (var wem in wemEntries)
         {
-            byte[] wemData = new byte[wem.Size];
-            Array.Copy(bnkData, wem.Offset, wemData, 0, wem.Size);
-
             string name = ResolveBnkWemName(bankEntry.FileId, wem.Id, mapper, ".wem");
-            SaveFile(outputDir, name, wemData);
+            await SaveFileAsync(
+                outputDir,
+                name,
+                bnkData.AsMemory((int)wem.Offset, (int)wem.Size),
+                cancellationToken
+            ).ConfigureAwait(false);
             count++;
         }
 
         return count;
+    }
+
+    internal static string ResolveOutputName(
+        ulong fileId,
+        PckMapper? mapper,
+        string extension,
+        PckContent content,
+        uint languageId = 0
+    )
+    {
+        if (TryResolveMapped(fileId.ToString(), mapper, extension, out var resolved))
+            return resolved;
+
+        if (languageId != 0 && content.TryGetLanguage(languageId, out var lang))
+            return Path.Combine("unmapped", lang.Name, $"{fileId}{extension}");
+
+        return Path.Combine("unmapped", $"{fileId}{extension}");
     }
 
     internal static string ResolveOutputName(
@@ -129,9 +157,11 @@ public class PckExtractor
 
         if (languageId != 0 && languages != null)
         {
-            var lang = languages.FirstOrDefault(l => l.Id == languageId);
-            if (lang != null)
-                return Path.Combine("unmapped", lang.Name, $"{fileId}{extension}");
+            foreach (var lang in languages)
+            {
+                if (lang.Id == languageId)
+                    return Path.Combine("unmapped", lang.Name, $"{fileId}{extension}");
+            }
         }
 
         return Path.Combine("unmapped", $"{fileId}{extension}");
@@ -167,12 +197,26 @@ public class PckExtractor
         return false;
     }
 
-    private static void SaveFile(string baseDir, string relativePath, byte[] data)
+    private static async ValueTask SaveFileAsync(
+        string baseDir,
+        string relativePath,
+        ReadOnlyMemory<byte> data,
+        CancellationToken cancellationToken
+    )
     {
         string fullPath = Path.Combine(baseDir, relativePath);
         string? dir = Path.GetDirectoryName(fullPath);
         if (dir != null)
             Directory.CreateDirectory(dir);
-        File.WriteAllBytes(fullPath, data);
+
+        await using var fs = new FileStream(
+            fullPath,
+            FileMode.Create,
+            FileAccess.Write,
+            FileShare.None,
+            bufferSize: 4096,
+            FileOptions.Asynchronous
+        );
+        await fs.WriteAsync(data, cancellationToken).ConfigureAwait(false);
     }
 }

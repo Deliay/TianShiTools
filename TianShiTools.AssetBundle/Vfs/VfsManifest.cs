@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 
@@ -6,8 +7,8 @@ namespace TianShiTools.AssetBundle.Vfs;
 public class VfsManifest
 {
     private VfsManifest() {}
-    
-    private IReadOnlyDictionary<string, AssetInfo> _assets = null!;
+
+    private FrozenDictionary<string, AssetInfo> _assets = null!;
     private readonly FileTree tree = new();
     private IReadOnlyList<Bundle> _bundles = null!;
 
@@ -17,14 +18,17 @@ public class VfsManifest
         {
             _bundles = scheme.Bundles,
         };
-        Dictionary<string, AssetInfo> tempAssets = [];
-        foreach (var assetInfo in scheme.Assets.Where(a => a.AssetSize > 0))
+        var tempAssets = new Dictionary<string, AssetInfo>(scheme.Assets.Count, StringComparer.Ordinal);
+        foreach (var assetInfo in scheme.Assets)
         {
+            if (assetInfo.AssetSize <= 0)
+                continue;
+
             manifest.tree.Add(assetInfo.Path);
             tempAssets.Add(assetInfo.Path, assetInfo);
         }
 
-        manifest._assets = tempAssets;
+        manifest._assets = tempAssets.ToFrozenDictionary(StringComparer.Ordinal);
 
         return manifest;
     }
@@ -41,19 +45,12 @@ public class VfsManifest
 
     public bool TryGetAssetInfo(string path, [NotNullWhen(true)]out AssetInfo? info)
     {
-        if (!_assets.TryGetValue(path, out var assetInfo))
-        {
-            info = null;
-            return false;
-        }
-        
-        info = _assets[path];
-        return true;
+        return _assets.TryGetValue(path, out info);
     }
-    
+
     public bool TryGetFileBundleInfo(AssetInfo assetInfo, [NotNullWhen(true)]out Bundle? bundle)
     {
-        if (assetInfo.BundleIndex >= _bundles.Count)
+        if ((uint)assetInfo.BundleIndex >= (uint)_bundles.Count)
         {
             bundle = null;
             return false;
@@ -64,8 +61,8 @@ public class VfsManifest
 
     public IEnumerable<string> SearchFiles(Regex regex, string? suffix)
     {
-        return Files.Where(f => regex.IsMatch(f) && (suffix is null || f.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)));
-    } 
-    
+        return tree.SearchFiles(regex, suffix);
+    }
+
     public IEnumerable<string> Files => _assets.Keys;
 }

@@ -26,10 +26,6 @@ public class VFSDumper : IVFSDumper
         _chaChaKey = customKey ?? VFSDefine.DefaultChaChaKey;
     }
 
-    /// <summary>
-    /// Maps EVFSBlockType to groupCfgHashName (directory name).
-    /// Frozen for thread-safety and optimized read performance.
-    /// </summary>
     private static readonly FrozenDictionary<EVFSBlockType, string> blockHashMap = new Dictionary<
         EVFSBlockType,
         string
@@ -60,7 +56,7 @@ public class VFSDumper : IVFSDumper
         { EVFSBlockType.AuditStreaming, "6432320A" },
         { EVFSBlockType.AuditVideo, "2E6CE44D" },
         { EVFSBlockType.HotfixAudio, "F151B649" },
-        { EVFSBlockType.Terrain, "F151B649"}
+        { EVFSBlockType.Terrain, "F151B649" }
     }.ToFrozenDictionary();
 
     public static IReadOnlyDictionary<EVFSBlockType, string> BlockHashMap => blockHashMap;
@@ -83,88 +79,55 @@ public class VFSDumper : IVFSDumper
         var hashName = blockHashMap[dumpAssetType];
         var blockDir = Path.Combine(streamingAssetsPath, hashName);
 
-        var fileTypeCounts = new Dictionary<string, int>();
-        int totalFiles = 0;
-        foreach (var chunk in vfBlockMainInfo.allChunks)
-        {
-            totalFiles += chunk.files.Length;
-            foreach (var file in chunk.files)
-            {
-                var ext = Path.GetExtension(file.fileName).ToLowerInvariant();
-                if (string.IsNullOrEmpty(ext))
-                    ext = "(no extension)";
-                fileTypeCounts.TryGetValue(ext, out var count);
-                fileTypeCounts[ext] = count + 1;
-            }
-        }
-
-        var typeDetails = string.Join(", ", fileTypeCounts.Select(kvp => $"{kvp.Value} {kvp.Key}"));
-        _logger.Info($"Found {totalFiles} files ({typeDetails})");
-
+        LogFileTypeSummary(vfBlockMainInfo);
         DumpBlockInfo(vfBlockMainInfo);
 
-        var createdDirs = new HashSet<string>();
+        var createdDirs = new HashSet<string>(StringComparer.Ordinal);
         _logger.Info($"Extracting {dumpAssetType}...");
 
         _postProcessors.TryGetValue(dumpAssetType, out var processor);
-
         if (processor is not null)
             _logger.Info($"Using {processor.GetType().Name} as processor");
 
         int extractedCount = 0;
-        foreach (var chunk in vfBlockMainInfo.allChunks)
+        var chunks = vfBlockMainInfo.allChunks;
+        for (int c = 0; c < chunks.Length; c++)
         {
+            ref readonly var chunk = ref chunks[c];
             var chunkMd5Name =
                 chunk.md5Name.ToHexStringLittleEndian() + FVFBlockChunkInfo.FILE_EXTENSION;
             var chunkFilePath = Path.Combine(blockDir, chunkMd5Name);
 
             if (!File.Exists(chunkFilePath))
             {
-                _logger.Verbose($"  Chunk file not found: {chunkMd5Name}");
+                if (_logger.IsVerboseEnabled)
+                    _logger.Verbose($"  Chunk file not found: {chunkMd5Name}");
                 continue;
             }
 
             using var chunkFs = File.OpenRead(chunkFilePath);
-
-            foreach (var file in chunk.files)
+            var files = chunk.files;
+            for (int f = 0; f < files.Length; f++)
             {
+                ref readonly var file = ref files[f];
                 chunkFs.Seek(file.offset, SeekOrigin.Begin);
-                var fileData = ReadFileData(chunkFs, file, vfBlockMainInfo.version);
+                var fileData = ReadFileData(chunkFs, in file, vfBlockMainInfo.version);
 
-                var fileName = file.fileName;
-                if (string.IsNullOrEmpty(fileName) && dumpAssetType == EVFSBlockType.Video)
-                {
-                    var usmName =
-                        UsmNameReader.TryGetName(fileData) ?? $"{file.fileNameHash:X16}.usm";
-                    fileName = $"Video/{usmName}";
-                    _logger.Verbose("    Recovered USM name: {0}", fileName);
-                }
-
+                var fileName = ResolveFileName(in file, dumpAssetType, fileData);
                 var filePath = Path.Combine(outputDir, fileName);
-                var fileDir = Path.GetDirectoryName(filePath);
-
-                if (!string.IsNullOrEmpty(fileDir) && !Directory.Exists(fileDir))
-                {
-                    Directory.CreateDirectory(fileDir);
-                    if (createdDirs.Add(fileDir))
-                        _logger.Info($"  Created directory: {fileDir}");
-                }
+                EnsureOutputDirectory(filePath, createdDirs);
 
                 if (processor != null)
                 {
                     if (processor is IPostProcessorWithVFSInfo vfsProcessor)
                     {
                         if (vfsProcessor.TryProcess(vfBlockMainInfo, chunk, file, fileData, filePath))
-                        {
                             extractedCount++;
-                        }
                     }
                     else
                     {
                         if (processor.TryProcess(fileData, filePath))
-                        {
                             extractedCount++;
-                        }
                     }
                     continue;
                 }
@@ -173,18 +136,180 @@ public class VFSDumper : IVFSDumper
                 extractedCount++;
             }
 
-            _logger.Verbose(
-                "  Dumped {0} file(s) from chunk {1}",
-                chunk.files.Length,
-                chunkMd5Name
-            );
+            if (_logger.IsVerboseEnabled)
+            {
+                _logger.Verbose(
+                    "  Dumped {0} file(s) from chunk {1}",
+                    chunk.files.Length,
+                    chunkMd5Name
+                );
+            }
         }
 
         _logger.Info($"Done, {extractedCount} files extracted.");
     }
 
+    public async Task DumpAssetByTypeAsync(
+        string streamingAssetsPath,
+        EVFSBlockType dumpAssetType,
+        string outputDir,
+        CancellationToken cancellationToken = default
+    )
+    {
+        _logger.Info("--- {0} ({1}) ---", dumpAssetType, (byte)dumpAssetType);
+
+        var vfBlockMainInfo = await VfsReader
+            .ReadBlockInfoAsync(streamingAssetsPath, dumpAssetType, _chaChaKey, cancellationToken)
+            .ConfigureAwait(false);
+        var hashName = blockHashMap[dumpAssetType];
+        var blockDir = Path.Combine(streamingAssetsPath, hashName);
+
+        LogFileTypeSummary(vfBlockMainInfo);
+        DumpBlockInfo(vfBlockMainInfo);
+
+        var createdDirs = new HashSet<string>(StringComparer.Ordinal);
+        _logger.Info($"Extracting {dumpAssetType}...");
+
+        _postProcessors.TryGetValue(dumpAssetType, out var processor);
+        if (processor is not null)
+            _logger.Info($"Using {processor.GetType().Name} as processor");
+
+        int extractedCount = 0;
+        var chunks = vfBlockMainInfo.allChunks;
+        for (int c = 0; c < chunks.Length; c++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var chunk = chunks[c];
+            var chunkMd5Name =
+                chunk.md5Name.ToHexStringLittleEndian() + FVFBlockChunkInfo.FILE_EXTENSION;
+            var chunkFilePath = Path.Combine(blockDir, chunkMd5Name);
+
+            if (!File.Exists(chunkFilePath))
+            {
+                if (_logger.IsVerboseEnabled)
+                    _logger.Verbose($"  Chunk file not found: {chunkMd5Name}");
+                continue;
+            }
+
+            await using var chunkFs = new FileStream(
+                chunkFilePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 64 * 1024,
+                FileOptions.Asynchronous
+            );
+
+            var files = chunk.files;
+            for (int f = 0; f < files.Length; f++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var file = files[f];
+                chunkFs.Seek(file.offset, SeekOrigin.Begin);
+                var fileData = await VfsReader
+                    .ReadFileDataAsync(chunkFs, file, vfBlockMainInfo.version, _chaChaKey, cancellationToken)
+                    .ConfigureAwait(false);
+
+                var fileName = ResolveFileName(in file, dumpAssetType, fileData);
+                var filePath = Path.Combine(outputDir, fileName);
+                EnsureOutputDirectory(filePath, createdDirs);
+
+                if (processor != null)
+                {
+                    if (processor is IPostProcessorWithVFSInfo vfsProcessor)
+                    {
+                        if (
+                            await vfsProcessor
+                                .TryProcessAsync(vfBlockMainInfo, chunk, file, fileData, filePath, cancellationToken)
+                                .ConfigureAwait(false)
+                        )
+                            extractedCount++;
+                    }
+                    else
+                    {
+                        if (
+                            await processor
+                                .TryProcessAsync(fileData, filePath, cancellationToken)
+                                .ConfigureAwait(false)
+                        )
+                            extractedCount++;
+                    }
+                    continue;
+                }
+
+                await File.WriteAllBytesAsync(filePath, fileData, cancellationToken).ConfigureAwait(false);
+                extractedCount++;
+            }
+
+            if (_logger.IsVerboseEnabled)
+            {
+                _logger.Verbose(
+                    "  Dumped {0} file(s) from chunk {1}",
+                    chunk.files.Length,
+                    chunkMd5Name
+                );
+            }
+        }
+
+        _logger.Info($"Done, {extractedCount} files extracted.");
+    }
+
+    private string ResolveFileName(in FVFBlockFileInfo file, EVFSBlockType dumpAssetType, byte[] fileData)
+    {
+        var fileName = file.fileName;
+        if (string.IsNullOrEmpty(fileName) && dumpAssetType == EVFSBlockType.Video)
+        {
+            var usmName = UsmNameReader.TryGetName(fileData) ?? $"{file.fileNameHash:X16}.usm";
+            fileName = $"Video/{usmName}";
+            if (_logger.IsVerboseEnabled)
+                _logger.Verbose("    Recovered USM name: {0}", fileName);
+        }
+        return fileName;
+    }
+
+    private void EnsureOutputDirectory(string filePath, HashSet<string> createdDirs)
+    {
+        var fileDir = Path.GetDirectoryName(filePath);
+        if (string.IsNullOrEmpty(fileDir) || !createdDirs.Add(fileDir))
+            return;
+
+        if (!Directory.Exists(fileDir))
+        {
+            Directory.CreateDirectory(fileDir);
+            _logger.Info($"  Created directory: {fileDir}");
+        }
+    }
+
+    private void LogFileTypeSummary(VFBlockMainInfo vfBlockMainInfo)
+    {
+        var fileTypeCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        int totalFiles = 0;
+        var chunks = vfBlockMainInfo.allChunks;
+        for (int c = 0; c < chunks.Length; c++)
+        {
+            var files = chunks[c].files;
+            totalFiles += files.Length;
+            for (int f = 0; f < files.Length; f++)
+            {
+                var ext = Path.GetExtension(files[f].fileName);
+                if (string.IsNullOrEmpty(ext))
+                    ext = "(no extension)";
+                else
+                    ext = ext.ToLowerInvariant();
+                fileTypeCounts.TryGetValue(ext, out var count);
+                fileTypeCounts[ext] = count + 1;
+            }
+        }
+
+        var typeDetails = string.Join(", ", fileTypeCounts.Select(kvp => $"{kvp.Value} {kvp.Key}"));
+        _logger.Info($"Found {totalFiles} files ({typeDetails})");
+    }
+
     private void DumpBlockInfo(VFBlockMainInfo info)
     {
+        if (!_logger.IsVerboseEnabled)
+            return;
+
         _logger.Verbose("========== BLC INFO ==========");
         _logger.Verbose("GroupCfgName   : {0}", info.groupCfgName);
         _logger.Verbose("GroupCfgHash   : {0}", info.groupCfgHashName);
@@ -251,17 +376,19 @@ public class VFSDumper : IVFSDumper
             return;
         }
 
+        Array.Sort(dirs, StringComparer.Ordinal);
         int found = 0;
         var blockTypeMap = new Dictionary<string, string>();
 
-        foreach (var dir in dirs.OrderBy(d => d))
+        foreach (var dir in dirs)
         {
             var dirName = Path.GetFileName(dir);
             var blcPath = Path.Combine(dir, dirName + ".blc");
 
             if (!File.Exists(blcPath))
             {
-                _logger.Verbose("  [{0}] No BLC file found, skipping.", dirName);
+                if (_logger.IsVerboseEnabled)
+                    _logger.Verbose("  [{0}] No BLC file found, skipping.", dirName);
                 continue;
             }
 
