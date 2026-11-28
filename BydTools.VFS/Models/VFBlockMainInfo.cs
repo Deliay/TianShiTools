@@ -147,7 +147,8 @@ public class VFBlockMainInfo
                 // EVFSFileTag (serialized as int32, only low byte is meaningful)
                 file.fileTag = (EVFSFileTag)
                     (byte)BinaryPrimitives.ReadInt32LittleEndian(bytes[offset..]);
-                offset += sizeof(long);
+                if (file.blockType == EVFSBlockType.AuditAudio) offset += sizeof(int);
+                else offset += sizeof(long);
             }
         }
     }
