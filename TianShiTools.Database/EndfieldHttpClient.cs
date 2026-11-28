@@ -14,11 +14,15 @@ public class EndfieldMessageHandler : HttpClientHandler
                 cts.CancelAfter(TimeSpan.FromSeconds(7));
                 return await base.SendAsync(request, cts.Token);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
-                Console.WriteLine($"Request {request.RequestUri} failed: " + ex.Message + ex.StackTrace);
+                Console.WriteLine($"Request {request.RequestUri} failed: {ex.Message}");
             }
         }
-        throw new TimeoutException($"Retired {retries} times for request: {request.RequestUri}");
+        throw new TimeoutException($"Retried {retries - 1} times for request: {request.RequestUri}");
     }
 }

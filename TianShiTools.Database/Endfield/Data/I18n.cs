@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -54,9 +55,9 @@ public interface II18N : IDataTableInFile
 
 public class I18N : Dictionary<long, string>, II18N
 {
-    private static readonly Dictionary<KnownLanguages, I18N> LoadedI18N = new();
+    private static readonly ConcurrentDictionary<KnownLanguages, I18N> LoadedI18N = new();
     
-    public virtual string Locale { get; private set; }
+    public virtual string Locale { get; private set; } = string.Empty;
     
     public static async ValueTask<I18N> LoadFromTableCfgFolder(string dir, KnownLanguages language,
         CancellationToken cancellationToken = default)
@@ -66,15 +67,16 @@ public class I18N : Dictionary<long, string>, II18N
         
         if (!File.Exists(path)) throw new FileNotFoundException(path);
 
-        await using var readStream = File.OpenRead(path);
+        await using var readStream = new FileStream(
+            path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
         instance = await JsonSerializer.DeserializeAsync<I18N>(readStream, cancellationToken: cancellationToken)
                ?? throw new InvalidOperationException($"{path} includes invalid content!");
-        LoadedI18N[language] = instance;
         instance.Locale = language.ToString();
-        return instance;
+        return LoadedI18N.GetOrAdd(language, instance);
     }
 
-    private static string PathToLocale(string path) => Path.GetFileNameWithoutExtension(path)[^2..];
+    private static string PathToLocale(string path) => Path.GetFileNameWithoutExtension(path.AsSpan())[^2..].ToString();
 
     public static async ValueTask<I18N> LoadFromStream(Stream stream, string path, CancellationToken cancellationToken = default)
     {
@@ -96,15 +98,25 @@ public class I18N : Dictionary<long, string>, II18N
         return instance;
     }
 
+    public static I18N LoadFromUtf8(string path, ReadOnlySpan<byte> utf8Json)
+    {
+        var instance = JsonSerializer.Deserialize<I18N>(utf8Json)
+               ?? throw new InvalidOperationException($"stream includes invalid content!");
+
+        instance.Locale = PathToLocale(path);
+
+        return instance;
+    }
+
     public string this[I18nRef index] => this[index.id];
     IEnumerable<string> IDataTableInFile.Keys => base.Keys.Select(k => k.ToString());
     IEnumerable<object> IDataTableInFile.Values => base.Values;
-    public object? GetTableValue(string key) => this[long.Parse(key)];
-    public bool ContainsKey(string key) => ContainsKey(long.Parse(key));
+    public object? GetTableValue(string key) => long.TryParse(key, out var id) && TryGetValue(id, out var value) ? value : null;
+    public bool ContainsKey(string key) => long.TryParse(key, out var id) && ContainsKey(id);
 
     public bool TryGetTableValue(string key, out object? value)
     {
-        if (TryGetValue(long.Parse(key), out var rawValue))
+        if (long.TryParse(key, out var id) && TryGetValue(id, out var rawValue))
         {
             value = rawValue;
             return true;
@@ -125,7 +137,9 @@ public class I18N<T> : I18N, IDataTableInFile<I18N<T>> where T : ILocale
         
         if (!File.Exists(path)) throw new FileNotFoundException(path);
 
-        await using var readStream = File.OpenRead(path);
+        await using var readStream = new FileStream(
+            path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
 
         return await LoadFromStream(readStream, cancellationToken);
     }

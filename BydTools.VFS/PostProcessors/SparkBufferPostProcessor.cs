@@ -9,27 +9,71 @@ public sealed class SparkBufferPostProcessor(ILogger logger, string allowExtensi
 {
     public bool TryProcess(byte[] data, string outputPath)
     {
-        if (!Path.GetExtension(outputPath).Equals(allowExtension, StringComparison.OrdinalIgnoreCase))
+        if (!Path.GetExtension(outputPath.AsSpan()).Equals(allowExtension, StringComparison.OrdinalIgnoreCase))
             return false;
 
         try
         {
-            var decryptedJson = SparkBuffer.SparkBuffer.Decrypt(data);
-            if (!string.IsNullOrEmpty(decryptedJson))
+            var jsonFilePath = Path.ChangeExtension(outputPath, ".json");
+            var utf8Json = SparkBuffer.SparkBuffer.DecryptToUtf8Bytes(data);
+            if (utf8Json.Length > 0)
             {
-                var jsonFilePath = Path.ChangeExtension(outputPath, ".json");
-                File.WriteAllText(jsonFilePath, decryptedJson);
-                logger.Verbose(
-                    $"  Decrypted SparkBuffer: {Path.GetFileName(outputPath)} -> {Path.GetFileName(jsonFilePath)}"
-                );
+                File.WriteAllBytes(jsonFilePath, utf8Json);
+                if (logger.IsVerboseEnabled)
+                {
+                    logger.Verbose(
+                        $"  Decrypted SparkBuffer: {Path.GetFileName(outputPath)} -> {Path.GetFileName(jsonFilePath)}"
+                    );
+                }
                 return true;
             }
         }
         catch (Exception ex)
         {
-            logger.Verbose(
-                $"  SparkBuffer decryption failed for {Path.GetFileName(outputPath)}: {ex.Message}"
-            );
+            if (logger.IsVerboseEnabled)
+            {
+                logger.Verbose(
+                    $"  SparkBuffer decryption failed for {Path.GetFileName(outputPath)}: {ex.Message}"
+                );
+            }
+        }
+
+        return false;
+    }
+
+    public async ValueTask<bool> TryProcessAsync(
+        byte[] data,
+        string outputPath,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (!Path.GetExtension(outputPath.AsSpan()).Equals(allowExtension, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        try
+        {
+            var jsonFilePath = Path.ChangeExtension(outputPath, ".json");
+            var utf8Json = SparkBuffer.SparkBuffer.DecryptToUtf8Bytes(data);
+            if (utf8Json.Length > 0)
+            {
+                await File.WriteAllBytesAsync(jsonFilePath, utf8Json, cancellationToken).ConfigureAwait(false);
+                if (logger.IsVerboseEnabled)
+                {
+                    logger.Verbose(
+                        $"  Decrypted SparkBuffer: {Path.GetFileName(outputPath)} -> {Path.GetFileName(jsonFilePath)}"
+                    );
+                }
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (logger.IsVerboseEnabled)
+            {
+                logger.Verbose(
+                    $"  SparkBuffer decryption failed for {Path.GetFileName(outputPath)}: {ex.Message}"
+                );
+            }
         }
 
         return false;

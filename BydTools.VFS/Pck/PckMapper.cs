@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 
@@ -7,14 +9,6 @@ namespace BydTools.VFS.Pck;
 /// <summary>
 /// Resolves Wwise file IDs to human-readable paths
 /// using an AudioDialog JSON file.
-/// <para>
-/// Expected format: <c>{ "id": { "path": "v1d0/.../file.wem", ... }, ... }</c>
-/// </para>
-/// <para>
-/// PCK file IDs are FNV-1a 64-bit hashes of <c>{soundType}/{language}/{path}</c> (lowercased).
-/// This mapper internally tries known prefixes <c>voice</c>, <c>music</c>, and <c>sfx</c>
-/// for each AudioDialog row and records all resulting hashes as lookup keys.
-/// </para>
 /// </summary>
 public class PckMapper : Dictionary<string, string>
 {
@@ -24,59 +18,138 @@ public class PckMapper : Dictionary<string, string>
 
     /// <summary>
     /// Resolves a Wwise file ID to an output path.
-    /// Returns <c>null</c> if the ID has no mapping.
     /// </summary>
-    public bool TryGetMappedPath(string fileId, [NotNullWhen(true)]out string? path)
+    public bool TryGetMappedPath(string fileId, [NotNullWhen(true)] out string? path)
     {
-        if (TryGetValue(fileId, out path)) return true;
-        if (!ulong.TryParse(fileId, out var id64)) return false;
+        if (TryGetValue(fileId, out path))
+            return true;
+        if (!ulong.TryParse(fileId, out var id64))
+            return false;
 
         var id32 = (uint)(id64 & 0xFFFFFFFF);
         return id32 != id64 && TryGetValue(id32.ToString(), out path);
     }
 
-    public static uint ComputeFNV1HashForVoId(params string[] inputs) 
-    { 
-        var input = string.Join('/', inputs).ToLower();
-        
-        const uint prime = 0x01000193; 
-        const uint offsetBasis = 0x811C9DC5; 
-   
-        uint hash = offsetBasis; 
-   
-        foreach (char c in input) 
-        { 
-            uint ch = c; 
-            if (ch - 'A' <= 'Z' - 'A') 
-                ch += 0x20u; 
-            hash = (hash * prime) ^ ch; 
-        } 
-   
-        return hash; 
-    }
-    
-
-    private static ulong Fnv1A64(ReadOnlySpan<byte> data)
+    public static uint ComputeFNV1HashForVoId(params ReadOnlySpan<string> inputs)
     {
-        var hash = FnvOffset;
-        foreach (var b in data)
+        const uint prime = 0x01000193;
+        const uint offsetBasis = 0x811C9DC5;
+
+        uint hash = offsetBasis;
+        unchecked
         {
-            hash = unchecked(hash * FnvPrime);
-            hash ^= b;
+            for (int i = 0; i < inputs.Length; i++)
+            {
+                if (i > 0)
+                    hash = (hash * prime) ^ '/';
+
+                string segment = inputs[i];
+                if (string.IsNullOrEmpty(segment))
+                    continue;
+
+                foreach (char c in segment)
+                {
+                    uint ch = c;
+                    if (ch - 'A' <= 'Z' - 'A')
+                        ch += 0x20u;
+                    else if (ch > 0x7F)
+                        ch = char.ToLowerInvariant(c);
+                    hash = (hash * prime) ^ ch;
+                }
+            }
+        }
+
+        return hash;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong Fnv1A64Step(ulong hash, ReadOnlySpan<byte> data)
+    {
+        unchecked
+        {
+            foreach (byte b in data)
+            {
+                hash *= FnvPrime;
+                hash ^= b;
+            }
         }
         return hash;
     }
 
-    private static ulong GetHash(string input)
+    private static ulong HashSegmentLowerUtf8(ulong hash, ReadOnlySpan<char> segment)
     {
-        var hashInput = input.ToLowerInvariant();
-        var hash = Fnv1A64(Encoding.UTF8.GetBytes(hashInput));
-        return hash;
+        if (segment.IsEmpty)
+            return hash;
+
+        // Fast path: pure ASCII (99.9% of audio paths)
+        bool isAscii = true;
+        for (int i = 0; i < segment.Length; i++)
+        {
+            if (segment[i] > 0x7F)
+            {
+                isAscii = false;
+                break;
+            }
+        }
+
+        if (isAscii)
+        {
+            unchecked
+            {
+                for (int i = 0; i < segment.Length; i++)
+                {
+                    uint ch = segment[i];
+                    if (ch - 'A' <= 'Z' - 'A')
+                        ch += 0x20u;
+                    hash *= FnvPrime;
+                    hash ^= ch;
+                }
+            }
+            return hash;
+        }
+
+        // Non-ASCII fallback: lowercase into stackalloc/pooled char buffer, then UTF-8 encode
+        int maxUtf8 = Encoding.UTF8.GetMaxByteCount(segment.Length);
+        char[]? rentedChars = segment.Length <= 256 ? null : ArrayPool<char>.Shared.Rent(segment.Length);
+        byte[]? rentedBytes = maxUtf8 <= 512 ? null : ArrayPool<byte>.Shared.Rent(maxUtf8);
+        try
+        {
+            Span<char> lowerChars = rentedChars is null
+                ? stackalloc char[segment.Length]
+                : rentedChars.AsSpan(0, segment.Length);
+            segment.ToLowerInvariant(lowerChars);
+
+            Span<byte> utf8Bytes = rentedBytes is null
+                ? stackalloc byte[maxUtf8]
+                : rentedBytes.AsSpan(0, maxUtf8);
+            int written = Encoding.UTF8.GetBytes(lowerChars, utf8Bytes);
+            return Fnv1A64Step(hash, utf8Bytes[..written]);
+        }
+        finally
+        {
+            if (rentedChars is not null)
+                ArrayPool<char>.Shared.Return(rentedChars);
+            if (rentedBytes is not null)
+                ArrayPool<byte>.Shared.Return(rentedBytes);
+        }
     }
 
-    private static ulong GetAudioHash(params string[] paths)
+    private static ulong GetAudioHash(params ReadOnlySpan<string> paths)
     {
-        return GetHash(string.Join('/', paths));
+        ulong hash = FnvOffset;
+        for (int i = 0; i < paths.Length; i++)
+        {
+            if (i > 0)
+            {
+                hash = unchecked(hash * FnvPrime);
+                hash ^= (byte)'/';
+            }
+            if (!string.IsNullOrEmpty(paths[i]))
+            {
+                hash = HashSegmentLowerUtf8(hash, paths[i].AsSpan());
+            }
+        }
+        return hash;
     }
 
     public static IEnumerable<ulong> GetAudioHashes(string language, string? path, string? voId)
@@ -92,6 +165,7 @@ public class PckMapper : Dictionary<string, string>
             yield return GetAudioHash(path);
             yield return ComputeFNV1HashForVoId(path);
         }
+
         foreach (var t in KnownSoundTypes)
         {
             if (path is { Length: > 0 })
@@ -107,7 +181,7 @@ public class PckMapper : Dictionary<string, string>
             }
         }
     }
-    
+
     public static PckMapper ParseAudioDialog(IReadOnlyDictionary<string, JsonElement> root, string language)
     {
         var lang = language.ToLowerInvariant();
@@ -117,9 +191,13 @@ public class PckMapper : Dictionary<string, string>
         {
             if (entry.Value.ValueKind != JsonValueKind.Object
                 || !entry.Value.TryGetProperty("path", out var pathElement)
-                || pathElement.GetString() is not { Length: > 0 } rawPath) continue;
+                || pathElement.GetString() is not { Length: > 0 } rawPath)
+                continue;
 
-            var normalizedPath = Path.Join(rawPath.Split('/'));
+            var normalizedPath = Path.DirectorySeparatorChar == '/'
+                ? rawPath
+                : rawPath.Replace('/', Path.DirectorySeparatorChar);
+
             foreach (var soundType in KnownSoundTypes)
             {
                 var hashKey = GetAudioHash(soundType, lang, normalizedPath);

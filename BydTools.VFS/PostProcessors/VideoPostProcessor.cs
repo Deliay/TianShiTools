@@ -29,12 +29,50 @@ public sealed class VideoPostProcessor : IPostProcessor
                 return false;
             }
 
-            foreach (var file in files)
-                _logger.Verbose("    Demuxed: {0}", Path.GetFileName(file));
+            if (_logger.IsVerboseEnabled)
+            {
+                foreach (var file in files)
+                    _logger.Verbose("    Demuxed: {0}", Path.GetFileName(file));
+            }
 
             return true;
         }
         catch (Exception ex)
+        {
+            _logger.Verbose("    USM demux failed: {0}", ex.Message);
+            return false;
+        }
+    }
+
+    public async ValueTask<bool> TryProcessAsync(
+        byte[] data,
+        string outputPath,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (!outputPath.EndsWith(".usm", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        string basePath = Path.ChangeExtension(outputPath, null);
+
+        try
+        {
+            var files = await CriUsmDemuxer.DemuxAsync(data, basePath, cancellationToken).ConfigureAwait(false);
+            if (files.Length == 0)
+            {
+                _logger.Verbose("    USM demux produced no output, falling back to raw write");
+                return false;
+            }
+
+            if (_logger.IsVerboseEnabled)
+            {
+                foreach (var file in files)
+                    _logger.Verbose("    Demuxed: {0}", Path.GetFileName(file));
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.Verbose("    USM demux failed: {0}", ex.Message);
             return false;

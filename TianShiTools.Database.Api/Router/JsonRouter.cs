@@ -16,14 +16,14 @@ public static class JsonRouter
             var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
             var bootstrapper = app.Services.GetRequiredService<VfsBoostrapService>();
 
-            app.MapGet("/vfs/JsonData/raw/{*path}", ([FromRoute] string path) =>
+            app.MapGet("/vfs/JsonData/raw/{*path}", async ([FromRoute] string path, CancellationToken cancellationToken) =>
                 {
                     if (!vfsDir.TryGetValue(EVFSBlockType.JsonData, out var jsonDataBlock)
                         || !jsonDataBlock.TryGetFile(path, out var fileInfo)) return Results.NotFound();
 
                     var fileName = Path.GetFileName(path);
                     var md5 = fileInfo.fileDataMD5.ToHexStringLittleEndian();
-                    var stream = jsonDataBlock.OpenVfsFulfilledStream(in fileInfo);
+                    var stream = await jsonDataBlock.OpenVfsFulfilledStreamAsync(in fileInfo, cancellationToken);
                     return Results.StreamAsFile(stream, fileName,
                         $"Json-Raw-{bootstrapper.CurrentVersion}-{path}-{md5}");
                 }).CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
@@ -31,25 +31,27 @@ public static class JsonRouter
                 .WithDescription("获得单条json原始数据（原始MemoryPack）")
                 .WithTags("JsonData");
             
-            app.MapGet("/vfs/JsonData/AllBrief/{type}", ([FromRoute] string type) =>
+            app.MapGet("/vfs/JsonData/AllBrief/{type}", async ([FromRoute] string type, CancellationToken cancellationToken) =>
                 {
                     if (!vfsDir.TryGetValue(EVFSBlockType.JsonData, out var jsonDataBlock)) return Results.NotFound();
-                    
-                    return Results.JsonAsFile(jsonDataBlock.GetJsonBriefInfoOf(type), $"brief-{type}.json",
-                        $"Json-Brief-{bootstrapper.CurrentVersion}-{type}");
+
+                    var brief = await jsonDataBlock.GetJsonBriefInfoOfAsync(type, cancellationToken);
+                    return Results.JsonAsFile(brief, $"brief-{type}.json",
+                        $"Json-Brief-{bootstrapper.CurrentVersion}-{type}",
+                        cancellationToken);
                 }).CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("获得某类json数据的brief信息")
                 .WithDescription("获得某类json数据的brief信息（目前只支持MissionRuntimeAsset）")
                 .WithTags("JsonData");
             
-            app.MapGet("/json-data-raw/{*path}", ([FromRoute] string path) =>
+            app.MapGet("/json-data-raw/{*path}", async ([FromRoute] string path, CancellationToken cancellationToken) =>
                 {
                     if (!vfsDir.TryGetValue(EVFSBlockType.JsonData, out var jsonDataBlock)
                         || !jsonDataBlock.TryGetFile(path, out var fileInfo)) return Results.NotFound();
 
                     var fileName = Path.GetFileName(path);
                     var md5 = fileInfo.fileDataMD5.ToHexStringLittleEndian();
-                    var stream = jsonDataBlock.OpenVfsFulfilledStream(in fileInfo);
+                    var stream = await jsonDataBlock.OpenVfsFulfilledStreamAsync(in fileInfo, cancellationToken);
                     return Results.StreamAsFile(stream, fileName,
                         $"Json-Raw-{bootstrapper.CurrentVersion}-{path}-{md5}");
                 }).CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)

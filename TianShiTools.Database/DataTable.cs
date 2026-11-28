@@ -8,7 +8,7 @@ public class DataTable<TSelf, TData>
     : IReadOnlyDictionary<string, TData>, IDictionary<string, TData>, IDataTableInFile<TSelf>
     where TSelf : DataTable<TSelf, TData>
 {
-    private readonly IDictionary<string, TData> _dictionaryImplementation = new Dictionary<string, TData>();
+    private readonly Dictionary<string, TData> _dictionaryImplementation = new(StringComparer.Ordinal);
 
     public static async ValueTask<TSelf> LoadFromTableCfgFolder(string dir, CancellationToken cancellationToken = default)
     {
@@ -16,7 +16,9 @@ public class DataTable<TSelf, TData>
         
         if (!File.Exists(path)) throw new FileNotFoundException(path);
 
-        await using var readStream = File.OpenRead(path);
+        await using var readStream = new FileStream(
+            path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
 
         return await LoadFromStream(readStream, cancellationToken);
     }
@@ -35,8 +37,34 @@ public class DataTable<TSelf, TData>
                ?? throw new InvalidOperationException($"stream includes invalid content!");
     }
 
-    public TData this[int index] => this[$"{index}"];
-    public TData this[long index] => this[$"{index}"];
+    public static TSelf LoadFromUtf8(ReadOnlySpan<byte> utf8Json)
+    {
+        return JsonSerializer.Deserialize<TSelf>(utf8Json)
+               ?? throw new InvalidOperationException($"stream includes invalid content!");
+    }
+
+    public TData this[int index]
+    {
+        get
+        {
+            Span<char> buffer = stackalloc char[16];
+            index.TryFormat(buffer, out var written);
+            return _dictionaryImplementation.GetAlternateLookup<ReadOnlySpan<char>>()[buffer[..written]];
+        }
+    }
+
+    public TData this[long index]
+    {
+        get
+        {
+            Span<char> buffer = stackalloc char[24];
+            index.TryFormat(buffer, out var written);
+            return _dictionaryImplementation.GetAlternateLookup<ReadOnlySpan<char>>()[buffer[..written]];
+        }
+    }
+
+    public Dictionary<string, TData>.Enumerator GetEnumerator() => _dictionaryImplementation.GetEnumerator();
+
     IEnumerator<KeyValuePair<string, TData>> IEnumerable<KeyValuePair<string, TData>>.GetEnumerator()
     {
         return _dictionaryImplementation.GetEnumerator();
@@ -49,7 +77,7 @@ public class DataTable<TSelf, TData>
 
     void ICollection<KeyValuePair<string, TData>>.Add(KeyValuePair<string, TData> item)
     {
-        _dictionaryImplementation.Add(item);
+        ((ICollection<KeyValuePair<string, TData>>)_dictionaryImplementation).Add(item);
     }
 
     void ICollection<KeyValuePair<string, TData>>.Clear()
@@ -59,22 +87,22 @@ public class DataTable<TSelf, TData>
 
     bool ICollection<KeyValuePair<string, TData>>.Contains(KeyValuePair<string, TData> item)
     {
-        return _dictionaryImplementation.Contains(item);
+        return ((ICollection<KeyValuePair<string, TData>>)_dictionaryImplementation).Contains(item);
     }
 
     void ICollection<KeyValuePair<string, TData>>.CopyTo(KeyValuePair<string, TData>[] array, int arrayIndex)
     {
-        _dictionaryImplementation.CopyTo(array, arrayIndex);
+        ((ICollection<KeyValuePair<string, TData>>)_dictionaryImplementation).CopyTo(array, arrayIndex);
     }
 
     bool ICollection<KeyValuePair<string, TData>>.Remove(KeyValuePair<string, TData> item)
     {
-        return _dictionaryImplementation.Remove(item);
+        return ((ICollection<KeyValuePair<string, TData>>)_dictionaryImplementation).Remove(item);
     }
 
     int ICollection<KeyValuePair<string, TData>>.Count => _dictionaryImplementation.Count;
 
-    bool ICollection<KeyValuePair<string, TData>>.IsReadOnly => _dictionaryImplementation.IsReadOnly;
+    bool ICollection<KeyValuePair<string, TData>>.IsReadOnly => ((ICollection<KeyValuePair<string, TData>>)_dictionaryImplementation).IsReadOnly;
 
     void IDictionary<string, TData>.Add(string key, TData value)
     {
@@ -85,7 +113,7 @@ public class DataTable<TSelf, TData>
 
     public object? GetTableValue(string key)
     {
-        return ContainsKey(key) ? this[key] : null;
+        return _dictionaryImplementation.TryGetValue(key, out var value) ? value : null;
     }
 
     bool IDictionary<string, TData>.ContainsKey(string key)

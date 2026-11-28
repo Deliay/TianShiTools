@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Cronos;
 using Downloader;
@@ -12,13 +13,12 @@ public partial class VfsBoostrapService(
     TableManager table,
     AudioManager audio,
     ILogger<VfsBoostrapService> logger,
-    IServiceProvider serviceProvider)
+    IServiceProvider serviceProvider,
+    IHostApplicationLifetime appLifetime)
 {
     const string StreamingAssets = "StreamingAssets";
     const string Persistent = "Persistent";
     private static readonly CronExpression CronExpr = CronExpression.Parse("0 * * * *");
-
-    private static readonly HttpClient Client = new();
 
     public static DateTimeOffset NextCheckUpdate => CronExpr.GetNextOccurrence(DateTimeOffset.UtcNow, TimeZoneInfo.Utc)
                                           ?? throw new InvalidOperationException("Cron expression is invalid");
@@ -26,8 +26,7 @@ public partial class VfsBoostrapService(
     public string CurrentVersion { get; private set; } = "";
     private static readonly SemaphoreSlim Semaphore = new(1);
 
-    
-    private static readonly Dictionary<string, IndexFile> _streamAssetsIndexes = [];
+    private static readonly ConcurrentDictionary<string, IndexFile> _streamAssetsIndexes = new(StringComparer.Ordinal);
 
     private static bool TryLookupInStreamAssetsIndexes(string name, out IndexFile index)
     {
@@ -38,9 +37,17 @@ public partial class VfsBoostrapService(
     {
         foreach (var indexFile in index.files)
         {
-            _streamAssetsIndexes.Add(indexFile.name, indexFile);
+            _streamAssetsIndexes[indexFile.name] = indexFile;
         }
     }
+
+    private static FileStream OpenAsyncReadStream(string filePath) => new(
+        filePath,
+        FileMode.Open,
+        FileAccess.Read,
+        FileShare.Read,
+        bufferSize: 81920,
+        FileOptions.Asynchronous | FileOptions.SequentialScan);
     
     private async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -54,8 +61,8 @@ public partial class VfsBoostrapService(
             await CheckUpdateAsync(cancellationToken);
         }
         
-        await using var initialStream = File.OpenRead(initialPath);
-        await using var mainStream = File.OpenRead(mainPath);
+        await using var initialStream = OpenAsyncReadStream(initialPath);
+        await using var mainStream = OpenAsyncReadStream(mainPath);
         var initial = await IndexJsonContentDecrypter.Parse(initialStream, cancellationToken);
         var main = await IndexJsonContentDecrypter.Parse(mainStream, cancellationToken);
         IndexIndexFile(initial);
@@ -71,9 +78,7 @@ public partial class VfsBoostrapService(
             try
             {
                 await using var downloadService = serviceProvider.GetRequiredService<DownloadService>();
-                var tcs = new TaskCompletionSource();
                 var lastProgressLoggingAt = DateTimeOffset.Now;
-                downloadService.DownloadFileCompleted += (sender, args) => { tcs.SetResult(); };
                 downloadService.DownloadProgressChanged += (sender, args) =>
                 {
                     if (DateTimeOffset.Now - lastProgressLoggingAt < TimeSpan.FromSeconds(5)) return;
@@ -103,8 +108,7 @@ public partial class VfsBoostrapService(
 
     private static async Task<bool> ChecksumCoreAsync(string md5, string filePath, CancellationToken cancellationToken = default)
     {
-        
-        await using var fileStream = File.OpenRead(filePath);
+        await using var fileStream = OpenAsyncReadStream(filePath);
         var currentMd5Raw = await MD5.HashDataAsync(fileStream, cancellationToken);
         var currentMd5 = Convert.ToHexStringLower(currentMd5Raw);
 
@@ -180,7 +184,7 @@ public partial class VfsBoostrapService(
         LogUpdatingResourceTypeToVersionVer(endfieldLatestResource.name, endfieldLatestResource.version);
         var downloader = GetDownloader(endfieldLatestResource.path, cancellationToken);
         var path = await DownloadManifestAsync(downloader, endfieldLatestResource, cancellationToken);
-        await using var indexStream = File.OpenRead(path);
+        await using var indexStream = OpenAsyncReadStream(path);
         var index = await IndexJsonContentDecrypter.Parse(indexStream, cancellationToken);
         
         LogLoadedFilecountInVersionVer(index.files.Count, index.version);
@@ -188,7 +192,7 @@ public partial class VfsBoostrapService(
         await Parallel.ForEachAsync(index.files, new ParallelOptions()
         {
             CancellationToken = cancellationToken,
-            MaxDegreeOfParallelism = Environment.ProcessorCount / 2,
+            MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2),
         }, async (file, ct) =>
         {
 
@@ -232,11 +236,11 @@ public partial class VfsBoostrapService(
             }
 
             logger.LogInformation("Update complete, initializing VFS and DataTable");
-            vfs.Initialize();
-            await audio.InitializeAsync();
-            table.Initialize();
-            audio.InitializeAudioDialog();
-            vfs.InitializeBundle();
+            await vfs.InitializeAsync(cancellationToken: cancellationToken);
+            await audio.InitializeAsync(cancellationToken);
+            await table.InitializeAsync(cancellationToken);
+            await audio.InitializeAudioDialogAsync(cancellationToken);
+            await vfs.InitializeBundleAsync(cancellationToken);
             CurrentVersion = latestVersion;
         }
         finally
@@ -265,19 +269,16 @@ public partial class VfsBoostrapService(
 
             try
             {
-                var checkTimes = 0;
-                while (checkTimes < 20)
+                using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+                for (var checkTimes = 0; checkTimes < 20; checkTimes++)
                 {
-                    try
-                    {
-                        await CheckUpdateAsync(cancellationToken);
-                    }
-                    finally
-                    {
-                        checkTimes++;
-                        await Task.Delay(TimeSpan.FromMinutes(1), cancellationToken);
-                    }
+                    await CheckUpdateAsync(cancellationToken);
+                    if (!await timer.WaitForNextTickAsync(cancellationToken)) break;
                 }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
             }
             catch (Exception ex)
             {
@@ -290,7 +291,8 @@ public partial class VfsBoostrapService(
     
     public void RunPeriodicUpdateCheckTask(CancellationToken cancellationToken = default)
     {
-        _ = UpdatePeriodicTask(cancellationToken);
+        var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, appLifetime.ApplicationStopping);
+        _ = UpdatePeriodicTask(linkedCts.Token).ContinueWith(_ => linkedCts.Dispose(), TaskScheduler.Default);
     }
 
     public async Task PrepareAsync(CancellationToken cancellationToken = default)
@@ -299,7 +301,7 @@ public partial class VfsBoostrapService(
         await InitializeAsync(cancellationToken);
         await CheckUpdateAsync(cancellationToken);
         
-        RunPeriodicUpdateCheckTask(cancellationToken);;
+        RunPeriodicUpdateCheckTask(cancellationToken);
     }
 
     [LoggerMessage(LogLevel.Information, "Current game version: {currentVersion}")]

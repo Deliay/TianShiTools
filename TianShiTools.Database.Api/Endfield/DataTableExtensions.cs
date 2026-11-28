@@ -30,7 +30,7 @@ public static partial class DataTableExtensions
 
             ConcurrentBag<II18N> bag = [];
 
-            Parallel.ForEach(vfsBlock.Files.Where(f => f.StartsWith("Data/TableCfg/I18nTextTable_")), (path) =>
+            Parallel.ForEach(vfsBlock.Files.Where(f => f.StartsWith("Data/TableCfg/I18nTextTable_", StringComparison.Ordinal)), (path) =>
             {
                 if (!vfsBlock.TryGetFile(path, out var vfsFile))
                     throw new FileNotFoundException($"{path} not found in VFS");
@@ -40,14 +40,36 @@ public static partial class DataTableExtensions
 
             return bag.OrderBy(c => c.Locale);
         }
+
+        public async Task<IReadOnlyList<II18N>> InitializeAllLanguageTableAsync(CancellationToken cancellationToken = default)
+        {
+            var vfsBlock = vfsDir[EVFSBlockType.Table];
+            var i18nFiles = vfsBlock.Files
+                .Where(static f => f.StartsWith("Data/TableCfg/I18nTextTable_", StringComparison.Ordinal))
+                .ToArray();
+
+            var bag = new ConcurrentBag<II18N>();
+            await Parallel.ForEachAsync(i18nFiles, cancellationToken, async (path, ct) =>
+            {
+                if (!vfsBlock.TryGetFile(path, out var vfsFile))
+                    throw new FileNotFoundException($"{path} not found in VFS");
+
+                var utf8Bytes = await vfsBlock.ExtractAsSparkBufferUtf8Async(vfsFile, ct);
+                bag.Add(I18N.LoadFromUtf8(path, utf8Bytes));
+            });
+
+            var result = bag.ToArray();
+            Array.Sort(result, static (a, b) => string.CompareOrdinal(a.Locale, b.Locale));
+            return result;
+        }
     }
     
 
     extension(JsonElement jsonElement)
     {
-
-        private bool IsI18NRefObject()
+        private bool TryGetI18NRefId(out long id)
         {
+            id = 0;
             if (jsonElement.ValueKind != JsonValueKind.Object) return false;
 
             var hasId = false;
@@ -58,49 +80,52 @@ public static partial class DataTableExtensions
             {
                 count++;
                 if (count > 2) return false;
-                if (prop.Name == "id" && prop.Value.ValueKind == JsonValueKind.Number)
+                if (prop.NameEquals("id"u8) && prop.Value.ValueKind == JsonValueKind.Number && prop.Value.TryGetInt64(out id))
                     hasId = true;
-                else if (prop.Name == "text" && prop.Value.ValueKind == JsonValueKind.String)
+                else if (prop.NameEquals("text"u8) && prop.Value.ValueKind == JsonValueKind.String)
                     hasText = true;
+                else
+                    return false;
             }
 
             return hasId && hasText && count == 2;
         }
-        
-        private IEnumerable<I18nRef> WalkI18NElement()
-        {
-            switch (jsonElement.ValueKind)
-            {
-                case JsonValueKind.Array:
-                    foreach (var i18NRef in jsonElement.EnumerateArray().SelectMany(element => element.WalkI18NElement()))
-                    {
-                        yield return i18NRef;
-                    }
+    }
 
-                    break;
-                case JsonValueKind.Object:
-                    if (jsonElement.IsI18NRefObject())
+    private static void CollectI18NRefs(JsonElement jsonElement, II18N localeTable, Dictionary<long, string> result)
+    {
+        switch (jsonElement.ValueKind)
+        {
+            case JsonValueKind.Array:
+                foreach (var element in jsonElement.EnumerateArray())
+                {
+                    if (element.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
                     {
-                        yield return jsonElement.Deserialize<I18nRef>();
+                        CollectI18NRefs(element, localeTable, result);
                     }
-                    else
+                }
+                break;
+
+            case JsonValueKind.Object:
+                if (jsonElement.TryGetI18NRefId(out var id))
+                {
+                    if (id != 0 && !result.ContainsKey(id))
                     {
-                        foreach (var i18NRef in jsonElement.EnumerateObject().SelectMany(jsonProperty => jsonProperty.Value.WalkI18NElement()))
+                        localeTable.TryGetValue(id, out var text);
+                        result[id] = text!;
+                    }
+                }
+                else
+                {
+                    foreach (var prop in jsonElement.EnumerateObject())
+                    {
+                        if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
                         {
-                            yield return i18NRef;
+                            CollectI18NRefs(prop.Value, localeTable, result);
                         }
                     }
-                    break;
-                case JsonValueKind.Undefined:
-                case JsonValueKind.String:
-                case JsonValueKind.Number:
-                case JsonValueKind.True:
-                case JsonValueKind.False:
-                case JsonValueKind.Null:
-                    break;
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(jsonElement));
-            }
+                }
+                break;
         }
     }
     
@@ -110,12 +135,14 @@ public static partial class DataTableExtensions
         public Dictionary<long, string> GetTableAllTranslateDict(string locale, string tableName)
         {
             if (!tables.GenericFactory.TryGetGenericValue(tableName, out var table) 
-                || !tables.I18nTables.HasTable(locale)) return [];
+                || !tables.I18nTables.TryGetTable(locale, out var localeTable)) return [];
 
-            return table.Values.SelectMany(i => i.WalkI18NElement())
-                .Where(i => !i.IsEmpty)
-                .Distinct()
-                .ToDictionary(i => i.id, i => tables.I18nTables.GetText(locale, i)!);
+            var result = new Dictionary<long, string>();
+            foreach (var (_, value) in table)
+            {
+                CollectI18NRefs(value, localeTable, result);
+            }
+            return result;
         }
 
         public Dictionary<long, string> GetTableKeyTranslateDict(string locale, string tableName,
@@ -123,12 +150,37 @@ public static partial class DataTableExtensions
         {
             if (!tables.GenericFactory.TryGetGenericValue(tableName, out var table)
                 || !table.TryGetValue(key, out var value)
-                || !tables.I18nTables.HasTable(locale)) return [];
+                || !tables.I18nTables.TryGetTable(locale, out var localeTable)) return [];
 
-            return value.WalkI18NElement()
-                .Where(i => !i.IsEmpty)
-                .Distinct()
-                .ToDictionary(i => i.id, i => tables.I18nTables.GetText(locale, i)!);
+            var result = new Dictionary<long, string>();
+            CollectI18NRefs(value, localeTable, result);
+            return result;
+        }
+
+        public async ValueTask<Dictionary<long, string>> GetTableAllTranslateDictAsync(string locale, string tableName, CancellationToken cancellationToken = default)
+        {
+            if (!tables.I18nTables.TryGetTable(locale, out var localeTable)) return [];
+            var table = await tables.GenericFactory.TryGetGenericValueAsync(tableName, cancellationToken);
+            if (table is null) return [];
+
+            var result = new Dictionary<long, string>();
+            foreach (var (_, value) in table)
+            {
+                CollectI18NRefs(value, localeTable, result);
+            }
+            return result;
+        }
+
+        public async ValueTask<Dictionary<long, string>> GetTableKeyTranslateDictAsync(string locale, string tableName,
+            string key, CancellationToken cancellationToken = default)
+        {
+            if (!tables.I18nTables.TryGetTable(locale, out var localeTable)) return [];
+            var table = await tables.GenericFactory.TryGetGenericValueAsync(tableName, cancellationToken);
+            if (table is null || !table.TryGetValue(key, out var value)) return [];
+
+            var result = new Dictionary<long, string>();
+            CollectI18NRefs(value, localeTable, result);
+            return result;
         }
     }
 
@@ -142,7 +194,12 @@ public static partial class DataTableExtensions
 
         public IServiceCollection AddI18NTables(VfsDirectory vfsDir)
         {
-            foreach (var ii18N in vfsDir.InitializeAllLanguageTable())
+            return services.AddI18NTables(vfsDir.InitializeAllLanguageTable());
+        }
+
+        public IServiceCollection AddI18NTables(IEnumerable<II18N> tables)
+        {
+            foreach (var ii18N in tables)
             {
                 services.AddSingleton(ii18N);
             }

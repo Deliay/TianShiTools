@@ -21,15 +21,15 @@ public sealed class NetworkI18NTable(HttpClient client, IMemoryCache cache, INet
     {
         if (i18n.IsEmpty) return "<EMPTY_I18N>";
 
-        return await base.GetValueAsync($"{i18n.id}", cancellationToken);
+        return await base.GetValueAsync(i18n.id.ToString(), cancellationToken);
     }
 
     protected override async ValueTask<string?> GetValueCoreAsync(string key, CancellationToken cancellationToken = default)
     {
         var path = GetTableKeyPath(key);
-        if (await storage.ContainsKeyAsync(path, cancellationToken))
+        if (await storage.GetAsync<string>(path, cancellationToken) is { } cached)
         {
-            return await storage.GetAsync<string>(path, cancellationToken);
+            return cached;
         }
 
         var result = await client.GetStringAsync(path, cancellationToken);

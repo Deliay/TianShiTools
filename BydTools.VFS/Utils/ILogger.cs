@@ -5,6 +5,7 @@ namespace BydTools.Utils;
 /// </summary>
 public interface ILogger
 {
+    bool IsVerboseEnabled => true;
     void Info(string message);
     void Info(string format, params object[] args);
     void InfoNoNewline(string message);

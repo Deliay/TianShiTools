@@ -6,25 +6,48 @@ public class XorDecryptStream(Stream underlyingStream, uint seed, int startOffse
 {
     public override async ValueTask DisposeAsync()
     {
-        await underlyingStream.DisposeAsync();
-        await base.DisposeAsync();
+        await underlyingStream.DisposeAsync().ConfigureAwait(false);
+        await base.DisposeAsync().ConfigureAwait(false);
     }
 
     protected override void Dispose(bool disposing)
     {
-        underlyingStream.Dispose();
+        if (disposing)
+            underlyingStream.Dispose();
         base.Dispose(disposing);
     }
 
     public override void Flush() => underlyingStream.Flush();
 
-    public override int Read(byte[] buffer, int offset, int count)
+    public override int Read(byte[] buffer, int offset, int count) =>
+        Read(buffer.AsSpan(offset, count));
+
+    public override int Read(Span<byte> buffer)
     {
+        if (buffer.IsEmpty)
+            return 0;
+
         var pos = Position;
-        var bytesRead = underlyingStream.Read(buffer, offset, count);
-        PckParser.DecipherInplace(buffer.AsSpan(offset, bytesRead), seed, (int)pos);
+        var bytesRead = underlyingStream.Read(buffer);
+        if (bytesRead > 0)
+            PckParser.DecipherInplace(buffer[..bytesRead], seed, (int)pos);
         return bytesRead;
     }
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        if (buffer.IsEmpty)
+            return 0;
+
+        var pos = Position;
+        var bytesRead = await underlyingStream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        if (bytesRead > 0)
+            PckParser.DecipherInplace(buffer.Span[..bytesRead], seed, (int)pos);
+        return bytesRead;
+    }
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
     public override long Seek(long offset, SeekOrigin origin)
     {
@@ -36,7 +59,8 @@ public class XorDecryptStream(Stream underlyingStream, uint seed, int startOffse
             _ => throw new ArgumentOutOfRangeException(nameof(origin))
         };
         if (realOffset > Length || realOffset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
-        return underlyingStream.Seek(realOffset + startOffset, origin);
+        underlyingStream.Seek(realOffset + startOffset, SeekOrigin.Begin);
+        return realOffset;
     }
 
     public override void SetLength(long value) => underlyingStream.SetLength(value);

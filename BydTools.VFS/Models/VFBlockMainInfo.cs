@@ -17,9 +17,20 @@ public class VFBlockMainInfo
     /// <param name="bytes">The decrypted byte array containing the BLC data.</param>
     /// <param name="offset">The starting offset (typically BLOCK_HEAD_LEN after decryption).</param>
     public VFBlockMainInfo(byte[] bytes, int offset = 0)
+        : this(bytes.AsSpan(offset))
     {
+    }
+
+    /// <summary>
+    /// Parses VFBlockMainInfo from decrypted BLC file span.
+    /// </summary>
+    public VFBlockMainInfo(ReadOnlySpan<byte> bytes)
+    {
+        const int UInt128Size = 16;
+        int offset = 0;
+
         // Read version (4 bytes, little-endian)
-        version = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset));
+        version = BinaryPrimitives.ReadInt32LittleEndian(bytes[offset..]);
         offset += sizeof(int);
 
         // Clamp illegal version values (mirrors game logic: version > 10 → forced to 3)
@@ -31,46 +42,46 @@ public class VFBlockMainInfo
         offset += 16;
 
         // Read groupCfgName (2 bytes length + UTF-8 string)
-        ushort groupCfgNameLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(offset));
+        ushort groupCfgNameLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes[offset..]);
         offset += sizeof(ushort);
-        groupCfgName = Encoding.UTF8.GetString(bytes.AsSpan(offset, groupCfgNameLength));
+        groupCfgName = Encoding.UTF8.GetString(bytes.Slice(offset, groupCfgNameLength));
         offset += groupCfgNameLength;
 
         // groupCfgHashName is 8 bytes long but only the first 4 bytes are valid.
         groupCfgHashName = BinaryPrimitives
-            .ReadUInt32BigEndian(bytes.AsSpan(offset))
+            .ReadUInt32BigEndian(bytes[offset..])
             .ToString("X8");
         offset += sizeof(long); // Skip full 8 bytes as per the structure
 
         // Read groupFileInfoNum (4 bytes, little-endian)
-        groupFileInfoNum = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset));
+        groupFileInfoNum = BinaryPrimitives.ReadInt32LittleEndian(bytes[offset..]);
         offset += sizeof(int);
 
         // Read groupChunksLength (8 bytes, little-endian)
-        groupChunksLength = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(offset));
+        groupChunksLength = BinaryPrimitives.ReadInt64LittleEndian(bytes[offset..]);
         offset += sizeof(long);
 
         // Read blockType (1 byte)
         blockType = (EVFSBlockType)bytes[offset++];
 
         // Read chunk count and allocate array
-        var chunkCount = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset));
-        allChunks = GC.AllocateUninitializedArray<FVFBlockChunkInfo>(chunkCount);
+        var chunkCount = BinaryPrimitives.ReadInt32LittleEndian(bytes[offset..]);
+        allChunks = new FVFBlockChunkInfo[chunkCount];
         offset += sizeof(int);
 
         // Parse each chunk
         foreach (ref var chunk in allChunks.AsSpan())
         {
             // Read md5Name (16 bytes as UInt128, little-endian)
-            chunk.md5Name = BinaryPrimitives.ReadUInt128LittleEndian(bytes.AsSpan(offset));
-            offset += Marshal.SizeOf<UInt128>();
+            chunk.md5Name = BinaryPrimitives.ReadUInt128LittleEndian(bytes[offset..]);
+            offset += UInt128Size;
 
             // Read contentMD5 (16 bytes as UInt128, little-endian)
-            chunk.contentMD5 = BinaryPrimitives.ReadUInt128LittleEndian(bytes.AsSpan(offset));
-            offset += Marshal.SizeOf<UInt128>();
+            chunk.contentMD5 = BinaryPrimitives.ReadUInt128LittleEndian(bytes[offset..]);
+            offset += UInt128Size;
 
             // Read length (8 bytes, little-endian)
-            chunk.length = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(offset));
+            chunk.length = BinaryPrimitives.ReadInt64LittleEndian(bytes[offset..]);
             offset += sizeof(long);
 
             // Read blockType (1 byte)
@@ -78,13 +89,13 @@ public class VFBlockMainInfo
 
             // EVFSFileTag (serialized as int32, only low byte is meaningful)
             chunk.fileTag = (EVFSFileTag)
-                (byte)BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset));
+                (byte)BinaryPrimitives.ReadInt32LittleEndian(bytes[offset..]);
             if (chunk.blockType == EVFSBlockType.AuditAudio) offset += sizeof(int);
             else offset += sizeof(long);
 
             // Read file count and allocate array
-            var fileCount = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset));
-            chunk.files = GC.AllocateUninitializedArray<FVFBlockFileInfo>(fileCount);
+            var fileCount = BinaryPrimitives.ReadInt32LittleEndian(bytes[offset..]);
+            chunk.files = new FVFBlockFileInfo[fileCount];
             offset += sizeof(int);
 
             // Parse each file in the chunk
@@ -92,32 +103,32 @@ public class VFBlockMainInfo
             {
                 // Read fileName (2 bytes length + UTF-8 string)
                 ushort fileNameLength = BinaryPrimitives.ReadUInt16LittleEndian(
-                    bytes.AsSpan(offset)
+                    bytes[offset..]
                 );
                 offset += sizeof(ushort);
-                file.fileName = Encoding.UTF8.GetString(bytes.AsSpan(offset, fileNameLength));
+                file.fileName = Encoding.UTF8.GetString(bytes.Slice(offset, fileNameLength));
                 offset += fileNameLength;
 
                 // Read fileNameHash (8 bytes, little-endian)
-                file.fileNameHash = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(offset));
+                file.fileNameHash = BinaryPrimitives.ReadInt64LittleEndian(bytes[offset..]);
                 offset += sizeof(long);
 
                 // Read fileChunkMD5Name (16 bytes as UInt128, little-endian)
                 file.fileChunkMD5Name = BinaryPrimitives.ReadUInt128LittleEndian(
-                    bytes.AsSpan(offset)
+                    bytes[offset..]
                 );
-                offset += Marshal.SizeOf<UInt128>();
+                offset += UInt128Size;
 
                 // Read fileDataMD5 (16 bytes as UInt128, little-endian)
-                file.fileDataMD5 = BinaryPrimitives.ReadUInt128LittleEndian(bytes.AsSpan(offset));
-                offset += Marshal.SizeOf<UInt128>();
+                file.fileDataMD5 = BinaryPrimitives.ReadUInt128LittleEndian(bytes[offset..]);
+                offset += UInt128Size;
 
                 // Read offset (8 bytes, little-endian)
-                file.offset = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(offset));
+                file.offset = BinaryPrimitives.ReadInt64LittleEndian(bytes[offset..]);
                 offset += sizeof(long);
 
                 // Read len (8 bytes, little-endian)
-                file.len = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(offset));
+                file.len = BinaryPrimitives.ReadInt64LittleEndian(bytes[offset..]);
                 offset += sizeof(long);
 
                 // Read blockType (1 byte)
@@ -129,14 +140,15 @@ public class VFBlockMainInfo
                 // If encrypted, read ivSeed (8 bytes, little-endian)
                 if (file.bUseEncrypt)
                 {
-                    file.ivSeed = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(offset));
+                    file.ivSeed = BinaryPrimitives.ReadInt64LittleEndian(bytes[offset..]);
                     offset += sizeof(long);
                 }
 
                 // EVFSFileTag (serialized as int32, only low byte is meaningful)
                 file.fileTag = (EVFSFileTag)
-                    (byte)BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset));
-                offset += sizeof(long);
+                    (byte)BinaryPrimitives.ReadInt32LittleEndian(bytes[offset..]);
+                if (file.blockType == EVFSBlockType.AuditAudio) offset += sizeof(int);
+                else offset += sizeof(long);
             }
         }
     }

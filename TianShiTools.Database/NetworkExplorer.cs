@@ -11,10 +11,7 @@ namespace TianShiTools.Database;
 /// <param name="cache">内存缓存实例，用于缓存目录树和文件列表</param>
 public class NetworkExplorer(HttpClient client, IMemoryCache cache)
 {
-    private Dictionary<string, List<string>> _trees = [];
-    private Dictionary<string, List<string>> _files = [];
-
-    private static MemoryCacheEntryOptions _options = new()
+    private static readonly MemoryCacheEntryOptions Options = new()
     {
         Priority = CacheItemPriority.NeverRemove,
         AbsoluteExpiration = DateTimeOffset.MaxValue,
@@ -29,13 +26,7 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
     public async ValueTask<IEnumerable<string>> GetTreeAsync(string folder, CancellationToken cancellationToken = default)
     {
         return (await cache.GetOrCreateAsync($"tree_{folder}", async _ =>
-        {
-            var list = await client.GetFromJsonAsAsyncEnumerable<string>($"vfs/Bundle/tree/{folder}", cancellationToken)
-                .Cast<string>()
-                .ToListAsync(cancellationToken: cancellationToken);
-
-            return list;
-        }, _options))!;
+            await client.GetFromJsonAsync<List<string>>($"vfs/Bundle/tree/{folder}", cancellationToken) ?? [], Options))!;
     }
 
     /// <summary>
@@ -47,25 +38,13 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
     public async ValueTask<IEnumerable<string>> GetFilesAsync(string folder, CancellationToken cancellationToken = default)
     {
         return (await cache.GetOrCreateAsync($"files_{folder}", async _ =>
-        {
-            var list = await client.GetFromJsonAsAsyncEnumerable<string>($"vfs/Bundle/files/{folder}", cancellationToken)
-                .Cast<string>()
-                .ToListAsync(cancellationToken: cancellationToken);
-
-            return list;
-        }, _options))!;
+            await client.GetFromJsonAsync<List<string>>($"vfs/Bundle/files/{folder}", cancellationToken) ?? [], Options))!;
     }
 
     public async ValueTask<HashSet<string>> GetExtractableTypes(CancellationToken cancellationToken = default)
     {
-        return (await cache.GetOrCreateAsync($"extractable_types", async _ =>
-        {
-            var list = await client.GetFromJsonAsAsyncEnumerable<string>($"/vfs/extractable_types", cancellationToken)
-                .Cast<string>()
-                .ToHashSetAsync(cancellationToken: cancellationToken);
-
-            return list;
-        }, _options))!;
+        return (await cache.GetOrCreateAsync("extractable_types", async _ =>
+            await client.GetFromJsonAsync<HashSet<string>>("/vfs/extractable_types", cancellationToken) ?? [], Options))!;
     }
 
     public async ValueTask<IEnumerable<string>> SearchAsync(string query, string? suffix = null, CancellationToken cancellationToken = default)
@@ -73,12 +52,8 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
         return (await cache.GetOrCreateAsync($"search_{query}_{suffix}", async _ =>
         {
             var q = suffix is null ? "" : $"?suffix={suffix}";
-            var list = await client.GetFromJsonAsAsyncEnumerable<string>($"vfs/Bundle/search/{query}{q}", cancellationToken)
-                .Cast<string>()
-                .ToListAsync(cancellationToken: cancellationToken);
-
-            return list;
-        }, _options))!;
+            return await client.GetFromJsonAsync<List<string>>($"vfs/Bundle/search/{query}{q}", cancellationToken) ?? [];
+        }, Options))!;
     }
     
     /// <summary>
@@ -94,39 +69,40 @@ public class NetworkExplorer(HttpClient client, IMemoryCache cache)
     public async ValueTask<string> GetGameVersion(CancellationToken cancellationToken = default)
     {
         return (await cache.GetOrCreateAsync("game-version",
-            async _ => await client.GetStringAsync("/version", cancellationToken), _options))!;
+            async _ => await client.GetStringAsync("/version", cancellationToken), Options))!;
     }
 
     public async ValueTask<IEnumerable<I18nAnalysisResult>> SearchI18n(string regex, HashSet<string> tables,
         CancellationToken cancellationToken = default)
     {
         if (tables.Count == 0) throw new ArgumentNullException(nameof(tables));
-        var tablesStr = string.Join(',', tables ?? []);
+        var tablesStr = string.Join(',', tables);
 
         return (await cache.GetOrCreateAsync($"i18n-search-v2-{regex}-{tablesStr}", async _ =>
         {
             var url = $"/i18n/search/{tablesStr}/{regex}";
-            return await client.GetFromJsonAsAsyncEnumerable<I18nAnalysisResult>(url, cancellationToken)
-                .ToListAsync(cancellationToken);
-        }, _options))!;
+            return await client.GetFromJsonAsync<List<I18nAnalysisResult>>(url, cancellationToken) ?? [];
+        }, Options))!;
     }
 
     public async ValueTask<IEnumerable<string>> GetI18nTableNames(CancellationToken cancellationToken = default)
     {
         return (await cache.GetOrCreateAsync("i18n-table-names", async _ =>
-        {
-            return await client.GetFromJsonAsAsyncEnumerable<string>("/i18n", cancellationToken)
-                .ToListAsync(cancellationToken);
-        }, _options))!;
+            await client.GetFromJsonAsync<List<string>>("/i18n", cancellationToken) ?? [], Options))!;
     }
 
     public async ValueTask<IReadOnlySet<string>> GetTableNames(CancellationToken cancellationToken = default)
     {
         return (await cache.GetOrCreateAsync("table-names", async _ =>
         {
-            return await client.GetFromJsonAsAsyncEnumerable<string>("/vfs/Table", cancellationToken)
-                .Select(Path.GetFileNameWithoutExtension)
-                .ToHashSetAsync(cancellationToken: cancellationToken);
-        }, _options))!;
+            var files = await client.GetFromJsonAsync<List<string>>("/vfs/Table", cancellationToken);
+            if (files is null || files.Count == 0) return new HashSet<string>();
+            var set = new HashSet<string>(files.Count);
+            foreach (var f in files)
+            {
+                if (Path.GetFileNameWithoutExtension(f) is { } name) set.Add(name);
+            }
+            return set;
+        }, Options))!;
     }
 }

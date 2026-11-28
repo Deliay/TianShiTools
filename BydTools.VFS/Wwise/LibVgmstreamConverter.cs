@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using BydTools.VFS.Wwise.Interop;
 
@@ -70,10 +71,11 @@ public sealed class LibVgmstreamConverter : IWemConverter
 
         int expectedBytes = (int)(totalSamples * channels * sampleSize);
 
-        // Write WAV header then stream decoded data directly — no intermediate MemoryStream
+        Span<byte> header = stackalloc byte[WavWriter.HeaderSize];
+        WavWriter.WriteHeader(header, channels, sampleRate, sampleSize * 8, expectedBytes);
+
         using var fs = File.Create(outputPath);
-        using var writer = new BinaryWriter(fs);
-        WavWriter.WriteHeader(writer, channels, sampleRate, sampleSize * 8, expectedBytes);
+        fs.Write(header);
 
         int writtenBytes = 0;
         while (!handle.Done)
@@ -96,25 +98,25 @@ public sealed class LibVgmstreamConverter : IWemConverter
 
         if (writtenBytes != expectedBytes)
         {
+            Span<byte> sizeBuf = stackalloc byte[4];
             fs.Seek(4, SeekOrigin.Begin);
-            writer.Write(36 + writtenBytes);
+            BinaryPrimitives.WriteInt32LittleEndian(sizeBuf, 36 + writtenBytes);
+            fs.Write(sizeBuf);
+
             fs.Seek(40, SeekOrigin.Begin);
-            writer.Write(writtenBytes);
+            BinaryPrimitives.WriteInt32LittleEndian(sizeBuf, writtenBytes);
+            fs.Write(sizeBuf);
         }
     }
 
-    private static void CloseStreamfile(nint sf)
+    private static unsafe void CloseStreamfile(nint sf)
     {
         nint closeFnPtr = Marshal.ReadIntPtr(sf, 40);
         if (closeFnPtr != 0)
         {
-            var closeFn = Marshal.GetDelegateForFunctionPointer<CloseDelegate>(closeFnPtr);
-            closeFn(sf);
+            ((delegate* unmanaged[Cdecl]<nint, void>)closeFnPtr)(sf);
         }
     }
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void CloseDelegate(nint libsf);
 
     private static bool ProbeLibrary()
     {

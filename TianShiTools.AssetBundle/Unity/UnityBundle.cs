@@ -40,6 +40,12 @@ public sealed class UnityBundle : IDisposable
         return Open(data, fileName);
     }
 
+    public static async Task<UnityBundle> OpenAsync(Stream stream, string fileName = "", CancellationToken cancellationToken = default)
+    {
+        var data = await ReadAllBytesAsync(stream, cancellationToken).ConfigureAwait(false);
+        return Open(data, fileName);
+    }
+
     public static UnityBundle Open(byte[] data, string fileName = "")
     {
         if (EndfieldBundleFile.IsEndfieldBundle(data))
@@ -57,8 +63,9 @@ public sealed class UnityBundle : IDisposable
         if (_endfieldBundle is null || _nodesByFileName is null)
             return null;
 
-        var fileName = Path.GetFileName(resourcePath);
-        return _nodesByFileName.TryGetValue(fileName, out var node)
+        var lookup = _nodesByFileName.GetAlternateLookup<ReadOnlySpan<char>>();
+        var fileName = Path.GetFileName(resourcePath.AsSpan());
+        return lookup.TryGetValue(fileName, out var node)
             ? _endfieldBundle.OpenNodeStream(node)
             : null;
     }
@@ -132,10 +139,17 @@ public sealed class UnityBundle : IDisposable
 
     public Texture2D? FindTexture(string name, StringComparison comparison = StringComparison.OrdinalIgnoreCase)
     {
-        foreach (var texture in EnumerateTextures())
+        foreach (var sf in EnumerateSerializedFiles())
         {
-            if (string.Equals(texture.Name, name, comparison))
-                return texture;
+            foreach (var obj in sf.Objects)
+            {
+                if (obj.ClassId != (int)ClassIDType.Texture2D)
+                    continue;
+
+                var peekedName = Texture2D.PeekName(sf, obj);
+                if (string.Equals(peekedName, name, comparison))
+                    return new Texture2D(sf, obj);
+            }
         }
 
         return null;
@@ -181,8 +195,43 @@ public sealed class UnityBundle : IDisposable
             return seg.Array;
         }
 
+        if (stream.CanSeek)
+        {
+            var remaining = stream.Length - stream.Position;
+            if (remaining is >= 0 and <= int.MaxValue)
+            {
+                var buffer = new byte[(int)remaining];
+                stream.ReadExactly(buffer);
+                return buffer;
+            }
+        }
+
         using var copy = new MemoryStream();
         stream.CopyTo(copy);
+        return copy.ToArray();
+    }
+
+    private static async Task<byte[]> ReadAllBytesAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        if (stream is MemoryStream ms && ms.Position == 0 && ms.TryGetBuffer(out var seg) &&
+            seg.Offset == 0 && seg.Count == seg.Array!.Length)
+        {
+            return seg.Array;
+        }
+
+        if (stream.CanSeek)
+        {
+            var remaining = stream.Length - stream.Position;
+            if (remaining is >= 0 and <= int.MaxValue)
+            {
+                var buffer = new byte[(int)remaining];
+                await stream.ReadExactlyAsync(buffer, cancellationToken).ConfigureAwait(false);
+                return buffer;
+            }
+        }
+
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
         return copy.ToArray();
     }
 }

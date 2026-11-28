@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using BydTools.Utils.Crypto;
 using BydTools.Utils.Extensions;
 
@@ -16,6 +17,26 @@ public static class VfsReader
     /// </summary>
     public static VFBlockMainInfo ReadBlockInfo(string vfsPath, EVFSBlockType blockType, byte[] key)
     {
+        var blcPath = ResolveBlcPath(vfsPath, blockType);
+        return DecryptBlc(blcPath, key);
+    }
+
+    /// <summary>
+    /// Asynchronously decrypts and parses a BLC file for the given block type.
+    /// </summary>
+    public static Task<VFBlockMainInfo> ReadBlockInfoAsync(
+        string vfsPath,
+        EVFSBlockType blockType,
+        ReadOnlyMemory<byte> key,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var blcPath = ResolveBlcPath(vfsPath, blockType);
+        return DecryptBlcAsync(blcPath, key, cancellationToken);
+    }
+
+    private static string ResolveBlcPath(string vfsPath, EVFSBlockType blockType)
+    {
         if (!VFSDumper.BlockHashMap.TryGetValue(blockType, out var hashName))
             throw new InvalidOperationException($"No hash mapping for block type {blockType}");
 
@@ -23,7 +44,7 @@ public static class VfsReader
         if (!File.Exists(blcPath))
             throw new FileNotFoundException($"BLC file not found for {blockType}", blcPath);
 
-        return DecryptBlc(blcPath, key);
+        return blcPath;
     }
 
     /// <summary>
@@ -33,18 +54,36 @@ public static class VfsReader
     public static VFBlockMainInfo DecryptBlc(string blcFilePath, byte[] key)
     {
         var blockFile = File.ReadAllBytes(blcFilePath);
+        return DecryptBlcBuffer(blockFile, blcFilePath, key);
+    }
 
-        byte[] nonce = new byte[VFSDefine.BLOCK_HEAD_LEN];
-        Buffer.BlockCopy(blockFile, 0, nonce, 0, nonce.Length);
+    /// <summary>
+    /// Asynchronously decrypts and parses a BLC file by its direct path.
+    /// </summary>
+    public static async Task<VFBlockMainInfo> DecryptBlcAsync(
+        string blcFilePath,
+        ReadOnlyMemory<byte> key,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var blockFile = await File.ReadAllBytesAsync(blcFilePath, cancellationToken).ConfigureAwait(false);
+        return DecryptBlcBuffer(blockFile, blcFilePath, key.Span);
+    }
 
+    private static VFBlockMainInfo DecryptBlcBuffer(
+        byte[] blockFile,
+        string blcFilePath,
+        ReadOnlySpan<byte> key
+    )
+    {
+        ReadOnlySpan<byte> nonce = blockFile.AsSpan(0, VFSDefine.BLOCK_HEAD_LEN);
         using var chacha = new CSChaCha20(key, nonce, 1);
-        var decrypted = chacha.DecryptBytes(blockFile[VFSDefine.BLOCK_HEAD_LEN..]);
-        Buffer.BlockCopy(decrypted, 0, blockFile, VFSDefine.BLOCK_HEAD_LEN, decrypted.Length);
+        chacha.TransformInPlace(blockFile.AsSpan(VFSDefine.BLOCK_HEAD_LEN));
 
-        var info = new VFBlockMainInfo(blockFile, 0);
+        var info = new VFBlockMainInfo(blockFile.AsSpan());
 
-        var expectedHash = Path.GetFileNameWithoutExtension(blcFilePath);
-        if (!string.Equals(info.groupCfgHashName, expectedHash, StringComparison.OrdinalIgnoreCase))
+        var expectedHash = Path.GetFileNameWithoutExtension(blcFilePath.AsSpan());
+        if (!info.groupCfgHashName.AsSpan().Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException(
                 $"BLC hash mismatch: parsed \"{info.groupCfgHashName}\", expected \"{expectedHash}\". "
@@ -83,41 +122,71 @@ public static class VfsReader
         byte[] key
     )
     {
+        var data = GC.AllocateUninitializedArray<byte>((int)file.len);
+        chunkFs.ReadExactly(data);
+
         if (file.bUseEncrypt)
         {
-            byte[] nonce = new byte[VFSDefine.BLOCK_HEAD_LEN];
-            Buffer.BlockCopy(BitConverter.GetBytes(version), 0, nonce, 0, sizeof(int));
-            Buffer.BlockCopy(
-                BitConverter.GetBytes(file.ivSeed),
-                0,
-                nonce,
-                sizeof(int),
-                sizeof(long)
-            );
-
+            Span<byte> nonce = stackalloc byte[VFSDefine.BLOCK_HEAD_LEN];
+            WriteNonce(nonce, version, file.ivSeed);
             using var chacha = new CSChaCha20(key, nonce, 1);
-            var encrypted = new byte[file.len];
-            chunkFs.ReadExactly(encrypted);
-            return chacha.DecryptBytes(encrypted);
+            chacha.TransformInPlace(data);
         }
 
-        var data = new byte[file.len];
-        chunkFs.ReadExactly(data);
         return data;
+    }
+
+    /// <summary>
+    /// Asynchronously reads (and optionally decrypts) a single file's data from an open chunk stream.
+    /// </summary>
+    public static async ValueTask<byte[]> ReadFileDataAsync(
+        Stream chunkStream,
+        FVFBlockFileInfo file,
+        int version,
+        ReadOnlyMemory<byte> key,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var data = GC.AllocateUninitializedArray<byte>((int)file.len);
+        await chunkStream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
+
+        if (file.bUseEncrypt)
+        {
+            DecryptFileDataInPlace(data, version, file.ivSeed, key.Span);
+        }
+
+        return data;
+    }
+
+    private static void DecryptFileDataInPlace(
+        Span<byte> data,
+        int version,
+        long ivSeed,
+        ReadOnlySpan<byte> key
+    )
+    {
+        Span<byte> nonce = stackalloc byte[VFSDefine.BLOCK_HEAD_LEN];
+        WriteNonce(nonce, version, ivSeed);
+        using var chacha = new CSChaCha20(key, nonce, 1);
+        chacha.TransformInPlace(data);
+    }
+
+    /// <summary>
+    /// Writes a 12-byte ChaCha20 nonce ([version LE 4B] + [iv LE 8B]) into <paramref name="destination"/> with zero allocations.
+    /// </summary>
+    public static void WriteNonce(Span<byte> destination, int version, long iv)
+    {
+        if (destination.Length < VFSDefine.BLOCK_HEAD_LEN)
+            throw new ArgumentException($"Destination must be at least {VFSDefine.BLOCK_HEAD_LEN} bytes.", nameof(destination));
+
+        BinaryPrimitives.WriteInt32LittleEndian(destination[..4], version);
+        BinaryPrimitives.WriteInt64LittleEndian(destination.Slice(4, 8), iv);
     }
 
     public static byte[] GetNonce(int version, long iv)
     {
         byte[] nonce = new byte[VFSDefine.BLOCK_HEAD_LEN];
-        Buffer.BlockCopy(BitConverter.GetBytes(version), 0, nonce, 0, sizeof(int));
-        Buffer.BlockCopy(
-            BitConverter.GetBytes(iv),
-            0,
-            nonce,
-            sizeof(int),
-            sizeof(long)
-        );
-
+        WriteNonce(nonce, version, iv);
         return nonce;
     }
 }

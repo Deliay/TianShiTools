@@ -1,22 +1,60 @@
-using System.Text.RegularExpressions;
+using System.Buffers.Binary;
 
 namespace TianShiTools.AssetBundle.Unity;
 
 public readonly record struct UnityVersion(int Major, int Minor, int Build) : IComparable<UnityVersion>
 {
-    private static readonly Regex VersionRegex = new(@"(\d+)\.(\d+)\.(\d+)", RegexOptions.Compiled);
-
     public static UnityVersion Parse(string? versionString)
     {
         if (string.IsNullOrWhiteSpace(versionString))
             return default;
-        var match = VersionRegex.Match(versionString);
-        if (!match.Success)
-            return default;
-        return new UnityVersion(
-            int.Parse(match.Groups[1].Value),
-            int.Parse(match.Groups[2].Value),
-            int.Parse(match.Groups[3].Value));
+
+        var span = versionString.AsSpan();
+        var i = 0;
+
+        // Find first digit sequence matching (\d+)\.(\d+)\.(\d+)
+        while (i < span.Length)
+        {
+            while (i < span.Length && !char.IsAsciiDigit(span[i]))
+                i++;
+            if (i >= span.Length)
+                return default;
+
+            var start = i;
+            if (TryReadDigits(span, ref i, out var major) &&
+                i < span.Length && span[i] == '.' &&
+                TryReadDotDigits(span, ref i, out var minor) &&
+                i < span.Length && span[i] == '.' &&
+                TryReadDotDigits(span, ref i, out var build))
+            {
+                return new UnityVersion(major, minor, build);
+            }
+
+            i = start + 1;
+        }
+
+        return default;
+    }
+
+    private static bool TryReadDotDigits(ReadOnlySpan<char> span, ref int index, out int value)
+    {
+        index++; // skip '.'
+        return TryReadDigits(span, ref index, out value);
+    }
+
+    private static bool TryReadDigits(ReadOnlySpan<char> span, ref int index, out int value)
+    {
+        var start = index;
+        while (index < span.Length && char.IsAsciiDigit(span[index]))
+            index++;
+
+        if (index == start)
+        {
+            value = 0;
+            return false;
+        }
+
+        return int.TryParse(span[start..index], out value);
     }
 
     public int CompareTo(UnityVersion other)
@@ -59,6 +97,12 @@ public sealed class SerializedObjectInfo
 
 public sealed class SerializedFile
 {
+    private readonly record struct Hash128Key(ulong Lo, ulong Hi)
+    {
+        public static Hash128Key FromBytes(ReadOnlySpan<byte> bytes) =>
+            new(BinaryPrimitives.ReadUInt64LittleEndian(bytes), BinaryPrimitives.ReadUInt64LittleEndian(bytes[8..]));
+    }
+
     public string Name { get; }
     public EndianBinaryReader Reader { get; }
     public uint HeaderVersion { get; }
@@ -87,13 +131,13 @@ public sealed class SerializedFile
         if (version >= 9)
         {
             isBigEndian = reader.ReadBoolean();
-            _ = reader.ReadBytes(3); // reserved
+            reader.Skip(3); // reserved
             if (version >= 22)
             {
                 metadataSize = reader.ReadUInt32();
                 fileSize = reader.ReadInt64();
                 dataOffset = reader.ReadInt64();
-                _ = reader.ReadInt64(); // unknown
+                reader.Skip(8); // unknown
             }
         }
         else
@@ -152,7 +196,14 @@ public sealed class SerializedFile
             if (version < 16)
             {
                 classId = reader.ReadUInt16();
-                serializedType = types.FirstOrDefault(t => t.ClassId == typeId);
+                for (var t = 0; t < types.Count; t++)
+                {
+                    if (types[t].ClassId == typeId)
+                    {
+                        serializedType = types[t];
+                        break;
+                    }
+                }
             }
             else
             {
@@ -161,7 +212,7 @@ public sealed class SerializedFile
             }
 
             if (version < 11)
-                _ = reader.ReadUInt16(); // isDestroyed
+                reader.Skip(2); // isDestroyed
             if (version is >= 11 and < 17)
             {
                 var scriptTypeIndex = reader.ReadInt16();
@@ -170,7 +221,7 @@ public sealed class SerializedFile
             }
 
             if (version is 15 or 16)
-                _ = reader.ReadByte(); // stripped
+                reader.Skip(1); // stripped
 
             objects.Add(new SerializedObjectInfo
             {
@@ -191,33 +242,31 @@ public sealed class SerializedFile
             var scriptCount = reader.ReadInt32();
             for (var i = 0; i < scriptCount; i++)
             {
-                _ = reader.ReadInt32();
+                reader.Skip(4);
                 reader.AlignStream(4);
-                _ = reader.ReadInt64();
+                reader.Skip(8);
             }
 
             var externalCount = reader.ReadInt32();
             for (var i = 0; i < externalCount; i++)
             {
-                _ = reader.ReadStringToNull();
-                _ = reader.ReadBytes(16);
-                _ = reader.ReadInt32();
-                _ = reader.ReadStringToNull();
+                reader.SkipStringToNull();
+                reader.Skip(20); // 16-byte GUID + 4-byte int
+                reader.SkipStringToNull();
             }
 
             var refTypeCount = reader.ReadInt32();
-            var refTypes = new List<SerializedType>(refTypeCount);
             for (var i = 0; i < refTypeCount; i++)
             {
-                refTypes.Add(ReadSerializedType(reader, (int)version, EnableTypeTree, isRefType: true));
+                _ = ReadSerializedType(reader, (int)version, EnableTypeTree, isRefType: true);
             }
 
             var sharedSubtreeCount = reader.ReadInt32();
-            var subtrees = new Dictionary<string, (TypeTreeNode? Node, List<byte[]> RefHashes)>(sharedSubtreeCount);
+            var subtrees = new Dictionary<Hash128Key, (TypeTreeNode? Node, List<byte[]> RefHashes)>(sharedSubtreeCount);
             for (var i = 0; i < sharedSubtreeCount; i++)
             {
                 var (hash, node, refHashes) = TypeTreeNode.ParseNodeInfoHandler(reader);
-                subtrees[Convert.ToHexString(hash)] = (node, refHashes);
+                subtrees[Hash128Key.FromBytes(hash)] = (node, refHashes);
             }
 
             ResolveSharedSubtrees(types, subtrees);
@@ -253,12 +302,11 @@ public sealed class SerializedFile
             {
                 if (reader.Length < 48)
                     return false;
-                _ = reader.ReadByte();
-                _ = reader.ReadBytes(3);
+                reader.Skip(4);
                 metadataSize = reader.ReadUInt32();
                 fileSize = reader.ReadInt64();
                 dataOffset = reader.ReadInt64();
-                _ = reader.ReadInt64();
+                reader.Skip(8);
             }
 
             if (version == 0 || version > 100)
@@ -295,10 +343,10 @@ public sealed class SerializedFile
                 (version < 16 && classId < 0) ||
                 (version >= 16 && classId == 114))
             {
-                _ = reader.ReadBytes(16); // scriptId
+                reader.Skip(16); // scriptId
             }
 
-            _ = reader.ReadBytes(16); // oldTypeHash
+            reader.Skip(16); // oldTypeHash
         }
 
         TypeTreeNode? rootNode = null;
@@ -322,13 +370,13 @@ public sealed class SerializedFile
             {
                 if (isRefType)
                 {
-                    _ = reader.ReadStringToNull(); // className
-                    _ = reader.ReadStringToNull(); // namespace
-                    _ = reader.ReadStringToNull(); // assemblyName
+                    reader.SkipStringToNull(); // className
+                    reader.SkipStringToNull(); // namespace
+                    reader.SkipStringToNull(); // assemblyName
                 }
                 else
                 {
-                    _ = reader.ReadInt32Array(); // typeDependencies
+                    reader.SkipInt32Array(); // typeDependencies
                 }
             }
         }
@@ -345,9 +393,9 @@ public sealed class SerializedFile
 
     private static void ResolveSharedSubtrees(
         List<SerializedType> types,
-        Dictionary<string, (TypeTreeNode? Node, List<byte[]> RefHashes)> subtrees)
+        Dictionary<Hash128Key, (TypeTreeNode? Node, List<byte[]> RefHashes)> subtrees)
     {
-        var resolved = new Dictionary<string, List<TypeTreeNode>>();
+        var resolved = new Dictionary<Hash128Key, List<TypeTreeNode>>();
 
         void ResolveNode(TypeTreeNode node, List<byte[]> hashes)
         {
@@ -363,7 +411,7 @@ public sealed class SerializedFile
             if (hashIndex < 0 || hashIndex >= hashes.Count)
                 return;
 
-            var key = Convert.ToHexString(hashes[hashIndex]);
+            var key = Hash128Key.FromBytes(hashes[hashIndex]);
             if (!resolved.TryGetValue(key, out var children))
             {
                 if (subtrees.TryGetValue(key, out var entry) && entry.Node is not null)

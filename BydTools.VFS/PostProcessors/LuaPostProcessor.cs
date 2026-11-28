@@ -1,3 +1,4 @@
+using System.Text;
 using BydTools.Utils;
 using BydTools.VFS.xLua;
 
@@ -9,12 +10,12 @@ namespace BydTools.VFS.PostProcessors;
 public sealed class LuaPostProcessor : IPostProcessor
 {
     private readonly ILogger _logger;
-    private readonly string _masterKey;
+    private readonly byte[] _masterKeyBytes;
 
-    private LuaPostProcessor(ILogger logger, string masterKey)
+    private LuaPostProcessor(ILogger logger, byte[] masterKeyBytes)
     {
         _logger = logger;
-        _masterKey = masterKey;
+        _masterKeyBytes = masterKeyBytes;
     }
 
     /// <summary>
@@ -23,36 +24,77 @@ public sealed class LuaPostProcessor : IPostProcessor
     /// </summary>
     public static LuaPostProcessor? TryCreate(ILogger logger)
     {
-        var masterKey = LuaDecipher.GetMasterKey();
-        if (string.IsNullOrEmpty(masterKey))
+        var masterKeyBytes = LuaDecipher.GetMasterKeyUtf8();
+        if (masterKeyBytes.IsEmpty)
             return null;
 
         logger.Verbose("Lua master key initialized successfully");
-        return new LuaPostProcessor(logger, masterKey);
+        return new LuaPostProcessor(logger, masterKeyBytes.ToArray());
     }
 
     public bool TryProcess(byte[] data, string outputPath)
     {
         try
         {
-            var base64String = System.Text.Encoding.UTF8.GetString(data).Trim();
-            var decryptedLua = LuaDecipher.DecryptLuaWithMasterKey(base64String, _masterKey);
+            var decryptedLua = LuaDecipher.DecryptLuaBase64Utf8(data, _masterKeyBytes);
 
             if (decryptedLua != null && LuaDecipher.IsValidLuaBytecode(decryptedLua))
             {
                 var luaFilePath = Path.ChangeExtension(outputPath, ".lua");
                 File.WriteAllBytes(luaFilePath, decryptedLua);
-                _logger.Verbose(
-                    $"  Decrypted Lua: {Path.GetFileName(outputPath)} -> {Path.GetFileName(luaFilePath)}"
-                );
+                if (_logger.IsVerboseEnabled)
+                {
+                    _logger.Verbose(
+                        $"  Decrypted Lua: {Path.GetFileName(outputPath)} -> {Path.GetFileName(luaFilePath)}"
+                    );
+                }
                 return true;
             }
         }
         catch (Exception ex)
         {
-            _logger.Verbose(
-                $"  Lua decryption failed for {Path.GetFileName(outputPath)}: {ex.Message}"
-            );
+            if (_logger.IsVerboseEnabled)
+            {
+                _logger.Verbose(
+                    $"  Lua decryption failed for {Path.GetFileName(outputPath)}: {ex.Message}"
+                );
+            }
+        }
+
+        return false;
+    }
+
+    public async ValueTask<bool> TryProcessAsync(
+        byte[] data,
+        string outputPath,
+        CancellationToken cancellationToken = default
+    )
+    {
+        try
+        {
+            var decryptedLua = LuaDecipher.DecryptLuaBase64Utf8(data, _masterKeyBytes);
+
+            if (decryptedLua != null && LuaDecipher.IsValidLuaBytecode(decryptedLua))
+            {
+                var luaFilePath = Path.ChangeExtension(outputPath, ".lua");
+                await File.WriteAllBytesAsync(luaFilePath, decryptedLua, cancellationToken).ConfigureAwait(false);
+                if (_logger.IsVerboseEnabled)
+                {
+                    _logger.Verbose(
+                        $"  Decrypted Lua: {Path.GetFileName(outputPath)} -> {Path.GetFileName(luaFilePath)}"
+                    );
+                }
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (_logger.IsVerboseEnabled)
+            {
+                _logger.Verbose(
+                    $"  Lua decryption failed for {Path.GetFileName(outputPath)}: {ex.Message}"
+                );
+            }
         }
 
         return false;

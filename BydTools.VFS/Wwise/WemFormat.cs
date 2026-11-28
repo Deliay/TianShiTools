@@ -76,9 +76,8 @@ public static class WemFormatReader
                 if (pos + 8 + 2 > data.Length)
                     return WemCodec.Unknown;
                 ushort formatTag = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(pos + 8, 2));
-                return Enum.IsDefined(typeof(WemCodec), formatTag)
-                    ? (WemCodec)formatTag
-                    : WemCodec.Unknown;
+                var candidate = (WemCodec)formatTag;
+                return Enum.IsDefined(candidate) ? candidate : WemCodec.Unknown;
             }
 
             pos += 8 + (int)chunkSize;
@@ -123,9 +122,8 @@ public static class WemFormatReader
                 int blockAlign = BinaryPrimitives.ReadUInt16LittleEndian(fmt[12..14]);
                 int bitsPerSample = BinaryPrimitives.ReadUInt16LittleEndian(fmt[14..16]);
 
-                var codec = Enum.IsDefined(typeof(WemCodec), formatTag)
-                    ? (WemCodec)formatTag
-                    : WemCodec.Unknown;
+                var candidate = (WemCodec)formatTag;
+                var codec = Enum.IsDefined(candidate) ? candidate : WemCodec.Unknown;
 
                 return new WemInfo(
                     codec,

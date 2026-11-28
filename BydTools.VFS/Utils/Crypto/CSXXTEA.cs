@@ -10,26 +10,12 @@
  *
  * The MIT License (MIT)
  * Copyright (c) 2008-2016 Ma Bingyao
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
- * SOFTWARE.
  */
 
+using System.Buffers;
+using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace BydTools.Utils.Crypto;
@@ -46,99 +32,60 @@ public sealed class XXTEA
 
     #region Public Encryption Methods
 
-    /// <summary>
-    /// Encrypts byte array data with byte array key
-    /// </summary>
-    /// <param name="data">Data to encrypt</param>
-    /// <param name="key">Encryption key</param>
-    /// <returns>Encrypted data or null if encryption fails</returns>
-    public static byte[]? Encrypt(byte[] data, byte[] key)
+    public static byte[]? Encrypt(byte[] data, byte[] key) =>
+        Encrypt(data.AsSpan(), key.AsSpan());
+
+    public static byte[]? Encrypt(ReadOnlySpan<byte> data, ReadOnlySpan<byte> key)
     {
         if (data.Length == 0)
+            return [];
+
+        Span<uint> k = stackalloc uint[4];
+        FillKey(key, k);
+
+        int n = ((data.Length & 3) == 0) ? (data.Length >> 2) : ((data.Length >> 2) + 1);
+        int vLen = n + 1;
+        uint[] rented = ArrayPool<uint>.Shared.Rent(vLen);
+        try
         {
-            return data;
+            Span<uint> v = rented.AsSpan(0, vLen);
+            FillUInt32Span(data, v, includeLength: true);
+            EncryptCore(v, k);
+            return ToByteArray(v, includeLength: false);
         }
-        return ToByteArray(
-            Encrypt(ToUInt32Array(data, true), ToUInt32Array(FixKey(key), false)),
-            false
-        );
+        finally
+        {
+            ArrayPool<uint>.Shared.Return(rented);
+        }
     }
 
-    /// <summary>
-    /// Encrypts string data with byte array key
-    /// </summary>
-    /// <param name="data">Data to encrypt</param>
-    /// <param name="key">Encryption key</param>
-    /// <returns>Encrypted data or null if encryption fails</returns>
-    public static byte[]? Encrypt(string data, byte[] key)
-    {
-        return Encrypt(utf8.GetBytes(data), key);
-    }
+    public static byte[]? Encrypt(string data, byte[] key) =>
+        Encrypt(utf8.GetBytes(data), key);
 
-    /// <summary>
-    /// Encrypts byte array data with string key
-    /// </summary>
-    /// <param name="data">Data to encrypt</param>
-    /// <param name="key">Encryption key</param>
-    /// <returns>Encrypted data or null if encryption fails</returns>
-    public static byte[]? Encrypt(byte[] data, string key)
-    {
-        return Encrypt(data, utf8.GetBytes(key));
-    }
+    public static byte[]? Encrypt(byte[] data, string key) =>
+        Encrypt(data, utf8.GetBytes(key));
 
-    /// <summary>
-    /// Encrypts string data with string key
-    /// </summary>
-    /// <param name="data">Data to encrypt</param>
-    /// <param name="key">Encryption key</param>
-    /// <returns>Encrypted data or null if encryption fails</returns>
-    public static byte[]? Encrypt(string data, string key)
-    {
-        return Encrypt(utf8.GetBytes(data), utf8.GetBytes(key));
-    }
+    public static byte[]? Encrypt(string data, string key) =>
+        Encrypt(utf8.GetBytes(data), utf8.GetBytes(key));
 
-    /// <summary>
-    /// Encrypts byte array data and returns Base64 encoded string
-    /// </summary>
-    /// <param name="data">Data to encrypt</param>
-    /// <param name="key">Encryption key</param>
-    /// <returns>Base64 encoded encrypted data or null if encryption fails</returns>
     public static string? EncryptToBase64String(byte[] data, byte[] key)
     {
         var encrypted = Encrypt(data, key);
         return encrypted != null ? Convert.ToBase64String(encrypted) : null;
     }
 
-    /// <summary>
-    /// Encrypts string data and returns Base64 encoded string
-    /// </summary>
-    /// <param name="data">Data to encrypt</param>
-    /// <param name="key">Encryption key</param>
-    /// <returns>Base64 encoded encrypted data or null if encryption fails</returns>
     public static string? EncryptToBase64String(string data, byte[] key)
     {
         var encrypted = Encrypt(data, key);
         return encrypted != null ? Convert.ToBase64String(encrypted) : null;
     }
 
-    /// <summary>
-    /// Encrypts byte array data with string key and returns Base64 encoded string
-    /// </summary>
-    /// <param name="data">Data to encrypt</param>
-    /// <param name="key">Encryption key</param>
-    /// <returns>Base64 encoded encrypted data or null if encryption fails</returns>
     public static string? EncryptToBase64String(byte[] data, string key)
     {
         var encrypted = Encrypt(data, key);
         return encrypted != null ? Convert.ToBase64String(encrypted) : null;
     }
 
-    /// <summary>
-    /// Encrypts string data with string key and returns Base64 encoded string
-    /// </summary>
-    /// <param name="data">Data to encrypt</param>
-    /// <param name="key">Encryption key</param>
-    /// <returns>Base64 encoded encrypted data or null if encryption fails</returns>
     public static string? EncryptToBase64String(string data, string key)
     {
         var encrypted = Encrypt(data, key);
@@ -149,99 +96,59 @@ public sealed class XXTEA
 
     #region Public Decryption Methods
 
-    /// <summary>
-    /// Decrypts byte array data with byte array key
-    /// </summary>
-    /// <param name="data">Data to decrypt</param>
-    /// <param name="key">Decryption key</param>
-    /// <returns>Decrypted data or null if decryption fails</returns>
-    public static byte[]? Decrypt(byte[] data, byte[] key)
+    public static byte[]? Decrypt(byte[] data, byte[] key) =>
+        Decrypt(data.AsSpan(), key.AsSpan());
+
+    public static byte[]? Decrypt(ReadOnlySpan<byte> data, ReadOnlySpan<byte> key)
     {
         if (data.Length == 0)
+            return [];
+
+        Span<uint> k = stackalloc uint[4];
+        FillKey(key, k);
+
+        int n = ((data.Length & 3) == 0) ? (data.Length >> 2) : ((data.Length >> 2) + 1);
+        uint[] rented = ArrayPool<uint>.Shared.Rent(n);
+        try
         {
-            return data;
+            Span<uint> v = rented.AsSpan(0, n);
+            FillUInt32Span(data, v, includeLength: false);
+            DecryptCore(v, k);
+            return ToByteArray(v, includeLength: true);
         }
-        return ToByteArray(
-            Decrypt(ToUInt32Array(data, false), ToUInt32Array(FixKey(key), false)),
-            true
-        );
+        finally
+        {
+            ArrayPool<uint>.Shared.Return(rented);
+        }
     }
 
-    /// <summary>
-    /// Decrypts byte array data with string key
-    /// </summary>
-    /// <param name="data">Data to decrypt</param>
-    /// <param name="key">Decryption key</param>
-    /// <returns>Decrypted data or null if decryption fails</returns>
-    public static byte[]? Decrypt(byte[] data, string key)
-    {
-        return Decrypt(data, utf8.GetBytes(key));
-    }
+    public static byte[]? Decrypt(byte[] data, string key) =>
+        Decrypt(data, utf8.GetBytes(key));
 
-    /// <summary>
-    /// Decrypts Base64 encoded string with byte array key
-    /// </summary>
-    /// <param name="data">Base64 encoded data to decrypt</param>
-    /// <param name="key">Decryption key</param>
-    /// <returns>Decrypted data or null if decryption fails</returns>
-    public static byte[]? DecryptBase64String(string data, byte[] key)
-    {
-        return Decrypt(Convert.FromBase64String(data), key);
-    }
+    public static byte[]? DecryptBase64String(string data, byte[] key) =>
+        Decrypt(Convert.FromBase64String(data), key);
 
-    /// <summary>
-    /// Decrypts Base64 encoded string with string key
-    /// </summary>
-    /// <param name="data">Base64 encoded data to decrypt</param>
-    /// <param name="key">Decryption key</param>
-    /// <returns>Decrypted data or null if decryption fails</returns>
-    public static byte[]? DecryptBase64String(string data, string key)
-    {
-        return Decrypt(Convert.FromBase64String(data), key);
-    }
+    public static byte[]? DecryptBase64String(string data, string key) =>
+        Decrypt(Convert.FromBase64String(data), key);
 
-    /// <summary>
-    /// Decrypts byte array data and returns UTF8 string
-    /// </summary>
-    /// <param name="data">Data to decrypt</param>
-    /// <param name="key">Decryption key</param>
-    /// <returns>Decrypted UTF8 string or null if decryption fails</returns>
     public static string? DecryptToString(byte[] data, byte[] key)
     {
         var decrypted = Decrypt(data, key);
         return decrypted != null ? utf8.GetString(decrypted) : null;
     }
 
-    /// <summary>
-    /// Decrypts byte array data with string key and returns UTF8 string
-    /// </summary>
-    /// <param name="data">Data to decrypt</param>
-    /// <param name="key">Decryption key</param>
-    /// <returns>Decrypted UTF8 string or null if decryption fails</returns>
     public static string? DecryptToString(byte[] data, string key)
     {
         var decrypted = Decrypt(data, key);
         return decrypted != null ? utf8.GetString(decrypted) : null;
     }
 
-    /// <summary>
-    /// Decrypts Base64 encoded string and returns UTF8 string
-    /// </summary>
-    /// <param name="data">Base64 encoded data to decrypt</param>
-    /// <param name="key">Decryption key</param>
-    /// <returns>Decrypted UTF8 string or null if decryption fails</returns>
     public static string? DecryptBase64StringToString(string data, byte[] key)
     {
         var decrypted = DecryptBase64String(data, key);
         return decrypted != null ? utf8.GetString(decrypted) : null;
     }
 
-    /// <summary>
-    /// Decrypts Base64 encoded string with string key and returns UTF8 string
-    /// </summary>
-    /// <param name="data">Base64 encoded data to decrypt</param>
-    /// <param name="key">Decryption key</param>
-    /// <returns>Decrypted UTF8 string or null if decryption fails</returns>
     public static string? DecryptBase64StringToString(string data, string key)
     {
         var decrypted = DecryptBase64String(data, key);
@@ -252,25 +159,18 @@ public sealed class XXTEA
 
     #region Private Methods
 
-    private static uint MX(uint sum, uint y, uint z, int p, uint e, uint[] k)
-    {
-        return (z >> 5 ^ y << 2) + (y >> 3 ^ z << 4) ^ (sum ^ y) + (k[p & 3 ^ e] ^ z);
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint MX(uint sum, uint y, uint z, int p, uint e, ReadOnlySpan<uint> k) =>
+        (z >> 5 ^ y << 2) + (y >> 3 ^ z << 4) ^ (sum ^ y) + (k[(int)((uint)(p & 3) ^ e)] ^ z);
 
-    private static uint[] Encrypt(uint[] v, uint[] k)
+    private static void EncryptCore(Span<uint> v, ReadOnlySpan<uint> k)
     {
         int n = v.Length - 1;
         if (n < 1)
-        {
-            return v;
-        }
+            return;
 
-        uint z = v[n],
-            y,
-            sum = 0,
-            e;
-        int p,
-            q = 6 + 52 / (n + 1);
+        uint z = v[n], y, sum = 0, e;
+        int p, q = 6 + 52 / (n + 1);
         unchecked
         {
             while (0 < q--)
@@ -286,23 +186,16 @@ public sealed class XXTEA
                 z = v[n] += MX(sum, y, z, p, e, k);
             }
         }
-        return v;
     }
 
-    private static uint[] Decrypt(uint[] v, uint[] k)
+    private static void DecryptCore(Span<uint> v, ReadOnlySpan<uint> k)
     {
         int n = v.Length - 1;
         if (n < 1)
-        {
-            return v;
-        }
+            return;
 
-        uint z,
-            y = v[0],
-            sum,
-            e;
-        int p,
-            q = 6 + 52 / (n + 1);
+        uint z, y = v[0], sum, e;
+        int p, q = 6 + 52 / (n + 1);
         unchecked
         {
             sum = (uint)(q * Delta);
@@ -319,69 +212,72 @@ public sealed class XXTEA
                 sum -= Delta;
             }
         }
-        return v;
     }
 
-    private static byte[] FixKey(byte[] key)
+    private static void FillKey(ReadOnlySpan<byte> key, Span<uint> k)
     {
-        if (key.Length == 16)
-            return key;
+        Span<byte> fixedKey = stackalloc byte[16];
+        fixedKey.Clear();
+        key[..Math.Min(key.Length, 16)].CopyTo(fixedKey);
 
-        byte[] fixedKey = new byte[16];
-        if (key.Length < 16)
-        {
-            key.CopyTo(fixedKey, 0);
-        }
-        else
-        {
-            Array.Copy(key, 0, fixedKey, 0, 16);
-        }
-        return fixedKey;
+        k[0] = BinaryPrimitives.ReadUInt32LittleEndian(fixedKey[0..4]);
+        k[1] = BinaryPrimitives.ReadUInt32LittleEndian(fixedKey[4..8]);
+        k[2] = BinaryPrimitives.ReadUInt32LittleEndian(fixedKey[8..12]);
+        k[3] = BinaryPrimitives.ReadUInt32LittleEndian(fixedKey[12..16]);
     }
 
-    private static uint[] ToUInt32Array(byte[] data, bool includeLength)
+    private static void FillUInt32Span(ReadOnlySpan<byte> data, Span<uint> result, bool includeLength)
     {
+        result.Clear();
         int length = data.Length;
-        int n = ((length & 3) == 0) ? (length >> 2) : ((length >> 2) + 1);
-        uint[] result;
-
         if (includeLength)
+            result[^1] = (uint)length;
+
+        if (BitConverter.IsLittleEndian)
         {
-            result = new uint[n + 1];
-            result[n] = (uint)length;
+            int fullWords = length >> 2;
+            if (fullWords > 0)
+            {
+                MemoryMarshal.Cast<byte, uint>(data[..(fullWords << 2)]).CopyTo(result);
+            }
+            for (int i = fullWords << 2; i < length; i++)
+            {
+                result[i >> 2] |= (uint)data[i] << ((i & 3) << 3);
+            }
         }
         else
         {
-            result = new uint[n];
+            for (int i = 0; i < length; i++)
+            {
+                result[i >> 2] |= (uint)data[i] << ((i & 3) << 3);
+            }
         }
-
-        for (int i = 0; i < length; i++)
-        {
-            result[i >> 2] |= (uint)data[i] << ((i & 3) << 3);
-        }
-
-        return result;
     }
 
-    private static byte[]? ToByteArray(uint[] data, bool includeLength)
+    private static byte[]? ToByteArray(ReadOnlySpan<uint> data, bool includeLength)
     {
         int n = data.Length << 2;
 
         if (includeLength)
         {
-            int m = (int)data[data.Length - 1];
+            int m = (int)data[^1];
             n -= 4;
             if ((m < n - 3) || (m > n))
-            {
                 return null;
-            }
             n = m;
         }
 
-        byte[] result = new byte[n];
-        for (int i = 0; i < n; i++)
+        byte[] result = GC.AllocateUninitializedArray<byte>(n);
+        if (BitConverter.IsLittleEndian)
         {
-            result[i] = (byte)(data[i >> 2] >> ((i & 3) << 3));
+            MemoryMarshal.AsBytes(data)[..n].CopyTo(result);
+        }
+        else
+        {
+            for (int i = 0; i < n; i++)
+            {
+                result[i] = (byte)(data[i >> 2] >> ((i & 3) << 3));
+            }
         }
 
         return result;

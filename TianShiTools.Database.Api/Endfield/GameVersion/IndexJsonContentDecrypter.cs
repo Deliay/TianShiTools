@@ -1,106 +1,108 @@
-using System.Text;
+using System.Buffers;
+using System.Buffers.Text;
 using System.Text.Json;
 
 namespace TianShiTools.Database.Api.Endfield.GameVersion;
 
 public static class IndexJsonContentDecrypter
 {
-    private const string LegacyMasterKey = "Assets/Beyond/DynamicAssets/";
-    private const string IndexMasterKey = "Assets/Beyond/DynamicAssets/Gameplay/UI/Fonts/";
+    private static ReadOnlySpan<byte> IndexMasterKeyUtf8 => "Assets/Beyond/DynamicAssets/Gameplay/UI/Fonts/"u8;
+    private static ReadOnlySpan<byte> LegacyMasterKeyUtf8 => "Assets/Beyond/DynamicAssets/"u8;
 
-    private static readonly string[] MasterKeys =
+    private static ReadOnlySpan<byte> TrimAsciiWhitespace(ReadOnlySpan<byte> span)
     {
-        IndexMasterKey,
-        LegacyMasterKey
-    };
+        var start = 0;
+        while (start < span.Length && span[start] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+            start++;
 
-    /// <summary>
-    /// Decrypts encrypted index JSON bytes into first-stage plain bytes.
-    /// </summary>
-    private static byte[] DecryptFirstStage(byte[] encryptedJsonData)
-    {
-        if (encryptedJsonData is not { Length: > 0 })
-            throw new ArgumentNullException(nameof(encryptedJsonData));
+        var end = span.Length;
+        while (end > start && span[end - 1] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+            end--;
 
-        var base64Text = Encoding.ASCII.GetString(encryptedJsonData).Trim();
-        if (string.IsNullOrWhiteSpace(base64Text))
-            throw new ArgumentException("Input json data is empty.", nameof(encryptedJsonData));
-
-        byte[] decoded;
-        try
-        {
-            decoded = Convert.FromBase64String(base64Text);
-        }
-        catch (FormatException)
-        {
-            decoded = encryptedJsonData;
-        }
-
-        foreach (var masterKey in MasterKeys)
-        {
-            var plain = Deobfuscate(decoded, masterKey);
-            if (LooksLikeJson(plain))
-                return plain;
-        }
-
-        return Deobfuscate(decoded, IndexMasterKey);
+        return span[start..end];
     }
 
-    /// <summary>
-    /// Attempts to decode first-stage bytes as strict UTF-8 JSON text.
-    /// </summary>
-    private static bool TryDecodeUtf8Json(byte[] firstStageBytes, out string jsonText)
+    private static void Deobfuscate(ReadOnlySpan<byte> decoded, Span<byte> destination, ReadOnlySpan<byte> key)
     {
-        jsonText = string.Empty;
-        if (firstStageBytes is not { Length: > 0 })
-            return false;
-
-        var utf8 = new UTF8Encoding(false, true);
-        try
-        {
-            jsonText = utf8.GetString(firstStageBytes);
-            return true;
-        }
-        catch (DecoderFallbackException)
-        {
-            return false;
-        }
-    }
-
-    private static byte[] Deobfuscate(byte[] decoded, string masterKey)
-    {
-        var key = Encoding.UTF8.GetBytes(masterKey);
-        var plain = new byte[decoded.Length];
+        var keyLen = key.Length;
         for (var i = 0; i < decoded.Length; i++)
-            plain[i] = (byte)((decoded[i] - key[i % key.Length] + 256) % 256);
-
-        return plain;
+        {
+            destination[i] = unchecked((byte)(decoded[i] - key[i % keyLen]));
+        }
     }
 
-    private static bool LooksLikeJson(byte[] bytes)
+    private static bool LooksLikeJson(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.Length == 0)
-            return false;
-
         var i = 0;
-        while (i < bytes.Length && (bytes[i] == (byte)' ' || bytes[i] == (byte)'\t' || bytes[i] == (byte)'\r' || bytes[i] == (byte)'\n'))
+        while (i < bytes.Length && bytes[i] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
             i++;
 
-        if (i >= bytes.Length)
-            return false;
-
-        var first = bytes[i];
-        return first is (byte)'{' or (byte)'[';
+        return i < bytes.Length && bytes[i] is (byte)'{' or (byte)'[';
     }
 
     public static async ValueTask<VfsIndex> Parse(Stream stream, CancellationToken cancellationToken = default)
     {
-        using var ms = new MemoryStream();
-        await stream.CopyToAsync(ms, cancellationToken);
-        var data = ms.ToArray();
+        byte[]? rentedInput = null;
+        byte[]? rentedPlain = null;
+        try
+        {
+            int length;
+            if (stream.CanSeek && stream.Length > 0)
+            {
+                length = (int)(stream.Length - stream.Position);
+                rentedInput = ArrayPool<byte>.Shared.Rent(length);
+                await stream.ReadExactlyAsync(rentedInput.AsMemory(0, length), cancellationToken);
+            }
+            else
+            {
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms, cancellationToken);
+                length = (int)ms.Length;
+                rentedInput = ArrayPool<byte>.Shared.Rent(length);
+                ms.GetBuffer().AsSpan(0, length).CopyTo(rentedInput);
+            }
 
-        return TryDecodeUtf8Json(DecryptFirstStage(data), out var text) 
-            ? JsonSerializer.Deserialize<VfsIndex>(text) 
-            : throw new Exception("Failed to parse index JSON");
+            if (length == 0)
+                throw new ArgumentException("Input json data is empty.", nameof(stream));
+
+            var trimmed = TrimAsciiWhitespace(rentedInput.AsSpan(0, length));
+            if (trimmed.IsEmpty)
+                throw new ArgumentException("Input json data is empty.", nameof(stream));
+
+            // Attempt Base64 decode into rentedPlain (which is also used as scratch)
+            rentedPlain = ArrayPool<byte>.Shared.Rent(Math.Max(length, Base64.GetMaxDecodedFromUtf8Length(trimmed.Length)));
+
+            ReadOnlySpan<byte> decoded;
+            Span<byte> output;
+            if (Base64.DecodeFromUtf8(trimmed, rentedPlain, out _, out var bytesWritten) == OperationStatus.Done)
+            {
+                // Decoded bytes are in rentedPlain[..bytesWritten]; reuse rentedInput as output buffer
+                decoded = rentedPlain.AsSpan(0, bytesWritten);
+                output = rentedInput.AsSpan(0, bytesWritten);
+            }
+            else
+            {
+                // Raw bytes were not Base64
+                decoded = rentedInput.AsSpan(0, length);
+                output = rentedPlain.AsSpan(0, length);
+            }
+
+            Deobfuscate(decoded, output, IndexMasterKeyUtf8);
+            if (!LooksLikeJson(output))
+            {
+                Deobfuscate(decoded, output, LegacyMasterKeyUtf8);
+                if (!LooksLikeJson(output))
+                {
+                    Deobfuscate(decoded, output, IndexMasterKeyUtf8);
+                }
+            }
+
+            return JsonSerializer.Deserialize<VfsIndex>(output);
+        }
+        finally
+        {
+            if (rentedInput is not null) ArrayPool<byte>.Shared.Return(rentedInput);
+            if (rentedPlain is not null) ArrayPool<byte>.Shared.Return(rentedPlain);
+        }
     }
 }

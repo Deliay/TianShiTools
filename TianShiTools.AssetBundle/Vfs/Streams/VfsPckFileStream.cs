@@ -18,8 +18,15 @@ public class VfsPckFileStream : Stream
 
     protected override void Dispose(bool disposing)
     {
-        _underlyingStream.Dispose();
+        if (disposing)
+            _underlyingStream.Dispose();
         base.Dispose(disposing);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await _underlyingStream.DisposeAsync().ConfigureAwait(false);
+        await base.DisposeAsync().ConfigureAwait(false);
     }
 
     public override void Flush()
@@ -27,15 +34,39 @@ public class VfsPckFileStream : Stream
         throw new NotImplementedException();
     }
 
-    public override int Read(byte[] buffer, int offset, int count)
+    public override int Read(byte[] buffer, int offset, int count) =>
+        Read(buffer.AsSpan(offset, count));
+
+    public override int Read(Span<byte> buffer)
     {
-        var safeCount = Math.Min((int)(Length - Position), count);
-        long pos = Position;
-        int bytesRead = _underlyingStream.Read(buffer, offset, safeCount);
+        var remaining = Length - Position;
+        if (remaining <= 0 || buffer.IsEmpty)
+            return 0;
+
+        var safeCount = (int)Math.Min(remaining, buffer.Length);
+        var pos = Position;
+        var bytesRead = _underlyingStream.Read(buffer[..safeCount]);
         if (bytesRead > 0 && _decrypt)
-            PckParser.DecipherInplace(buffer.AsSpan(offset, bytesRead), (uint)_pckFileEntry.FileId, (int)pos);
+            PckParser.DecipherInplace(buffer[..bytesRead], (uint)_pckFileEntry.FileId, (int)pos);
         return bytesRead;
     }
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        var remaining = Length - Position;
+        if (remaining <= 0 || buffer.IsEmpty)
+            return 0;
+
+        var safeCount = (int)Math.Min(remaining, buffer.Length);
+        var pos = Position;
+        var bytesRead = await _underlyingStream.ReadAsync(buffer[..safeCount], cancellationToken).ConfigureAwait(false);
+        if (bytesRead > 0 && _decrypt)
+            PckParser.DecipherInplace(buffer.Span[..bytesRead], (uint)_pckFileEntry.FileId, (int)pos);
+        return bytesRead;
+    }
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
     public override long Seek(long offset, SeekOrigin origin)
     {
@@ -47,12 +78,13 @@ public class VfsPckFileStream : Stream
             _ => throw new ArgumentOutOfRangeException(nameof(origin))
         };
 
-        if (realOffset < 0 || realOffset > Length || realOffset > Length)
+        if (realOffset < 0 || realOffset > Length)
             throw new ArgumentOutOfRangeException(nameof(offset));
-        
+
         if (realOffset == Position) return Position;
-        
-        return _underlyingStream.Seek(_pckFileEntry.Offset + realOffset, SeekOrigin.Begin);
+
+        _underlyingStream.Seek(_pckFileEntry.Offset + realOffset, SeekOrigin.Begin);
+        return realOffset;
     }
 
     public override void SetLength(long value)
@@ -69,9 +101,9 @@ public class VfsPckFileStream : Stream
     public override bool CanSeek => _underlyingStream.CanSeek;
     public override bool CanWrite => false;
     public override long Length => _pckFileEntry.Size;
-    public override long Position 
-    { 
-        get => _underlyingStream.Position - _pckFileEntry.Offset; 
-        set => _underlyingStream.Position = _pckFileEntry.Offset + value; 
+    public override long Position
+    {
+        get => _underlyingStream.Position - _pckFileEntry.Offset;
+        set => _underlyingStream.Position = _pckFileEntry.Offset + value;
     }
 }

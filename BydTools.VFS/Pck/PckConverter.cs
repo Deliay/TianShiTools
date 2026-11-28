@@ -25,16 +25,30 @@ public class PckConverter
 
     /// <summary>
     /// Extracts and converts audio files from a PCK archive.
-    /// <list type="bullet">
-    ///   <item><b>raw</b> — extract WEM/BNK/PLG without conversion.</item>
-    ///   <item><b>wav</b> — convert WEM to WAV via vgmstream; failures kept as WEM.</item>
-    /// </list>
     /// </summary>
     public void ExtractAndConvert(
         string pckPath,
         string outputDir,
         string mode = "wav",
         PckMapper? mapper = null
+    )
+    {
+        ExtractAndConvertAsync(pckPath, outputDir, mode, mapper).GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Asynchronously extracts and converts audio files from a PCK archive.
+    /// <list type="bullet">
+    ///   <item><b>raw</b> — extract WEM/BNK/PLG without conversion.</item>
+    ///   <item><b>wav</b> — convert WEM to WAV via vgmstream; failures kept as WEM.</item>
+    /// </list>
+    /// </summary>
+    public async Task ExtractAndConvertAsync(
+        string pckPath,
+        string outputDir,
+        string mode = "wav",
+        PckMapper? mapper = null,
+        CancellationToken cancellationToken = default
     )
     {
         if (!File.Exists(pckPath))
@@ -55,31 +69,43 @@ public class PckConverter
 
         if (normalizedMode == "raw")
         {
-            _extractor.ExtractFiles(pckPath, outputDir, mapper);
+            await _extractor.ExtractFiles(pckPath, outputDir, mapper, cancellationToken: cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        ConvertToWav(pckPath, outputDir, mapper);
+        await ConvertToWavAsync(pckPath, outputDir, mapper, cancellationToken).ConfigureAwait(false);
     }
 
-    private async ValueTask ConvertToWav(string pckPath, string outputDir, PckMapper? mapper)
+    private async ValueTask ConvertToWavAsync(
+        string pckPath,
+        string outputDir,
+        PckMapper? mapper,
+        CancellationToken cancellationToken
+    )
     {
         string tempDir = Path.Combine(outputDir, ".pck_extract");
         Directory.CreateDirectory(tempDir);
 
         try
         {
-            using var fileStream = File.OpenRead(pckPath);
+            await using var fileStream = new FileStream(
+                pckPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 64 * 1024,
+                FileOptions.Asynchronous
+            );
             var parser = new PckParser(fileStream);
-            var content = await parser.ParseAsync();
-
+            var content = await parser.ParseAsync(cancellationToken).ConfigureAwait(false);
 
             var wemJobs = new List<ConvertJob>();
             var plgJobs = new List<CopyJob>();
 
             foreach (var entry in content.Entries)
             {
-                byte[] fileData = parser.GetFileData(entry);
+                cancellationToken.ThrowIfCancellationRequested();
+                byte[] fileData = await parser.GetFileDataAsync(entry, cancellationToken).ConfigureAwait(false);
                 if (fileData.Length < 4)
                     continue;
 
@@ -87,20 +113,20 @@ public class PckConverter
 
                 if (magic.SequenceEqual("BKHD"u8))
                 {
-                    CollectBnkWems(fileData, entry, tempDir, mapper, wemJobs);
+                    await CollectBnkWemsAsync(fileData, entry, tempDir, mapper, wemJobs, cancellationToken).ConfigureAwait(false);
                 }
                 else if (magic.SequenceEqual("RIFF"u8) || magic.SequenceEqual("RIFX"u8))
                 {
                     string key = entry.FileId.ToString();
                     string tempPath = Path.Combine(tempDir, $"{key}.wem");
-                    File.WriteAllBytes(tempPath, fileData);
+                    await File.WriteAllBytesAsync(tempPath, fileData, cancellationToken).ConfigureAwait(false);
 
                     WemCodec codec = WemFormatReader.DetectCodec(fileData);
                     string outName = PckExtractor.ResolveOutputName(
                         entry.FileId,
                         mapper,
                         ".wav",
-                        content.Languages,
+                        content,
                         entry.LanguageId
                     );
                     wemJobs.Add(new ConvertJob(tempPath, outName, codec));
@@ -109,13 +135,13 @@ public class PckConverter
                 {
                     string key = entry.FileId.ToString();
                     string tempPath = Path.Combine(tempDir, $"{key}.plg");
-                    File.WriteAllBytes(tempPath, fileData);
+                    await File.WriteAllBytesAsync(tempPath, fileData, cancellationToken).ConfigureAwait(false);
 
                     string outName = PckExtractor.ResolveOutputName(
                         entry.FileId,
                         mapper,
                         ".plg",
-                        content.Languages,
+                        content,
                         entry.LanguageId
                     );
                     plgJobs.Add(new CopyJob(tempPath, outName));
@@ -124,36 +150,40 @@ public class PckConverter
 
             _logger.Info($"Found {wemJobs.Count} WEM, {plgJobs.Count} PLG files");
 
-            var codecGroups = wemJobs.GroupBy(j => j.Codec).OrderByDescending(g => g.Count());
-            foreach (var g in codecGroups)
-                _logger.Verbose($"  {WemFormatReader.GetCodecName(g.Key)}: {g.Count()}");
+            if (_logger.IsVerboseEnabled)
+            {
+                var codecGroups = wemJobs.GroupBy(j => j.Codec).OrderByDescending(g => g.Count());
+                foreach (var g in codecGroups)
+                    _logger.Verbose($"  {WemFormatReader.GetCodecName(g.Key)}: {g.Count()}");
 
-            if (wemJobs.Count > 0)
-                _logger.Verbose("Converting WEM to WAV...");
+                if (wemJobs.Count > 0)
+                    _logger.Verbose("Converting WEM to WAV...");
+            }
 
             int converted = 0,
-                failed = 0;
-            int done = 0;
+                failed = 0,
+                done = 0,
+                lastPercent = -1;
             int total = wemJobs.Count;
-            int lastPercent = -1;
 
-            Parallel.ForEach(
+            await Parallel.ForEachAsync(
                 wemJobs,
                 new ParallelOptions
                 {
                     MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount),
+                    CancellationToken = cancellationToken,
                 },
-                job =>
+                async (job, ct) =>
                 {
                     string finalPath = Path.Combine(outputDir, job.OutputName);
                     EnsureDirectory(finalPath);
 
                     try
                     {
-                        _wemConverter.Convert(job.TempPath, finalPath);
+                        await _wemConverter.ConvertAsync(job.TempPath, finalPath, ct).ConfigureAwait(false);
                         Interlocked.Increment(ref converted);
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         string wemFallback = Path.ChangeExtension(finalPath, ".wem");
                         EnsureDirectory(wemFallback);
@@ -163,28 +193,31 @@ public class PckConverter
                         }
                         catch { }
 
-                        _logger.Verbose(
-                            $"[{WemFormatReader.GetCodecName(job.Codec)}] "
-                                + $"{Path.GetFileName(job.TempPath)}: {ex.Message}"
-                        );
+                        if (_logger.IsVerboseEnabled)
+                        {
+                            _logger.Verbose(
+                                $"[{WemFormatReader.GetCodecName(job.Codec)}] "
+                                    + $"{Path.GetFileName(job.TempPath)}: {ex.Message}"
+                            );
+                        }
                         Interlocked.Increment(ref failed);
                     }
 
                     int current = Interlocked.Increment(ref done);
                     int percent = current * 100 / total;
-                    if (percent != lastPercent && percent % 10 == 0)
+                    if (percent % 10 == 0 && Interlocked.Exchange(ref lastPercent, percent) != percent)
                     {
-                        lastPercent = percent;
                         _logger.Verbose($"  Progress: {current}/{total} ({percent}%)");
                     }
                 }
-            );
+            ).ConfigureAwait(false);
 
             if (plgJobs.Count > 0)
             {
                 _logger.Info("Copying PLG files...");
                 foreach (var job in plgJobs)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     string finalPath = Path.Combine(outputDir, job.OutputName);
                     EnsureDirectory(finalPath);
                     File.Copy(job.TempPath, finalPath, overwrite: true);
@@ -195,16 +228,17 @@ public class PckConverter
         }
         finally
         {
-            CleanupTempDir(tempDir);
+            await CleanupTempDirAsync(tempDir).ConfigureAwait(false);
         }
     }
 
-    private static void CollectBnkWems(
+    private static async ValueTask CollectBnkWemsAsync(
         byte[] bnkData,
         PckFileEntry bankEntry,
         string tempDir,
         PckMapper? mapper,
-        List<ConvertJob> wemJobs
+        List<ConvertJob> wemJobs,
+        CancellationToken cancellationToken
     )
     {
         var wemEntries = BnkParser.Parse(bnkData);
@@ -214,8 +248,21 @@ public class PckConverter
             string key = $"{bankEntry.FileId}_{wem.Id}";
             string tempPath = Path.Combine(tempDir, $"{key}.wem");
 
-            using var fs = File.Create(tempPath);
-            fs.Write(bnkData, (int)wem.Offset, (int)wem.Size);
+            await using (
+                var fs = new FileStream(
+                    tempPath,
+                    FileMode.Create,
+                    FileAccess.Write,
+                    FileShare.None,
+                    bufferSize: 4096,
+                    FileOptions.Asynchronous
+                )
+            )
+            {
+                await fs
+                    .WriteAsync(bnkData.AsMemory((int)wem.Offset, (int)wem.Size), cancellationToken)
+                    .ConfigureAwait(false);
+            }
 
             WemCodec codec = WemCodec.Unknown;
             if (wem.Size >= 22)
@@ -231,7 +278,7 @@ public class PckConverter
         }
     }
 
-    private static void CleanupTempDir(string tempDir)
+    private static async ValueTask CleanupTempDirAsync(string tempDir)
     {
         if (!Directory.Exists(tempDir))
             return;
@@ -245,7 +292,7 @@ public class PckConverter
             }
             catch (IOException) when (attempt < 2)
             {
-                Thread.Sleep(500);
+                await Task.Delay(500).ConfigureAwait(false);
             }
             catch
             {
@@ -275,7 +322,7 @@ public class PckConverter
             Directory.CreateDirectory(dir);
     }
 
-    private record ConvertJob(string TempPath, string OutputName, WemCodec Codec);
+    private readonly record struct ConvertJob(string TempPath, string OutputName, WemCodec Codec);
 
-    private record CopyJob(string TempPath, string OutputName);
+    private readonly record struct CopyJob(string TempPath, string OutputName);
 }

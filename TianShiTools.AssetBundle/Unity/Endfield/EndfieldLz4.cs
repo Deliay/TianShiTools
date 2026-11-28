@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace TianShiTools.AssetBundle.Unity.Endfield;
 
 /// <summary>
@@ -14,6 +16,16 @@ public static class EndfieldLz4
             throw new InvalidDataException($"Endfield LZ4 block exceeds output limit: {uncompressedSize}");
 
         var output = new byte[uncompressedSize];
+        Decompress(data, output);
+        return output;
+    }
+
+    public static void Decompress(ReadOnlySpan<byte> data, Span<byte> output)
+    {
+        var uncompressedSize = output.Length;
+        if (uncompressedSize > MaxOutputSize)
+            throw new InvalidDataException($"Endfield LZ4 block exceeds output limit: {uncompressedSize}");
+
         var pos = 0;
         var outPos = 0;
         var dataSize = data.Length;
@@ -25,7 +37,7 @@ public static class EndfieldLz4
             if (pos + literal > dataSize || outPos + literal > uncompressedSize)
                 throw new InvalidDataException("Invalid Endfield LZ4 literal range");
 
-            data.Slice(pos, literal).CopyTo(output.AsSpan(outPos, literal));
+            data.Slice(pos, literal).CopyTo(output.Slice(outPos, literal));
             pos += literal;
             outPos += literal;
 
@@ -45,30 +57,33 @@ public static class EndfieldLz4
             var start = outPos - back;
             if (match <= back)
             {
-                Buffer.BlockCopy(output, start, output, outPos, match);
-                outPos += match;
+                output.Slice(start, match).CopyTo(output.Slice(outPos, match));
+            }
+            else if (back == 1)
+            {
+                output.Slice(outPos, match).Fill(output[start]);
             }
             else
             {
-                // Repeating overlap copy
-                var copied = 0;
+                // Doubling overlap copy: O(log(match / back)) Span copies
+                output.Slice(start, back).CopyTo(output.Slice(outPos, back));
+                var copied = back;
                 while (copied < match)
                 {
-                    var chunk = Math.Min(back, match - copied);
-                    Buffer.BlockCopy(output, start, output, outPos + copied, chunk);
+                    var chunk = Math.Min(copied, match - copied);
+                    output.Slice(outPos, chunk).CopyTo(output.Slice(outPos + copied, chunk));
                     copied += chunk;
                 }
-
-                outPos += match;
             }
+
+            outPos += match;
         }
 
         if (outPos != uncompressedSize || pos != dataSize)
             throw new InvalidDataException($"Endfield LZ4 size mismatch: decoded {outPos}/{uncompressedSize}, consumed {pos}/{dataSize}");
-
-        return output;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int ReadLength(ReadOnlySpan<byte> data, ref int pos, int value)
     {
         if (value == 15)

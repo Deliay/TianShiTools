@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace TianShiTools.AssetBundle.Unity;
@@ -31,6 +33,16 @@ public sealed class EndianBinaryReader : IDisposable
     }
 
     public long Length => _stream.Length;
+
+    public void Skip(long count)
+    {
+        if (count < 0)
+            throw new ArgumentOutOfRangeException(nameof(count));
+        if (count == 0)
+            return;
+
+        _stream.Position += count;
+    }
 
     public byte ReadByte()
     {
@@ -130,16 +142,64 @@ public sealed class EndianBinaryReader : IDisposable
 
     public string ReadStringToNull(int maxLength = 32768)
     {
-        var bytes = new List<byte>(64);
-        while (bytes.Count < maxLength)
+        Span<byte> stackBuf = stackalloc byte[256];
+        byte[]? rented = null;
+        var count = 0;
+
+        try
+        {
+            while (count < maxLength)
+            {
+                var b = _stream.ReadByte();
+                if (b <= 0)
+                    break;
+
+                if (rented is null)
+                {
+                    if (count < stackBuf.Length)
+                    {
+                        stackBuf[count++] = (byte)b;
+                        continue;
+                    }
+
+                    rented = ArrayPool<byte>.Shared.Rent(Math.Min(maxLength, 512));
+                    stackBuf.CopyTo(rented);
+                }
+                else if (count == rented.Length)
+                {
+                    var next = ArrayPool<byte>.Shared.Rent(Math.Min(maxLength, rented.Length * 2));
+                    rented.AsSpan(0, count).CopyTo(next);
+                    ArrayPool<byte>.Shared.Return(rented);
+                    rented = next;
+                }
+
+                rented[count++] = (byte)b;
+            }
+
+            if (count == 0)
+                return string.Empty;
+
+            return rented is null
+                ? Encoding.UTF8.GetString(stackBuf[..count])
+                : Encoding.UTF8.GetString(rented.AsSpan(0, count));
+        }
+        finally
+        {
+            if (rented is not null)
+                ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    public void SkipStringToNull(int maxLength = 32768)
+    {
+        var count = 0;
+        while (count < maxLength)
         {
             var b = _stream.ReadByte();
             if (b <= 0)
                 break;
-            bytes.Add((byte)b);
+            count++;
         }
-
-        return Encoding.UTF8.GetString(bytes.ToArray());
     }
 
     public string ReadAlignedString()
@@ -150,9 +210,42 @@ public sealed class EndianBinaryReader : IDisposable
         if (length == 0)
             return string.Empty;
 
-        var data = ReadBytes(length);
+        string result;
+        if (length <= 512)
+        {
+            Span<byte> buf = stackalloc byte[length];
+            _stream.ReadExactly(buf);
+            result = Encoding.UTF8.GetString(buf);
+        }
+        else
+        {
+            var rented = ArrayPool<byte>.Shared.Rent(length);
+            try
+            {
+                var span = rented.AsSpan(0, length);
+                _stream.ReadExactly(span);
+                result = Encoding.UTF8.GetString(span);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
+
         AlignStream(4);
-        return Encoding.UTF8.GetString(data);
+        return result;
+    }
+
+    public void SkipAlignedString()
+    {
+        var length = ReadInt32();
+        if (length < 0)
+            throw new InvalidDataException($"Negative string length: {length}");
+        if (length == 0)
+            return;
+
+        Skip(length);
+        AlignStream(4);
     }
 
     public byte[] ReadByteArray()
@@ -163,15 +256,38 @@ public sealed class EndianBinaryReader : IDisposable
         return ReadBytes(length);
     }
 
+    public void SkipByteArray()
+    {
+        var length = ReadInt32();
+        if (length < 0)
+            throw new InvalidDataException($"Negative byte array length: {length}");
+        Skip(length);
+    }
+
     public int[] ReadInt32Array()
     {
         var count = ReadInt32();
         if (count < 0)
             throw new InvalidDataException($"Negative array length: {count}");
+        if (count == 0)
+            return [];
+
         var result = new int[count];
-        for (var i = 0; i < count; i++)
-            result[i] = ReadInt32();
+        _stream.ReadExactly(MemoryMarshal.AsBytes(result.AsSpan()));
+        if (IsBigEndian == BitConverter.IsLittleEndian)
+        {
+            BinaryPrimitives.ReverseEndianness(result, result);
+        }
+
         return result;
+    }
+
+    public void SkipInt32Array()
+    {
+        var count = ReadInt32();
+        if (count < 0)
+            throw new InvalidDataException($"Negative array length: {count}");
+        Skip((long)count * sizeof(int));
     }
 
     public void AlignStream(int alignment = 4)

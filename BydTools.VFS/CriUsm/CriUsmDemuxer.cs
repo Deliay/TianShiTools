@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 
 namespace BydTools.VFS.CriUsm;
@@ -8,130 +9,30 @@ namespace BydTools.VFS.CriUsm;
 /// </summary>
 public static class CriUsmDemuxer
 {
-    private static readonly byte[] CRID_SIG = "CRID"u8.ToArray();
-    private static readonly byte[] SFV_SIG = "@SFV"u8.ToArray();
-    private static readonly byte[] SFA_SIG = "@SFA"u8.ToArray();
-    private static readonly byte[] SBT_SIG = "@SBT"u8.ToArray();
-    private static readonly byte[] CUE_SIG = "@CUE"u8.ToArray();
-    private static readonly byte[] ALP_SIG = "@ALP"u8.ToArray();
+    private static ReadOnlySpan<byte> CRID_SIG => "CRID"u8;
+    private static ReadOnlySpan<byte> SFV_SIG => "@SFV"u8;
+    private static ReadOnlySpan<byte> SFA_SIG => "@SFA"u8;
+    private static ReadOnlySpan<byte> SBT_SIG => "@SBT"u8;
+    private static ReadOnlySpan<byte> CUE_SIG => "@CUE"u8;
+    private static ReadOnlySpan<byte> ALP_SIG => "@ALP"u8;
 
-    private static readonly byte[] HEADER_END_MARKER =
-    [
-        0x23,
-        0x48,
-        0x45,
-        0x41,
-        0x44,
-        0x45,
-        0x52,
-        0x20,
-        0x45,
-        0x4E,
-        0x44,
-        0x20,
-        0x20,
-        0x20,
-        0x20,
-        0x20,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x00,
-    ];
+    private static ReadOnlySpan<byte> HEADER_END_MARKER =>
+        "#HEADER END     ===============\0"u8;
 
-    private static readonly byte[] METADATA_END_MARKER =
-    [
-        0x23,
-        0x4D,
-        0x45,
-        0x54,
-        0x41,
-        0x44,
-        0x41,
-        0x54,
-        0x41,
-        0x20,
-        0x45,
-        0x4E,
-        0x44,
-        0x20,
-        0x20,
-        0x20,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x00,
-    ];
+    private static ReadOnlySpan<byte> METADATA_END_MARKER =>
+        "#METADATA END   ===============\0"u8;
 
-    private static readonly byte[] CONTENTS_END_MARKER =
-    [
-        0x23,
-        0x43,
-        0x4F,
-        0x4E,
-        0x54,
-        0x45,
-        0x4E,
-        0x54,
-        0x53,
-        0x20,
-        0x45,
-        0x4E,
-        0x44,
-        0x20,
-        0x20,
-        0x20,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x3D,
-        0x00,
-    ];
+    private static ReadOnlySpan<byte> CONTENTS_END_MARKER =>
+        "#CONTENTS END   ===============\0"u8;
 
-    private static readonly byte[] AIXF_SIG = "AIXF"u8.ToArray();
-    private static readonly byte[] HCA_SIG = [0x48, 0x43, 0x41, 0x00];
+    private static ReadOnlySpan<byte> AIXF_SIG => "AIXF"u8;
+    private static ReadOnlySpan<byte> HCA_SIG => "HCA\0"u8;
 
     private const int SEARCH_BUFFER_SIZE = 71680;
 
     /// <summary>
     /// Demultiplexes USM data into separate video (.m2v) and audio (.adx/.hca/.aix) files.
     /// </summary>
-    /// <returns>Paths of all output files, or empty array on failure.</returns>
     public static string[] Demux(byte[] usmData, string outputBasePath)
     {
         using var stream = new MemoryStream(usmData, writable: false);
@@ -139,43 +40,98 @@ public static class CriUsmDemuxer
     }
 
     /// <summary>
+    /// Asynchronously demultiplexes USM data into separate video and audio files.
+    /// </summary>
+    public static async ValueTask<string[]> DemuxAsync(
+        byte[] usmData,
+        string outputBasePath,
+        CancellationToken cancellationToken = default
+    )
+    {
+        using var stream = new MemoryStream(usmData, writable: false);
+        return await DemuxAsync(stream, outputBasePath, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Demultiplexes a USM stream into separate video (.m2v) and audio (.adx/.hca/.aix) files.
     /// </summary>
     public static string[] Demux(Stream stream, string outputBasePath)
     {
+        var streamWriters = CollectStreams(stream);
+        if (streamWriters is null)
+            return [];
+
+        try
+        {
+            return FinalizeStreams(streamWriters, outputBasePath);
+        }
+        finally
+        {
+            foreach (var ms in streamWriters.Values)
+                ms.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Asynchronously demultiplexes a USM stream into separate video (.m2v) and audio (.adx/.hca/.aix) files.
+    /// </summary>
+    public static async ValueTask<string[]> DemuxAsync(
+        Stream stream,
+        string outputBasePath,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var streamWriters = CollectStreams(stream);
+        if (streamWriters is null)
+            return [];
+
+        try
+        {
+            return await FinalizeStreamsAsync(streamWriters, outputBasePath, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            foreach (var ms in streamWriters.Values)
+                ms.Dispose();
+        }
+    }
+
+    private static Dictionary<uint, MemoryStream>? CollectStreams(Stream stream)
+    {
         long fileSize = stream.Length;
         long currentOffset = FindPattern(stream, 0, CRID_SIG);
         if (currentOffset < 0)
-            return [];
+            return null;
 
         var streamWriters = new Dictionary<uint, MemoryStream>();
-        Span<byte> blockId = stackalloc byte[4];
-        Span<byte> sizeField = stackalloc byte[4];
+        Span<byte> headerBuf = stackalloc byte[13];
+        byte[] payloadBuf = ArrayPool<byte>.Shared.Rent(64 * 1024);
 
         try
         {
             while (currentOffset < fileSize)
             {
                 stream.Position = currentOffset;
-                if (stream.Read(blockId) < 4)
+                int headerRead = stream.Read(headerBuf[..8]);
+                if (headerRead < 8)
                     break;
 
-                uint blockIdVal = BitConverter.ToUInt32(blockId);
-
+                ReadOnlySpan<byte> blockId = headerBuf[..4];
                 if (!IsKnownPacket(blockId))
                     break;
 
-                stream.Position = currentOffset + 4;
-                if (stream.Read(sizeField) < 4)
-                    break;
-                uint blockSize = BinaryPrimitives.ReadUInt32BigEndian(sizeField);
+                uint blockIdVal = BitConverter.ToUInt32(blockId);
+                uint blockSize = BinaryPrimitives.ReadUInt32BigEndian(headerBuf.Slice(4, 4));
 
                 bool isAudio = blockId.SequenceEqual(SFA_SIG);
                 bool isVideo = blockId.SequenceEqual(SFV_SIG);
 
                 if (isAudio || isVideo)
                 {
-                    byte streamId = isAudio ? ReadByte(stream, currentOffset + 0xC) : (byte)0;
+                    int extraToRead = isAudio ? 5 : 4;
+                    stream.ReadExactly(headerBuf.Slice(8, extraToRead));
+
+                    byte streamId = isAudio ? headerBuf[0xC] : (byte)0;
                     uint streamKey = (uint)(streamId | blockIdVal);
 
                     if (!streamWriters.TryGetValue(streamKey, out var ms))
@@ -184,30 +140,80 @@ public static class CriUsmDemuxer
                         streamWriters[streamKey] = ms;
                     }
 
-                    int headerSkip = ReadUInt16BE(stream, currentOffset + 8);
-                    int footerSkip = ReadUInt16BE(stream, currentOffset + 0xA);
+                    int headerSkip = BinaryPrimitives.ReadUInt16BigEndian(headerBuf.Slice(8, 2));
+                    int footerSkip = BinaryPrimitives.ReadUInt16BigEndian(headerBuf.Slice(10, 2));
                     int cutSize = (int)(blockSize - headerSkip - footerSkip);
 
                     if (cutSize > 0)
                     {
+                        if (cutSize > payloadBuf.Length)
+                        {
+                            ArrayPool<byte>.Shared.Return(payloadBuf);
+                            payloadBuf = ArrayPool<byte>.Shared.Rent(cutSize);
+                        }
+
                         long dataStart = currentOffset + 8 + headerSkip;
                         stream.Position = dataStart;
-                        var payload = GC.AllocateUninitializedArray<byte>(cutSize);
-                        stream.ReadExactly(payload);
-                        ms.Write(payload);
+                        stream.ReadExactly(payloadBuf, 0, cutSize);
+                        ms.Write(payloadBuf, 0, cutSize);
                     }
                 }
 
                 currentOffset += 8 + blockSize;
             }
 
-            return FinalizeStreams(streamWriters, outputBasePath);
+            return streamWriters;
         }
-        finally
+        catch
         {
             foreach (var ms in streamWriters.Values)
                 ms.Dispose();
+            throw;
         }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(payloadBuf);
+        }
+    }
+
+    private static bool TryLocateStreamPayload(
+        MemoryStream ms,
+        out ReadOnlyMemory<byte> payload,
+        out int dataStart
+    )
+    {
+        ReadOnlySpan<byte> buf = ms.GetBuffer().AsSpan(0, (int)ms.Length);
+
+        int headerEndOff = buf.IndexOf(HEADER_END_MARKER);
+        int metadataEndOff = buf.IndexOf(METADATA_END_MARKER);
+
+        if (headerEndOff >= 0 || metadataEndOff >= 0)
+        {
+            int furthest = Math.Max(headerEndOff, metadataEndOff);
+            dataStart = furthest + METADATA_END_MARKER.Length;
+        }
+        else
+        {
+            dataStart = 0;
+        }
+
+        if (dataStart >= buf.Length)
+        {
+            payload = default;
+            return false;
+        }
+
+        int relContentEnd = buf[dataStart..].IndexOf(CONTENTS_END_MARKER);
+        int dataLength = relContentEnd > 0 ? relContentEnd : buf.Length - dataStart;
+
+        if (dataLength <= 0)
+        {
+            payload = default;
+            return false;
+        }
+
+        payload = ms.GetBuffer().AsMemory(dataStart, dataLength);
+        return true;
     }
 
     private static string[] FinalizeStreams(
@@ -222,58 +228,52 @@ public static class CriUsmDemuxer
 
         foreach (var (streamKey, ms) in streams)
         {
-            ms.Position = 0;
-
-            long headerEndOff = FindPattern(ms, 0, HEADER_END_MARKER);
-            long metadataEndOff = FindPattern(ms, 0, METADATA_END_MARKER);
-
-            long dataStart;
-            if (headerEndOff >= 0 || metadataEndOff >= 0)
-            {
-                long furthest = Math.Max(headerEndOff, metadataEndOff);
-                dataStart = furthest + METADATA_END_MARKER.Length;
-            }
-            else
-            {
-                dataStart = 0;
-            }
-
-            long contentEndOff = FindPattern(ms, dataStart, CONTENTS_END_MARKER);
-            long dataLength =
-                contentEndOff > dataStart ? contentEndOff - dataStart : ms.Length - dataStart;
-
-            if (dataLength <= 0)
+            if (!TryLocateStreamPayload(ms, out var payload, out _))
                 continue;
 
             bool isAudio = IsAudioStreamKey(streamKey);
-            string ext;
-            if (isAudio)
-            {
-                byte[] sig = new byte[4];
-                ms.Position = dataStart;
-                ms.ReadExactly(sig);
-                ext = DetectAudioExtension(sig);
-            }
-            else
-            {
-                ext = ".m2v";
-            }
-
+            string ext = isAudio ? DetectAudioExtension(payload.Span) : ".m2v";
             string outputPath = GetUniqueOutputPath(outputBasePath, ext);
 
             using var fs = File.Create(outputPath);
-            ms.Position = dataStart;
-            var buffer = GC.AllocateUninitializedArray<byte>(64 * 1024);
-            long remaining = dataLength;
-            while (remaining > 0)
-            {
-                int toRead = (int)Math.Min(remaining, buffer.Length);
-                int read = ms.Read(buffer, 0, toRead);
-                if (read == 0)
-                    break;
-                fs.Write(buffer, 0, read);
-                remaining -= read;
-            }
+            fs.Write(payload.Span);
+
+            outputFiles.Add(outputPath);
+        }
+
+        return outputFiles.ToArray();
+    }
+
+    private static async ValueTask<string[]> FinalizeStreamsAsync(
+        Dictionary<uint, MemoryStream> streams,
+        string outputBasePath,
+        CancellationToken cancellationToken
+    )
+    {
+        var outputFiles = new List<string>(streams.Count);
+        var outputDir = Path.GetDirectoryName(outputBasePath);
+        if (!string.IsNullOrEmpty(outputDir) && !Directory.Exists(outputDir))
+            Directory.CreateDirectory(outputDir);
+
+        foreach (var (streamKey, ms) in streams)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!TryLocateStreamPayload(ms, out var payload, out _))
+                continue;
+
+            bool isAudio = IsAudioStreamKey(streamKey);
+            string ext = isAudio ? DetectAudioExtension(payload.Span) : ".m2v";
+            string outputPath = GetUniqueOutputPath(outputBasePath, ext);
+
+            await using var fs = new FileStream(
+                outputPath,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 64 * 1024,
+                FileOptions.Asynchronous
+            );
+            await fs.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
 
             outputFiles.Add(outputPath);
         }
@@ -294,21 +294,6 @@ public static class CriUsmDemuxer
         Span<byte> blockBytes = stackalloc byte[4];
         BitConverter.TryWriteBytes(blockBytes, streamKey & 0xFFFFFFF0);
         return blockBytes.SequenceEqual(SFA_SIG);
-    }
-
-    private static byte ReadByte(Stream stream, long offset)
-    {
-        stream.Position = offset;
-        int b = stream.ReadByte();
-        return b < 0 ? (byte)0 : (byte)b;
-    }
-
-    private static int ReadUInt16BE(Stream stream, long offset)
-    {
-        Span<byte> buf = stackalloc byte[2];
-        stream.Position = offset;
-        stream.ReadExactly(buf);
-        return BinaryPrimitives.ReadUInt16BigEndian(buf);
     }
 
     private static string DetectAudioExtension(ReadOnlySpan<byte> signature)
@@ -342,25 +327,38 @@ public static class CriUsmDemuxer
 
     internal static long FindPattern(Stream stream, long startOffset, ReadOnlySpan<byte> pattern)
     {
-        var buffer = GC.AllocateUninitializedArray<byte>(SEARCH_BUFFER_SIZE);
-        long absoluteOffset = startOffset;
-
-        while (absoluteOffset < stream.Length)
+        if (stream is MemoryStream ms && ms.TryGetBuffer(out var seg))
         {
-            stream.Position = absoluteOffset;
-            int bytesRead = stream.Read(buffer, 0, buffer.Length);
-            if (bytesRead < pattern.Length)
-                break;
-
-            for (int i = 0; i <= bytesRead - pattern.Length; i++)
-            {
-                if (buffer.AsSpan(i, pattern.Length).SequenceEqual(pattern))
-                    return absoluteOffset + i;
-            }
-
-            absoluteOffset += bytesRead - pattern.Length + 1;
+            if (startOffset >= seg.Count)
+                return -1;
+            int idx = seg.AsSpan((int)startOffset).IndexOf(pattern);
+            return idx >= 0 ? startOffset + idx : -1;
         }
 
-        return -1;
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(SEARCH_BUFFER_SIZE);
+        try
+        {
+            long absoluteOffset = startOffset;
+
+            while (absoluteOffset < stream.Length)
+            {
+                stream.Position = absoluteOffset;
+                int bytesRead = stream.Read(buffer, 0, SEARCH_BUFFER_SIZE);
+                if (bytesRead < pattern.Length)
+                    break;
+
+                int idx = buffer.AsSpan(0, bytesRead).IndexOf(pattern);
+                if (idx >= 0)
+                    return absoluteOffset + idx;
+
+                absoluteOffset += bytesRead - pattern.Length + 1;
+            }
+
+            return -1;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 }

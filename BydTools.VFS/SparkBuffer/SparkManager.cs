@@ -28,6 +28,10 @@ namespace BydTools.VFS.SparkBuffer
 
         public EnumType EnumTypeFromHash(int hash) => enumTypeMap[hash];
 
+        internal void AddBeanType(in BeanType beanType) => beanTypeMap.TryAdd(beanType.typeHash, beanType);
+
+        internal void AddEnumType(in EnumType enumType) => enumTypeMap.TryAdd(enumType.typeHash, enumType);
+
         public void ReadTypeDefinitions(BinaryReader reader)
         {
             var typeDefCount = reader.ReadInt32();
