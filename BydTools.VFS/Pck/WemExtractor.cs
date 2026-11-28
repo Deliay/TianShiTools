@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 using NAudio.Lame;
 using NAudio.Wave;
@@ -32,29 +33,37 @@ public static class WemExtractor
     };
 
     /// <summary>
-    /// Decodes a WEM stream directly to MP3 into <paramref name="output"/> without buffering full PCM in memory.
+    /// Decodes a WEM stream directly to MP3 into <paramref name="output"/> by streaming raw PCM16 blocks
+    /// from <see cref="VgmStreamReader.Render"/> without buffering full PCM in memory.
     /// </summary>
     public static void DecodeTo(Stream wemStream, Stream output, LAMEPreset preset = LAMEPreset.VBR_100)
     {
         using var vgmReader = VgmStreamReader.Open(wemStream, "1.wem", config: VgmStreamConfig);
         var format = new WaveFormat(vgmReader.Format.SampleRate, vgmReader.Format.Channels);
 
-        // Preserve original 0.5ms lead-in skip aligned to blockAlign
-        int blockAlign = format.BlockAlign;
-        int skipBytes = (int)(format.AverageBytesPerSecond * 0.0005);
-        if (blockAlign > 0)
-            skipBytes -= skipBytes % blockAlign;
-
         using var mp3Encoder = new LameMP3FileWriter(output, format, preset);
-        if (skipBytes > 0)
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(16 * 1024);
+        try
         {
-            using var skipStream = new SkippingWriteStream(mp3Encoder, skipBytes);
-            vgmReader.DecodeTo(skipStream);
-            skipStream.Flush();
+            while (!vgmReader.Done)
+            {
+                ReadOnlySpan<byte> pcm = vgmReader.Render();
+                if (pcm.IsEmpty)
+                    continue;
+
+                if (pcm.Length > buffer.Length)
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                    buffer = ArrayPool<byte>.Shared.Rent(pcm.Length);
+                }
+
+                pcm.CopyTo(buffer);
+                mp3Encoder.Write(buffer, 0, pcm.Length);
+            }
         }
-        else
+        finally
         {
-            vgmReader.DecodeTo(mp3Encoder);
+            ArrayPool<byte>.Shared.Return(buffer);
         }
 
         mp3Encoder.Flush();
@@ -107,47 +116,5 @@ public static class WemExtractor
             output.Seek(0, SeekOrigin.Begin);
             return output;
         }, cancellationToken);
-    }
-
-    /// <summary>
-    /// Write-only pass-through stream that discards the first N bytes before forwarding writes to the inner stream.
-    /// Eliminates intermediate PCM MemoryStream buffering.
-    /// </summary>
-    private sealed class SkippingWriteStream(Stream inner, int bytesToSkip) : Stream
-    {
-        private int _remainingSkip = bytesToSkip;
-
-        public override bool CanRead => false;
-        public override bool CanSeek => false;
-        public override bool CanWrite => true;
-        public override long Length => throw new NotSupportedException();
-        public override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override void Write(byte[] buffer, int offset, int count) =>
-            Write(buffer.AsSpan(offset, count));
-
-        public override void Write(ReadOnlySpan<byte> buffer)
-        {
-            if (_remainingSkip > 0)
-            {
-                if (buffer.Length <= _remainingSkip)
-                {
-                    _remainingSkip -= buffer.Length;
-                    return;
-                }
-                buffer = buffer[_remainingSkip..];
-                _remainingSkip = 0;
-            }
-            inner.Write(buffer);
-        }
-
-        public override void Flush() => inner.Flush();
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
     }
 }
