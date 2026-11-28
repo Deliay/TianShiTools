@@ -3,7 +3,6 @@ using BydTools.VFS;
 using BydTools.VFS.SparkBuffer;
 using TianShiTools.AssetBundle.Unity;
 using TianShiTools.AssetBundle.Vfs.Streams;
-using TianShiTools.AssetBundle.Vfs.Visitor;
 
 namespace TianShiTools.AssetBundle.Vfs;
 
@@ -105,22 +104,13 @@ public static class VfsExtensions
         public Stream ExtractTextureAsWebP(VfsBlock block, AssetInfo assetInfo)
         {
             using var bundleStream = block.OpenVfsExtractStream(file);
+            using var bundle = UnityBundle.Open(bundleStream, file.fileName);
+
             var targetFileName = Path.GetFileNameWithoutExtension(assetInfo.Path);
-            var textureVisitor = new TextureExportVisitor(
-                texture => string.Equals(texture.Name, targetFileName, StringComparison.OrdinalIgnoreCase),
-                TextureImageFormat.WebP);
-            var textures = textureVisitor.LoadTextures(bundleStream, file.fileName);
-
-            var ms = new MemoryStream();
-
-            foreach (var texture in textures) using (texture)
-            {
-                if (ms.Position != 0) continue;
-                texture.Seek(0, SeekOrigin.Begin);
-                texture.CopyTo(ms);
-            }
-            ms.Seek(0, SeekOrigin.Begin);
-            return ms;
+            var texture = bundle.FindTexture(targetFileName);
+            return texture is null
+                ? new MemoryStream()
+                : Texture2DConverter.ConvertToWebP(texture, bundle);
         }
     }
 }

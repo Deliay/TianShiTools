@@ -20,13 +20,16 @@ public enum TextureImageFormat
 /// </summary>
 public static class Texture2DConverter
 {
+    public static MemoryStream ConvertToWebP(Texture2D texture, UnityBundle bundle, bool flip = true) =>
+        ConvertToStream(texture, bundle, TextureImageFormat.WebP, flip);
+
     public static MemoryStream ConvertToStream(
         Texture2D texture,
-        IReadOnlyDictionary<string, Stream> resourceStreams,
+        UnityBundle bundle,
         TextureImageFormat format = TextureImageFormat.WebP,
         bool flip = true)
     {
-        var rawData = texture.GetImageData(resourceStreams);
+        var rawData = texture.GetImageData(bundle);
         using var image = DecodeToImage(texture, rawData, flip);
         var ms = new MemoryStream();
         switch (format)

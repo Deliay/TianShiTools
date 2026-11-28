@@ -39,7 +39,7 @@ public sealed class Texture2D
         }
     }
 
-    public byte[] GetImageData(IReadOnlyDictionary<string, Stream> resourceStreams)
+    public byte[] GetImageData(UnityBundle bundle)
     {
         if (ImageData.Length > 0)
             return ImageData;
@@ -47,9 +47,8 @@ public sealed class Texture2D
         if (string.IsNullOrEmpty(StreamData.Path) || StreamData.Size == 0)
             return [];
 
-        var fileName = Path.GetFileName(StreamData.Path);
-        if (!resourceStreams.TryGetValue(fileName, out var stream))
-            throw new FileNotFoundException($"Resource stream not found: {StreamData.Path}", fileName);
+        using var stream = bundle.OpenResourceStream(StreamData.Path)
+            ?? throw new FileNotFoundException($"Resource stream not found: {StreamData.Path}", Path.GetFileName(StreamData.Path));
 
         stream.Position = (long)StreamData.Offset;
         var buffer = new byte[StreamData.Size];
