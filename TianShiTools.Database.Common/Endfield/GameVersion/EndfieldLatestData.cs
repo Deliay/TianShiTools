@@ -1,4 +1,4 @@
-namespace TianShiTools.Database.Api.Endfield.GameVersion;
+namespace TianShiTools.Database.Common.Endfield.GameVersion;
 
 public readonly record struct EndfieldPackage(string url, string md5, string package_size);
 
@@ -65,6 +65,7 @@ public readonly record struct IndexFile(
     string? urlPath,
     int manifest
 );
+
 public readonly record struct VfsIndex(
     bool isInitial,
     List<IndexFile> files,

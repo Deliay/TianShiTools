@@ -2,7 +2,9 @@ using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 using TianShiTools.Database.Api.Endfield;
-using TianShiTools.Database.Api.Http;
+using TianShiTools.Database.Common.Endfield.GameVersion;
+using TianShiTools.Database.Common.Http;
+using TianShiTools.Database.Common.Router;
 
 namespace TianShiTools.Database.Api.Router;
 
@@ -13,7 +15,7 @@ public static class I18nRouter
         public void RegisterI18nRouter()
         {
             var tables = app.Services.GetRequiredService<TableManager>();
-            var bootstrapper = app.Services.GetRequiredService<VfsBoostrapService>();
+            var bootstrapper = app.Services.GetRequiredService<IVersionProvider>();
             var searchService = app.Services.GetRequiredService<I18nSearchService>();
 
             app.MapGet("/i18n/search/{searchTables}/{*criteria}",

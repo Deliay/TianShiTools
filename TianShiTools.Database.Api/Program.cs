@@ -1,5 +1,6 @@
 using TianShiTools.Database.Api.Endfield;
 using TianShiTools.Database.Api.Router;
+using TianShiTools.Database.Common.Router;
 
 var builder = WebApplication.CreateBuilder(args);
 

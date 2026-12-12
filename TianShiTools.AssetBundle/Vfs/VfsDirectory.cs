@@ -34,20 +34,22 @@ public partial class VfsDirectory(ILogger<VfsDirectory> logger, IServiceProvider
     }.ToFrozenSet();
 
     public void Initialize(string? path = null)
+        => Initialize(new DiskVfsFileSource(path ?? Environment.EndfieldDirectory));
+
+    public void Initialize(IVfsFileSource fileSource)
     {
-        path ??= Environment.EndfieldDirectory;
+        ArgumentNullException.ThrowIfNull(fileSource);
 
-        LogInitializingAssetsFromFolderPath(path);
+        LogInitializingAssetsFromFolderPath(fileSource.SourceName);
 
-        var vfsDirPersistentPath = Path.Combine(path, "Persistent", "VFS");
-        var blockDirs = Directory.GetDirectories(vfsDirPersistentPath);
+        var blockHashes = fileSource.GetBlockHashes();
         var loaded = new ConcurrentDictionary<EVFSBlockType, VfsBlock>();
 
-        Parallel.ForEach(blockDirs, blockDir =>
+        Parallel.ForEach(blockHashes, blockHash =>
         {
-            LogLoadingVfsBlockBlockdir(blockDir);
+            LogLoadingVfsBlockBlockdir(blockHash);
             var block = serviceProvider.GetRequiredService<VfsBlock>();
-            if (!block.Initialize(path, Path.GetFileName(blockDir))) return;
+            if (!block.Initialize(fileSource, blockHash)) return;
 
             block.InitializeFileTree();
             loaded.TryAdd(block.Info.blockType, block);
@@ -58,21 +60,23 @@ public partial class VfsDirectory(ILogger<VfsDirectory> logger, IServiceProvider
         Volatile.Write(ref _vfsBlocks, frozen);
     }
 
-    public async Task InitializeAsync(string? path = null, CancellationToken cancellationToken = default)
+    public Task InitializeAsync(string? path = null, CancellationToken cancellationToken = default)
+        => InitializeAsync(new DiskVfsFileSource(path ?? Environment.EndfieldDirectory), cancellationToken);
+
+    public async Task InitializeAsync(IVfsFileSource fileSource, CancellationToken cancellationToken = default)
     {
-        path ??= Environment.EndfieldDirectory;
+        ArgumentNullException.ThrowIfNull(fileSource);
 
-        LogInitializingAssetsFromFolderPath(path);
+        LogInitializingAssetsFromFolderPath(fileSource.SourceName);
 
-        var vfsDirPersistentPath = Path.Combine(path, "Persistent", "VFS");
-        var blockDirs = Directory.GetDirectories(vfsDirPersistentPath);
+        var blockHashes = await fileSource.GetBlockHashesAsync(cancellationToken).ConfigureAwait(false);
         var loaded = new ConcurrentDictionary<EVFSBlockType, VfsBlock>();
 
-        var tasks = new Task[blockDirs.Length];
-        for (var i = 0; i < blockDirs.Length; i++)
+        var tasks = new Task[blockHashes.Count];
+        for (var i = 0; i < blockHashes.Count; i++)
         {
-            var blockDir = blockDirs[i];
-            tasks[i] = LoadBlockAsync(path, blockDir, loaded, cancellationToken);
+            var blockHash = blockHashes[i];
+            tasks[i] = LoadBlockAsync(fileSource, blockHash, loaded, cancellationToken);
         }
 
         await Task.WhenAll(tasks).ConfigureAwait(false);
@@ -83,14 +87,14 @@ public partial class VfsDirectory(ILogger<VfsDirectory> logger, IServiceProvider
     }
 
     private async Task LoadBlockAsync(
-        string basePath,
-        string blockDir,
+        IVfsFileSource fileSource,
+        string blockHash,
         ConcurrentDictionary<EVFSBlockType, VfsBlock> loaded,
         CancellationToken cancellationToken)
     {
-        LogLoadingVfsBlockBlockdir(blockDir);
+        LogLoadingVfsBlockBlockdir(blockHash);
         var block = serviceProvider.GetRequiredService<VfsBlock>();
-        if (!await block.InitializeAsync(basePath, Path.GetFileName(blockDir), cancellationToken).ConfigureAwait(false))
+        if (!await block.InitializeAsync(fileSource, blockHash, cancellationToken).ConfigureAwait(false))
             return;
 
         block.InitializeFileTree();

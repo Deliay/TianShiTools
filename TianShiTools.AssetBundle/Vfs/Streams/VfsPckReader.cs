@@ -56,7 +56,7 @@ public class VfsPckReader : IDisposable, IAsyncDisposable
         }
     }
 
-    private PckContent ReadPckContentFromReader(BinaryReader reader)
+    private static PckContent ReadPckContentFromReader(BinaryReader reader, uint headerSize, bool encrypted)
     {
         var languagesSectorSize = reader.ReadUInt32();
         var banksSectorSize = reader.ReadUInt32();
@@ -64,7 +64,7 @@ public class VfsPckReader : IDisposable, IAsyncDisposable
 
         var externalsSectorSize = 0u;
         const uint overhead = 16u; // flag + 3 sector-size fields
-        if (languagesSectorSize + banksSectorSize + soundsSectorSize + overhead < _headerSize)
+        if (languagesSectorSize + banksSectorSize + soundsSectorSize + overhead < headerSize)
             externalsSectorSize = reader.ReadUInt32();
 
         var languagesList = PckParser.ParseLanguages(reader, languagesSectorSize);
@@ -83,7 +83,81 @@ public class VfsPckReader : IDisposable, IAsyncDisposable
                 entries[e.FileId] = e;
         }
 
-        return new PckContent(languages, entries, _encrypted);
+        return new PckContent(languages, entries, encrypted);
+    }
+
+    /// <summary>
+    /// Parses a PCK header from <paramref name="underlyingStream"/> using a single prefetched read
+    /// (default 64 KiB) to minimize round-trips over remote/HTTP Range streams.
+    /// Falls back to one additional read only when the PCK header exceeds <paramref name="initialPrefetchBytes"/>.
+    /// </summary>
+    public static async Task<PckContent> ReadPckContentAsync(
+        Stream underlyingStream,
+        int initialPrefetchBytes = 65536,
+        CancellationToken cancellationToken = default)
+    {
+        var prefetchSize = Math.Max(12, initialPrefetchBytes);
+        if (underlyingStream.CanSeek)
+        {
+            underlyingStream.Seek(0, SeekOrigin.Begin);
+            if (underlyingStream.Length < 12)
+                throw new EndOfStreamException("PCK stream is shorter than the 12-byte header prefix.");
+
+            prefetchSize = (int)Math.Min(underlyingStream.Length, prefetchSize);
+        }
+
+        var buffer = ArrayPool<byte>.Shared.Rent(prefetchSize);
+        try
+        {
+            int bytesRead;
+            if (underlyingStream.CanSeek)
+            {
+                await underlyingStream.ReadExactlyAsync(buffer.AsMemory(0, prefetchSize), cancellationToken)
+                    .ConfigureAwait(false);
+                bytesRead = prefetchSize;
+            }
+            else
+            {
+                bytesRead = await underlyingStream.ReadAtLeastAsync(
+                        buffer.AsMemory(0, prefetchSize),
+                        minimumBytes: 12,
+                        throwOnEndOfStream: true,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            var magic = BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(0, 4));
+            var headerSize = BinaryPrimitives.ReadUInt32LittleEndian(buffer.AsSpan(4, 4));
+            var encrypted = magic != PckParser.AKPK_MAGIC;
+            var payloadSize = (int)Math.Max(0, (long)headerSize - 4);
+            var totalNeeded = 12 + payloadSize;
+
+            if (bytesRead < totalNeeded)
+            {
+                var larger = ArrayPool<byte>.Shared.Rent(totalNeeded);
+                buffer.AsSpan(0, bytesRead).CopyTo(larger);
+                ArrayPool<byte>.Shared.Return(buffer);
+                buffer = larger;
+
+                await underlyingStream.ReadExactlyAsync(
+                        buffer.AsMemory(bytesRead, totalNeeded - bytesRead),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            if (encrypted && payloadSize > 0)
+            {
+                PckParser.DecipherInplace(buffer.AsSpan(12, payloadSize), headerSize, 0);
+            }
+
+            using var ms = new MemoryStream(buffer, 12, payloadSize, writable: false);
+            using var br = new BinaryReader(ms, Encoding.UTF8, leaveOpen: true);
+            return ReadPckContentFromReader(br, headerSize, encrypted);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     public async Task<PckContent> ReadPckContentAsync(CancellationToken cancellationToken = default)
@@ -91,7 +165,7 @@ public class VfsPckReader : IDisposable, IAsyncDisposable
         // Header payload after the 4-byte flag field has size (_headerSize - 4)
         var payloadSize = (int)Math.Max(0, (long)_headerSize - 4);
         if (payloadSize == 0)
-            return ReadPckContentFromReader(_reader);
+            return ReadPckContentFromReader(_reader, _headerSize, _encrypted);
 
         var rented = ArrayPool<byte>.Shared.Rent(payloadSize);
         try
@@ -99,7 +173,7 @@ public class VfsPckReader : IDisposable, IAsyncDisposable
             await _underlyingStream.ReadExactlyAsync(rented.AsMemory(0, payloadSize), cancellationToken).ConfigureAwait(false);
             using var ms = new MemoryStream(rented, 0, payloadSize, writable: false);
             using var br = new BinaryReader(ms, Encoding.UTF8, leaveOpen: true);
-            return ReadPckContentFromReader(br);
+            return ReadPckContentFromReader(br, _headerSize, _encrypted);
         }
         finally
         {
@@ -109,7 +183,7 @@ public class VfsPckReader : IDisposable, IAsyncDisposable
 
     public IEnumerable<PckContent> ReadPckContents()
     {
-        yield return ReadPckContentFromReader(_reader);
+        yield return ReadPckContentFromReader(_reader, _headerSize, _encrypted);
     }
 
     public void Dispose()

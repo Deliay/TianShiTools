@@ -40,9 +40,16 @@ public partial class VfsBlock(ILogger<VfsBlock> logger)
 
     public string PersistentDirectory { get; private set; } = string.Empty;
     public string StreamingAssetsDirectory { get; private set; } = string.Empty;
+    public string BlockHash { get; private set; } = string.Empty;
+    public IVfsFileSource? FileSource { get; private set; }
 
     public string GetTargetFilePath(string fileName)
     {
+        if (FileSource is DiskVfsFileSource diskSource)
+        {
+            return diskSource.ResolveFilePath(BlockHash, fileName);
+        }
+
         return _resolvedPaths.GetOrAdd(fileName, static (name, self) =>
         {
             var persistentPath = Path.Combine(self.PersistentDirectory, name);
@@ -60,24 +67,30 @@ public partial class VfsBlock(ILogger<VfsBlock> logger)
     }
 
     public bool Initialize(string basePath, string blockPath)
+        => Initialize(new DiskVfsFileSource(basePath), blockPath);
+
+    public bool Initialize(IVfsFileSource fileSource, string blockHash)
     {
         try
         {
-            InitializeCore(basePath, blockPath);
+            InitializeCore(fileSource, blockHash);
             return true;
         }
         catch (Exception e)
         {
-            logger.LogError(e, "Failed to initialize VFS block {blockPath}", blockPath);
+            logger.LogError(e, "Failed to initialize VFS block {blockPath}", blockHash);
             return false;
         }
     }
 
-    public async Task<bool> InitializeAsync(string basePath, string blockPath, CancellationToken cancellationToken = default)
+    public Task<bool> InitializeAsync(string basePath, string blockPath, CancellationToken cancellationToken = default)
+        => InitializeAsync(new DiskVfsFileSource(basePath), blockPath, cancellationToken);
+
+    public async Task<bool> InitializeAsync(IVfsFileSource fileSource, string blockHash, CancellationToken cancellationToken = default)
     {
         try
         {
-            await InitializeCoreAsync(basePath, blockPath, cancellationToken).ConfigureAwait(false);
+            await InitializeCoreAsync(fileSource, blockHash, cancellationToken).ConfigureAwait(false);
             return true;
         }
         catch (OperationCanceledException)
@@ -86,37 +99,48 @@ public partial class VfsBlock(ILogger<VfsBlock> logger)
         }
         catch (Exception e)
         {
-            logger.LogError(e, "Failed to initialize VFS block {blockPath}", blockPath);
+            logger.LogError(e, "Failed to initialize VFS block {blockPath}", blockHash);
             return false;
         }
     }
 
-    private void InitializeCore(string basePath, string blockPath)
+    private void InitializeCore(IVfsFileSource fileSource, string blockHash)
     {
-        var blcFilePath = PrepareDirectoriesAndBlcPath(basePath, blockPath);
-        var innerBlock = VfsReader.DecryptBlc(blcFilePath, VFSDefine.DefaultChaChaKey);
+        PrepareState(fileSource, blockHash);
+        var blcFileName = $"{blockHash}.blc";
+        var blcBytes = fileSource.ReadAllBytes(blockHash, blcFileName);
+        var innerBlock = VfsReader.DecryptBlcBuffer(blcBytes, blcFileName, VFSDefine.DefaultChaChaKey);
         IndexBlock(innerBlock);
     }
 
-    private async Task InitializeCoreAsync(string basePath, string blockPath, CancellationToken cancellationToken)
+    private async Task InitializeCoreAsync(IVfsFileSource fileSource, string blockHash, CancellationToken cancellationToken)
     {
-        var blcFilePath = PrepareDirectoriesAndBlcPath(basePath, blockPath);
-        var innerBlock = await VfsReader.DecryptBlcAsync(blcFilePath, VFSDefine.DefaultChaChaKey, cancellationToken)
+        PrepareState(fileSource, blockHash);
+        var blcFileName = $"{blockHash}.blc";
+        var blcBytes = await fileSource.ReadAllBytesAsync(blockHash, blcFileName, cancellationToken)
             .ConfigureAwait(false);
+        var innerBlock = VfsReader.DecryptBlcBuffer(blcBytes, blcFileName, VFSDefine.DefaultChaChaKey);
         IndexBlock(innerBlock);
     }
 
-    private string PrepareDirectoriesAndBlcPath(string basePath, string blockPath)
+    private void PrepareState(IVfsFileSource fileSource, string blockHash)
     {
         _resolvedPaths.Clear();
         Volatile.Write(ref _tree, null);
 
-        PersistentDirectory = Path.Combine(basePath, "Persistent", "VFS", blockPath);
-        StreamingAssetsDirectory = Path.Combine(basePath, "StreamingAssets", "VFS", blockPath);
+        FileSource = fileSource;
+        BlockHash = blockHash;
 
-        var blcFilePath = GetTargetFilePath($"{blockPath}.blc");
-        if (!File.Exists(blcFilePath)) throw new FileNotFoundException(blcFilePath);
-        return blcFilePath;
+        if (fileSource is DiskVfsFileSource diskSource)
+        {
+            PersistentDirectory = Path.Combine(diskSource.BasePath, "Persistent", "VFS", blockHash);
+            StreamingAssetsDirectory = Path.Combine(diskSource.BasePath, "StreamingAssets", "VFS", blockHash);
+        }
+        else
+        {
+            PersistentDirectory = string.Empty;
+            StreamingAssetsDirectory = string.Empty;
+        }
     }
 
     private void IndexBlock(VFBlockMainInfo innerBlock)
