@@ -1,6 +1,8 @@
+using BydTools.VFS;
 using Cronos;
 using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.Database.Common.Endfield.GameVersion;
+using TianShiTools.Database.Direct.Api.Cache;
 using TianShiTools.Database.Direct.Api.Endfield;
 
 namespace TianShiTools.Database.Direct.Api.Cdn;
@@ -8,17 +10,29 @@ namespace TianShiTools.Database.Direct.Api.Cdn;
 /// <summary>
 /// Bootstraps and periodically refreshes VFS, Bundle manifest, and Audio PCK metadata
 /// directly from CDN manifests in memory without storing any game files on local disk.
+/// Uses lazy on-demand loading so startup only fetches game version and CDN index manifests.
 /// </summary>
 public sealed partial class CdnVfsBootstrapService(
     GameVersionService versionService,
     IHttpClientFactory httpClientFactory,
     VfsDirectory vfs,
     DirectAudioManager audio,
+    S3CacheService s3Cache,
     ILogger<CdnVfsBootstrapService> logger,
     IHostApplicationLifetime appLifetime) : IVersionProvider
 {
+    private sealed class LazyLoadState(string version)
+    {
+        public string Version { get; } = version;
+        public SemaphoreSlim BundleManifestLock { get; } = new(1, 1);
+        public SemaphoreSlim AudioLock { get; } = new(1, 1);
+        public volatile bool BundleManifestReady;
+        public volatile bool AudioReady;
+    }
+
     private static readonly CronExpression CronExpr = CronExpression.Parse("0 * * * *");
     private readonly SemaphoreSlim _updateLock = new(1, 1);
+    private LazyLoadState? _lazyState;
 
     public static DateTimeOffset NextCheckUpdate =>
         CronExpr.GetNextOccurrence(DateTimeOffset.UtcNow, TimeZoneInfo.Utc)
@@ -41,6 +55,128 @@ public sealed partial class CdnVfsBootstrapService(
         else
         {
             logger.LogInformation("Periodic update checks disabled via TIANSHITOOLS_DISABLE_UPDATE.");
+        }
+    }
+
+    /// <summary>
+    /// Ensures the <see cref="EVFSBlockType.Table"/> VFS block is loaded on demand.
+    /// </summary>
+    public async Task EnsureTableReadyAsync(CancellationToken cancellationToken = default)
+    {
+        await vfs.EnsureBlockLoadedAsync(EVFSBlockType.Table, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Ensures the Bundle manifest (<c>manifest.hgmmap</c>) is hydrated on demand.
+    /// Checks S3 first (<c>{version}/vfs/manifest.hgmmap</c>) so warm cache hits avoid downloading any <c>.blc</c> files.
+    /// </summary>
+    public async Task EnsureBundleManifestReadyAsync(CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            var state = Volatile.Read(ref _lazyState);
+            if (state is null || state.BundleManifestReady)
+                return;
+
+            await state.BundleManifestLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (state.BundleManifestReady)
+                    return;
+
+                if (!ReferenceEquals(Volatile.Read(ref _lazyState), state))
+                    continue;
+
+                var compressedBytes = await s3Cache.GetOrCreateBytesAsync(
+                    state.Version,
+                    category: "vfs",
+                    key: "manifest.hgmmap",
+                    contentType: "application/octet-stream",
+                    factory: async ct =>
+                    {
+                        logger.LogInformation("Fetching raw manifest.hgmmap from CDN for version {version}...", state.Version);
+                        return await vfs.ReadRawBundleManifestBytesAsync(ct).ConfigureAwait(false);
+                    },
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                if (compressedBytes is not null)
+                {
+                    await vfs.InitializeBundleFromManifestBytesAsync(compressedBytes, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                state.BundleManifestReady = true;
+                return;
+            }
+            finally
+            {
+                state.BundleManifestLock.Release();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ensures both the Bundle manifest and the <see cref="EVFSBlockType.Bundle"/> VFS block are loaded on demand.
+    /// </summary>
+    public async Task EnsureBundleReadyAsync(CancellationToken cancellationToken = default)
+    {
+        await Task.WhenAll(
+            EnsureBundleManifestReadyAsync(cancellationToken),
+            vfs.EnsureBlockLoadedAsync(EVFSBlockType.Bundle, cancellationToken)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Ensures the Audio PCK header index is hydrated on demand.
+    /// Checks S3 first (<c>{version}/audio/pck-index.json</c>) so warm cache hits avoid downloading any audio <c>.blc</c> or <c>.pck</c> files.
+    /// </summary>
+    public async Task EnsureAudioReadyAsync(CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            var state = Volatile.Read(ref _lazyState);
+            if (state is null || state.AudioReady)
+                return;
+
+            await state.AudioLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (state.AudioReady)
+                    return;
+
+                if (!ReferenceEquals(Volatile.Read(ref _lazyState), state))
+                    continue;
+
+                var hydratedFromFactory = false;
+                var indexBytes = await s3Cache.GetOrCreateBytesAsync(
+                    state.Version,
+                    category: "audio",
+                    key: "pck-index.json",
+                    contentType: "application/json",
+                    factory: async ct =>
+                    {
+                        logger.LogInformation("Building Audio PCK index from CDN for version {version}...", state.Version);
+                        await audio.InitializeAsync(ct).ConfigureAwait(false);
+                        hydratedFromFactory = true;
+                        return s3Cache.IsEnabled ? audio.SerializeIndex() : [];
+                    },
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                if (!hydratedFromFactory)
+                {
+                    if (indexBytes is null || !audio.TryHydrateFromJson(indexBytes))
+                    {
+                        logger.LogWarning("Cached audio PCK index for version {version} was invalid; rebuilding from CDN.", state.Version);
+                        await audio.InitializeAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                }
+
+                state.AudioReady = true;
+                return;
+            }
+            finally
+            {
+                state.AudioLock.Release();
+            }
         }
     }
 
@@ -73,28 +209,37 @@ public sealed partial class CdnVfsBootstrapService(
             foreach (var resource in latestResources.resources)
             {
                 var manifestUrl = $"{resource.path.TrimEnd('/')}/index_{resource.name}.json";
-                logger.LogInformation("Fetching CDN manifest '{name}' (version: {version}) from {url}",
-                    resource.name, resource.version, manifestUrl);
+                var manifestBytes = await s3Cache.GetOrCreateBytesAsync(
+                    latestVersion,
+                    category: "vfs/index",
+                    key: $"index_{resource.name}.json",
+                    contentType: "application/json",
+                    factory: async ct =>
+                    {
+                        logger.LogInformation("Fetching CDN manifest '{name}' (version: {version}) from {url}",
+                            resource.name, resource.version, manifestUrl);
+                        return await client.GetByteArrayAsync(manifestUrl, ct).ConfigureAwait(false);
+                    },
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
 
-                await using var manifestStream = await client.GetStreamAsync(manifestUrl, cancellationToken).ConfigureAwait(false);
+                manifestBytes ??= await client.GetByteArrayAsync(manifestUrl, cancellationToken).ConfigureAwait(false);
+
+                await using var manifestStream = new MemoryStream(manifestBytes, writable: false);
                 var vfsIndex = await IndexJsonContentDecrypter.Parse(manifestStream, cancellationToken).ConfigureAwait(false);
                 logger.LogInformation("Parsed CDN manifest '{name}' with {count} files", resource.name, vfsIndex.files.Count);
                 parsedIndexes.Add((resource, vfsIndex));
             }
 
-            var cdnFileSource = CdnVfsFileSource.FromIndexes(httpClientFactory, latestVersion, parsedIndexes);
+            var cdnFileSource = CdnVfsFileSource.FromIndexes(httpClientFactory, latestVersion, parsedIndexes, s3Cache);
 
-            logger.LogInformation("Initializing VFS directory from CDN ({blocks} blocks)...", cdnFileSource.GetBlockHashes().Count);
-            await vfs.InitializeAsync(cdnFileSource, cancellationToken).ConfigureAwait(false);
+            logger.LogInformation("Initializing VFS directory lazily from CDN ({blocks} blocks available)...",
+                cdnFileSource.GetBlockHashes().Count);
+            await vfs.InitializeLazyAsync(cdnFileSource, cancellationToken).ConfigureAwait(false);
+            audio.Reset();
 
-            logger.LogInformation("Initializing Bundle manifest from CDN...");
-            await vfs.InitializeBundleAsync(cancellationToken).ConfigureAwait(false);
-
-            logger.LogInformation("Initializing Audio PCK index from CDN...");
-            await audio.InitializeAsync(cancellationToken).ConfigureAwait(false);
-
+            Volatile.Write(ref _lazyState, new LazyLoadState(latestVersion));
             CurrentVersion = latestVersion;
-            logger.LogInformation("CDN VFS bootstrap complete for version {version}", CurrentVersion);
+            logger.LogInformation("CDN VFS lazy bootstrap complete for version {version}", CurrentVersion);
         }
         finally
         {

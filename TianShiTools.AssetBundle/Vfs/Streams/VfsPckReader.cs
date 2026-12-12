@@ -86,14 +86,16 @@ public class VfsPckReader : IDisposable, IAsyncDisposable
         return new PckContent(languages, entries, encrypted);
     }
 
+    public const int DefaultInitialPrefetchBytes = 262144;
+
     /// <summary>
     /// Parses a PCK header from <paramref name="underlyingStream"/> using a single prefetched read
-    /// (default 64 KiB) to minimize round-trips over remote/HTTP Range streams.
+    /// (default 256 KiB) to minimize round-trips over remote/HTTP Range streams.
     /// Falls back to one additional read only when the PCK header exceeds <paramref name="initialPrefetchBytes"/>.
     /// </summary>
     public static async Task<PckContent> ReadPckContentAsync(
         Stream underlyingStream,
-        int initialPrefetchBytes = 65536,
+        int initialPrefetchBytes = DefaultInitialPrefetchBytes,
         CancellationToken cancellationToken = default)
     {
         var prefetchSize = Math.Max(12, initialPrefetchBytes);

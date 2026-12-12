@@ -7,6 +7,7 @@ using TianShiTools.Database.Common.Endfield.GameVersion;
 using TianShiTools.Database.Common.Http;
 using TianShiTools.Database.Common.Router;
 using TianShiTools.Database.Direct.Api.Cache;
+using TianShiTools.Database.Direct.Api.Cdn;
 
 namespace TianShiTools.Database.Direct.Api.Router;
 
@@ -32,31 +33,41 @@ public static class DirectBundleRouter
         public void RegisterDirectBundleRouters()
         {
             var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
+            var bootstrapper = app.Services.GetRequiredService<CdnVfsBootstrapService>();
             var versionProvider = app.Services.GetRequiredService<IVersionProvider>();
             var s3Cache = app.Services.GetRequiredService<S3CacheService>();
 
-            app.MapGet("/vfs/Bundle/tree/{*folder}", ([FromRoute] string? folder, CancellationToken cancellationToken) =>
-                    vfsDir.Manifest is not { } manifest
+            app.MapGet("/vfs/Bundle/tree/{*folder}", async ([FromRoute] string? folder, CancellationToken cancellationToken) =>
+                {
+                    await bootstrapper.EnsureBundleManifestReadyAsync(cancellationToken).ConfigureAwait(false);
+                    return vfsDir.Manifest is not { } manifest
                         ? Results.NotFound()
                         : Results.JsonAsFile(
                             manifest.GetFolders(folder ?? ""),
                             fileName: $"vfs_tree_{(folder ?? "").Replace('/', '_')}.json",
                             etag: $"{versionProvider.CurrentVersion}-tree-{folder}",
-                            cancellationToken: cancellationToken))
+                            cancellationToken: cancellationToken);
+                })
                 .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("Bundle目录树")
                 .WithDescription("获取指定目录下的Bundle文件夹结构")
                 .WithTags("Bundle");
 
-            app.MapGet("/vfs/Bundle/files/{*folder}", ([FromRoute] string? folder, CancellationToken cancellationToken) =>
-                    vfsDir.Manifest is not { } manifest || folder is not { Length: > 0 }
+            app.MapGet("/vfs/Bundle/files/{*folder}", async ([FromRoute] string? folder, CancellationToken cancellationToken) =>
+                {
+                    if (folder is not { Length: > 0 })
+                        return Results.NotFound();
+
+                    await bootstrapper.EnsureBundleManifestReadyAsync(cancellationToken).ConfigureAwait(false);
+                    return vfsDir.Manifest is not { } manifest
                         ? Results.NotFound()
                         : Results.JsonAsFile(
                             manifest.GetFiles(folder),
                             fileName: $"vfs_files_{folder.Replace('/', '_')}.json",
                             etag: $"{versionProvider.CurrentVersion}-files-{folder}",
-                            cancellationToken: cancellationToken))
+                            cancellationToken: cancellationToken);
+                })
                 .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("Bundle文件列表")
@@ -65,8 +76,11 @@ public static class DirectBundleRouter
 
             app.MapGet("/vfs/Bundle/file/{*file}", async ([FromRoute] string? file, CancellationToken cancellationToken) =>
                 {
+                    if (file is not { Length: > 0 })
+                        return Results.NotFound();
+
+                    await bootstrapper.EnsureBundleReadyAsync(cancellationToken).ConfigureAwait(false);
                     if (vfsDir.Manifest is not { } manifest
-                        || file is not { Length: > 0 }
                         || !manifest.TryGetAssetInfo(file, out var assetInfo)
                         || !ExtractContext.TryGetValue(assetInfo.Path.AsSpan(), out var extractContext)
                         || !manifest.TryGetFileBundleInfo(assetInfo, out var bundleFile)

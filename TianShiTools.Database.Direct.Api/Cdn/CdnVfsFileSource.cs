@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.Database.Common.Endfield.GameVersion;
+using TianShiTools.Database.Direct.Api.Cache;
 
 namespace TianShiTools.Database.Direct.Api.Cdn;
 
@@ -15,16 +16,22 @@ public sealed class CdnVfsFileSource : IVfsFileSource
     public const string HttpClientName = "CdnVfs";
 
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly string _version;
+    private readonly S3CacheService? _s3Cache;
     private readonly FrozenDictionary<string, FrozenDictionary<string, CdnVfsFileEntry>> _blocks;
     private readonly string[] _blockHashes;
 
     public CdnVfsFileSource(
         IHttpClientFactory httpClientFactory,
+        string version,
         string sourceName,
         FrozenDictionary<string, FrozenDictionary<string, CdnVfsFileEntry>> blocks,
-        string[] blockHashes)
+        string[] blockHashes,
+        S3CacheService? s3Cache = null)
     {
         _httpClientFactory = httpClientFactory;
+        _version = version;
+        _s3Cache = s3Cache;
         SourceName = sourceName;
         _blocks = blocks;
         _blockHashes = blockHashes;
@@ -37,7 +44,8 @@ public sealed class CdnVfsFileSource : IVfsFileSource
     public static CdnVfsFileSource FromIndexes(
         IHttpClientFactory httpClientFactory,
         string version,
-        IReadOnlyList<(EndfieldLatestResource Resource, VfsIndex Index)> indexes)
+        IReadOnlyList<(EndfieldLatestResource Resource, VfsIndex Index)> indexes,
+        S3CacheService? s3Cache = null)
     {
         var blocks = new Dictionary<string, Dictionary<string, CdnVfsFileEntry>>(StringComparer.OrdinalIgnoreCase);
 
@@ -79,7 +87,7 @@ public sealed class CdnVfsFileSource : IVfsFileSource
             .OrderBy(static h => h, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        return new CdnVfsFileSource(httpClientFactory, $"cdn:{version}", frozenBlocks, blockHashes);
+        return new CdnVfsFileSource(httpClientFactory, version, $"cdn:{version}", frozenBlocks, blockHashes, s3Cache);
     }
 
     private static bool TryParseVfsPath(string rawName, out string blockHash, out string fileName)
@@ -129,6 +137,22 @@ public sealed class CdnVfsFileSource : IVfsFileSource
     public async Task<byte[]> ReadAllBytesAsync(string blockHash, string fileName, CancellationToken cancellationToken = default)
     {
         var entry = ResolveEntry(blockHash, fileName);
+
+        if (_s3Cache is { IsEnabled: true }
+            && !string.IsNullOrEmpty(_version)
+            && fileName.EndsWith(".blc", StringComparison.OrdinalIgnoreCase))
+        {
+            var cached = await _s3Cache.GetOrCreateBytesAsync(
+                _version,
+                category: "vfs/blc",
+                key: $"{blockHash}/{fileName}",
+                contentType: "application/octet-stream",
+                factory: async ct => await CreateClient().GetByteArrayAsync(entry.Url, ct).ConfigureAwait(false),
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (cached is not null)
+                return cached;
+        }
+
         return await CreateClient().GetByteArrayAsync(entry.Url, cancellationToken).ConfigureAwait(false);
     }
 

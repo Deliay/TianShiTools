@@ -4,6 +4,7 @@ using TianShiTools.Database.Common.Endfield.GameVersion;
 using TianShiTools.Database.Common.Http;
 using TianShiTools.Database.Common.Router;
 using TianShiTools.Database.Direct.Api.Cache;
+using TianShiTools.Database.Direct.Api.Cdn;
 using TianShiTools.Database.Direct.Api.Endfield;
 
 namespace TianShiTools.Database.Direct.Api.Router;
@@ -30,6 +31,7 @@ public static class DirectAudioRouter
         public void RegisterDirectAudioRouters()
         {
             var audioManager = app.Services.GetRequiredService<DirectAudioManager>();
+            var bootstrapper = app.Services.GetRequiredService<CdnVfsBootstrapService>();
             var versionProvider = app.Services.GetRequiredService<IVersionProvider>();
             var s3Cache = app.Services.GetRequiredService<S3CacheService>();
 
@@ -43,6 +45,7 @@ public static class DirectAudioRouter
                         defaultContentType: "audio/mp3",
                         factory: async ct =>
                         {
+                            await bootstrapper.EnsureAudioReadyAsync(ct).ConfigureAwait(false);
                             await using var mp3 = await audioManager.TryGetWemToMp3Async(hash, ct).ConfigureAwait(false);
                             if (mp3 is null) return null;
                             var bytes = await ReadAllBytesAsync(mp3, ct).ConfigureAwait(false);
@@ -80,6 +83,7 @@ public static class DirectAudioRouter
                         defaultContentType: "application/json",
                         factory: async ct =>
                         {
+                            await bootstrapper.EnsureAudioReadyAsync(ct).ConfigureAwait(false);
                             var chunks = await audioManager.TryGetBankChunksAsync(hash, ct).ConfigureAwait(false);
                             if (chunks is null) return null;
                             var bytes = JsonSerializer.SerializeToUtf8Bytes(chunks);
@@ -116,6 +120,7 @@ public static class DirectAudioRouter
                         defaultContentType: "application/json",
                         factory: async ct =>
                         {
+                            await bootstrapper.EnsureAudioReadyAsync(ct).ConfigureAwait(false);
                             var tree = await audioManager.FindHashAsync(hash, [], ct).ConfigureAwait(false);
                             var bytes = JsonSerializer.SerializeToUtf8Bytes(tree);
                             return new S3CachePayload(bytes, "application/json");
@@ -151,6 +156,7 @@ public static class DirectAudioRouter
                         defaultContentType: "application/octet-stream",
                         factory: async ct =>
                         {
+                            await bootstrapper.EnsureAudioReadyAsync(ct).ConfigureAwait(false);
                             await using var rawStream = await audioManager.TryExtractRawBankAsync(hash, ct)
                                 .ConfigureAwait(false);
                             if (rawStream is null) return null;
@@ -178,12 +184,15 @@ public static class DirectAudioRouter
                 .WithDescription("按hash查找bnk并提取原始二进制流，不存在返回404（支持按版本S3缓存）")
                 .WithTags("Audio");
 
-            app.MapGet("/audios/pck/hashIds", ([FromQuery] int page, [FromQuery] int pageSize, CancellationToken cancellationToken) =>
-                    Results.JsonAsFile(
+            app.MapGet("/audios/pck/hashIds", async ([FromQuery] int page, [FromQuery] int pageSize, CancellationToken cancellationToken) =>
+                {
+                    await bootstrapper.EnsureAudioReadyAsync(cancellationToken).ConfigureAwait(false);
+                    return Results.JsonAsFile(
                         audioManager.EnumerableBankIds(page, pageSize),
                         $"bank-hashIds-{page}-{pageSize}.json",
                         $"{versionProvider.CurrentVersion}-bank-hashIds-{page}-{pageSize}.json",
-                        cancellationToken))
+                        cancellationToken);
+                })
                 .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("遍历pck中的所有hash")

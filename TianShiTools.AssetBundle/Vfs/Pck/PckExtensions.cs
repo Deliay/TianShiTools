@@ -77,7 +77,10 @@ public static class PckExtensions
         try
         {
             await using var stream = block.OpenVfsExtractStream(in fileInfo);
-            var content = await VfsPckReader.ReadPckContentAsync(stream, cancellationToken: cancellationToken)
+            var content = await VfsPckReader.ReadPckContentAsync(
+                    stream,
+                    initialPrefetchBytes: VfsPckReader.DefaultInitialPrefetchBytes,
+                    cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             return (fileName, content);
         }

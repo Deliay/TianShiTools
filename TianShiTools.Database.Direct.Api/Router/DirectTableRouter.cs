@@ -6,6 +6,7 @@ using TianShiTools.Database.Common.Endfield.GameVersion;
 using TianShiTools.Database.Common.Http;
 using TianShiTools.Database.Common.Router;
 using TianShiTools.Database.Direct.Api.Cache;
+using TianShiTools.Database.Direct.Api.Cdn;
 
 namespace TianShiTools.Database.Direct.Api.Router;
 
@@ -16,11 +17,13 @@ public static class DirectTableRouter
         public void RegisterDirectTableRouters()
         {
             var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
+            var bootstrapper = app.Services.GetRequiredService<CdnVfsBootstrapService>();
             var versionProvider = app.Services.GetRequiredService<IVersionProvider>();
             var s3Cache = app.Services.GetRequiredService<S3CacheService>();
 
-            app.MapGet("/table", (CancellationToken cancellationToken) =>
+            app.MapGet("/table", async (CancellationToken cancellationToken) =>
                 {
+                    await bootstrapper.EnsureTableReadyAsync(cancellationToken).ConfigureAwait(false);
                     if (!vfsDir.TryGetValue(EVFSBlockType.Table, out var tableBlock))
                         return Results.NotFound();
 
@@ -42,8 +45,11 @@ public static class DirectTableRouter
 
             app.MapGet("/table/{table}/all", async ([FromRoute] string table, CancellationToken cancellationToken) =>
                 {
-                    if (string.IsNullOrWhiteSpace(table)
-                        || !vfsDir.TryGetValue(EVFSBlockType.Table, out var tableBlock)
+                    if (string.IsNullOrWhiteSpace(table))
+                        return Results.NotFound();
+
+                    await bootstrapper.EnsureTableReadyAsync(cancellationToken).ConfigureAwait(false);
+                    if (!vfsDir.TryGetValue(EVFSBlockType.Table, out var tableBlock)
                         || !tableBlock.TryGetFile($"Data/TableCfg/{table}.bytes", out var vfsFile))
                         return Results.NotFound();
 

@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Text.Json;
 using BydTools.VFS;
 using BydTools.VFS.Pck;
 using TianShiTools.AssetBundle.Vfs;
@@ -21,6 +22,13 @@ public record DirectBankResult(ulong Id, EVFSBlockType Block, string Path, Entry
 /// </summary>
 public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioManager> logger)
 {
+    private sealed record AudioIndexState(
+        DirectVfsAudioPck[] AllPcks,
+        FrozenDictionary<ulong, DirectVfsAudioPck[]> HashToPcks)
+    {
+        public static readonly AudioIndexState Empty = new([], FrozenDictionary<ulong, DirectVfsAudioPck[]>.Empty);
+    }
+
     private static readonly FrozenSet<EVFSBlockType> KnownAudioBlocks = FrozenSet.ToFrozenSet(
     [
         EVFSBlockType.Audio,
@@ -33,10 +41,11 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
         EVFSBlockType.AudioKorean,
     ]);
 
+    public static IReadOnlyCollection<EVFSBlockType> AudioBlockTypes => KnownAudioBlocks;
+
     private static readonly SoundBankChunkType[] AllChunkTypes = Enum.GetValues<SoundBankChunkType>();
 
-    private FrozenDictionary<ulong, DirectVfsAudioPck[]> _hashToPcks = FrozenDictionary<ulong, DirectVfsAudioPck[]>.Empty;
-    private DirectVfsAudioPck[] _allPcks = [];
+    private AudioIndexState _state = AudioIndexState.Empty;
 
     private static void AddToListDict<TKey, TValue>(Dictionary<TKey, List<TValue>> dict, TKey key, TValue value)
         where TKey : notnull
@@ -51,9 +60,58 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
         }
     }
 
-    public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
+    private static AudioIndexState BuildState(DirectVfsAudioPck[] pcks)
     {
         var hashDict = new Dictionary<ulong, List<DirectVfsAudioPck>>();
+        foreach (var pck in pcks)
+        {
+            foreach (var entry in pck.Content.Entries)
+            {
+                AddToListDict(hashDict, entry.FileId, pck);
+            }
+        }
+
+        return new AudioIndexState(
+            pcks,
+            hashDict.ToFrozenDictionary(kv => kv.Key, kv => kv.Value.ToArray()));
+    }
+
+    public void Reset()
+    {
+        Volatile.Write(ref _state, AudioIndexState.Empty);
+    }
+
+    public byte[] SerializeIndex()
+    {
+        var snapshot = Volatile.Read(ref _state);
+        return JsonSerializer.SerializeToUtf8Bytes(snapshot.AllPcks);
+    }
+
+    public bool TryHydrateFromJson(byte[] jsonBytes)
+    {
+        try
+        {
+            var pcks = JsonSerializer.Deserialize<DirectVfsAudioPck[]>(jsonBytes);
+            if (pcks is null)
+                return false;
+
+            var newState = BuildState(pcks);
+            Volatile.Write(ref _state, newState);
+            logger.LogInformation("Hydrated {pckCount} audio PCK files with {hashCount} unique audio hashes from cache",
+                newState.AllPcks.Length, newState.HashToPcks.Count);
+            return true;
+        }
+        catch (JsonException ex)
+        {
+            logger.LogWarning(ex, "Failed to deserialize cached audio PCK index JSON.");
+            return false;
+        }
+    }
+
+    public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        await vfs.EnsureBlocksLoadedAsync(KnownAudioBlocks, cancellationToken).ConfigureAwait(false);
+
         var allPcks = new List<DirectVfsAudioPck>();
 
         var audioBlocks = vfs.BlockTypes.Where(KnownAudioBlocks.Contains).ToArray();
@@ -71,30 +129,25 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
         var results = await Task.WhenAll(blockTasks).ConfigureAwait(false);
         foreach (var blockPcks in results)
         {
-            foreach (var pck in blockPcks)
-            {
-                allPcks.Add(pck);
-                foreach (var entry in pck.Content.Entries)
-                {
-                    AddToListDict(hashDict, entry.FileId, pck);
-                }
-            }
+            allPcks.AddRange(blockPcks);
         }
 
-        _allPcks = allPcks.ToArray();
-        _hashToPcks = hashDict.ToFrozenDictionary(kv => kv.Key, kv => kv.Value.ToArray());
+        var newState = BuildState(allPcks.ToArray());
+        Volatile.Write(ref _state, newState);
 
         logger.LogInformation("Indexed {pckCount} audio PCK files with {hashCount} unique audio hashes",
-            _allPcks.Length, _hashToPcks.Count);
+            newState.AllPcks.Length, newState.HashToPcks.Count);
     }
 
     public async ValueTask<Stream?> TryGetWemToMp3Async(ulong hash, CancellationToken cancellationToken = default)
     {
-        if (!_hashToPcks.TryGetValue(hash, out var pcks)) return null;
+        var state = Volatile.Read(ref _state);
+        if (!state.HashToPcks.TryGetValue(hash, out var pcks)) return null;
 
         foreach (var vfsAudioPck in pcks)
         {
-            if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
+            var vfsBlock = await vfs.EnsureBlockLoadedAsync(vfsAudioPck.Block, cancellationToken).ConfigureAwait(false);
+            if (vfsBlock is null) continue;
             if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
             if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
 
@@ -125,11 +178,13 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
 
     public async ValueTask<List<SoundBankChunk>?> TryGetBankChunksAsync(ulong hash, CancellationToken cancellationToken = default)
     {
-        if (!_hashToPcks.TryGetValue(hash, out var pcks)) return null;
+        var state = Volatile.Read(ref _state);
+        if (!state.HashToPcks.TryGetValue(hash, out var pcks)) return null;
 
         foreach (var vfsAudioPck in pcks)
         {
-            if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
+            var vfsBlock = await vfs.EnsureBlockLoadedAsync(vfsAudioPck.Block, cancellationToken).ConfigureAwait(false);
+            if (vfsBlock is null) continue;
             if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
             if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
 
@@ -163,12 +218,14 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
     private async ValueTask FindHashCoreAsync(ulong hash, HashSet<ulong> history, List<DirectBankResult> results, CancellationToken cancellationToken)
     {
         if (!history.Add(hash)) return;
-        if (!_hashToPcks.TryGetValue(hash, out var pcks)) return;
+        var state = Volatile.Read(ref _state);
+        if (!state.HashToPcks.TryGetValue(hash, out var pcks)) return;
 
         foreach (var vfsAudioPck in pcks)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
+            var vfsBlock = await vfs.EnsureBlockLoadedAsync(vfsAudioPck.Block, cancellationToken).ConfigureAwait(false);
+            if (vfsBlock is null) continue;
             if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
             if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
 
@@ -233,11 +290,13 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
 
     public async ValueTask<MemoryStream?> TryExtractRawBankAsync(ulong hash, CancellationToken cancellationToken = default)
     {
-        if (!_hashToPcks.TryGetValue(hash, out var pcks)) return null;
+        var state = Volatile.Read(ref _state);
+        if (!state.HashToPcks.TryGetValue(hash, out var pcks)) return null;
 
         foreach (var vfsAudioPck in pcks)
         {
-            if (!vfs.TryGetValue(vfsAudioPck.Block, out var vfsBlock)) continue;
+            var vfsBlock = await vfs.EnsureBlockLoadedAsync(vfsAudioPck.Block, cancellationToken).ConfigureAwait(false);
+            if (vfsBlock is null) continue;
             if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
             if (!vfsAudioPck.Content.TryGetEntry(hash, out var pckEntry)) continue;
 
@@ -252,7 +311,7 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
     {
         var safePage = Math.Max(0, page);
         var safePageSize = Math.Clamp(pageSize, 1, 1000);
-        return _allPcks.SelectMany(p => p.Content.Entries.Select(e => e.FileId))
+        return Volatile.Read(ref _state).AllPcks.SelectMany(p => p.Content.Entries.Select(e => e.FileId))
             .Skip(safePage * safePageSize)
             .Take(safePageSize);
     }

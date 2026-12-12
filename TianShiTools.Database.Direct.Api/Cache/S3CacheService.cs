@@ -157,6 +157,104 @@ public sealed class S3CacheService : IDisposable
         }
     }
 
+    /// <summary>
+    /// Attempts to fetch cached raw bytes from S3 for <c>{KeyPrefix}/{version}/{category}/{key}</c>.
+    /// On cache miss, executes <paramref name="factory"/> under a per-key single-flight lock,
+    /// writes the bytes back to S3 when enabled, and returns them.
+    /// Gracefully falls back to <paramref name="factory"/> when S3 is disabled or unavailable.
+    /// </summary>
+    public async Task<byte[]?> GetOrCreateBytesAsync(
+        string version,
+        string category,
+        string key,
+        string contentType,
+        Func<CancellationToken, Task<byte[]?>> factory,
+        CancellationToken cancellationToken = default)
+    {
+        var objectKey = BuildObjectKey(version, category, key);
+
+        // Fast path: check S3 before acquiring per-key lock
+        if (_s3Client is not null)
+        {
+            var hit = await TryGetBytesFromS3Async(objectKey, cancellationToken).ConfigureAwait(false);
+            if (hit is not null)
+                return hit;
+        }
+
+        var keyLock = AcquireLock(objectKey);
+        try
+        {
+            await keyLock.Semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (_s3Client is not null)
+                {
+                    var hit = await TryGetBytesFromS3Async(objectKey, cancellationToken).ConfigureAwait(false);
+                    if (hit is not null)
+                        return hit;
+                }
+
+                var data = await factory(cancellationToken).ConfigureAwait(false);
+                if (data is null)
+                    return null;
+
+                if (_s3Client is not null)
+                {
+                    await TryPutToS3Async(objectKey, data, contentType, cancellationToken).ConfigureAwait(false);
+                }
+
+                return data;
+            }
+            finally
+            {
+                keyLock.Semaphore.Release();
+            }
+        }
+        finally
+        {
+            ReleaseLock(objectKey, keyLock);
+        }
+    }
+
+    private async Task<byte[]?> TryGetBytesFromS3Async(
+        string objectKey,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await _s3Client!.GetObjectAsync(new GetObjectRequest
+            {
+                BucketName = _options.BucketName,
+                Key = objectKey,
+            }, cancellationToken).ConfigureAwait(false);
+
+            var capacity = response.ContentLength is > 0 and <= int.MaxValue
+                ? (int)response.ContentLength
+                : 0;
+            using var ms = capacity > 0 ? new MemoryStream(capacity) : new MemoryStream();
+            await response.ResponseStream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
+
+            if (ms.TryGetBuffer(out var seg) && seg.Offset == 0 && seg.Array is not null && seg.Count == seg.Array.Length)
+                return seg.Array;
+
+            return ms.ToArray();
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.NotFound
+                                           || string.Equals(ex.ErrorCode, "NoSuchKey", StringComparison.Ordinal))
+        {
+            return null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "S3 cache GET (bytes) failed for key '{objectKey}'; falling back to factory.", objectKey);
+            return null;
+        }
+    }
+
     private async Task<S3CacheResult?> TryGetFromS3Async(
         string objectKey,
         string defaultContentType,

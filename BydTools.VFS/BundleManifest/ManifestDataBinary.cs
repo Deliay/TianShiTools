@@ -31,7 +31,32 @@ public static class ManifestDataBinary
         CancellationToken cancellationToken = default
     )
     {
+        if (manifestStream.CanSeek && manifestStream.Length > 0)
+        {
+            var remaining = manifestStream.Length - manifestStream.Position;
+            if (remaining > 0 && remaining <= int.MaxValue)
+            {
+                var compressed = GC.AllocateUninitializedArray<byte>((int)remaining);
+                await manifestStream.ReadExactlyAsync(compressed, cancellationToken).ConfigureAwait(false);
+                return await ReadFromCompressedBytesAsync(compressed, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         await using var brotli = new BrotliStream(manifestStream, CompressionMode.Decompress, leaveOpen: true);
+        using var mem = new MemoryStream();
+        await brotli.CopyToAsync(mem, cancellationToken).ConfigureAwait(false);
+        return ReadFromSpan(mem.GetBuffer().AsSpan(0, (int)mem.Length));
+    }
+
+    public static async ValueTask<ManifestScheme> ReadFromCompressedBytesAsync(
+        byte[] compressedManifestBytes,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(compressedManifestBytes);
+
+        using var compressedStream = new MemoryStream(compressedManifestBytes, writable: false);
+        await using var brotli = new BrotliStream(compressedStream, CompressionMode.Decompress, leaveOpen: true);
         using var mem = new MemoryStream();
         await brotli.CopyToAsync(mem, cancellationToken).ConfigureAwait(false);
         return ReadFromSpan(mem.GetBuffer().AsSpan(0, (int)mem.Length));

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Serialization;
 
 namespace BydTools.VFS.Pck;
 
@@ -38,6 +39,30 @@ public record PckFileEntry(
 /// </summary>
 public class PckContent(Dictionary<uint, PckLanguage> languages, Dictionary<ulong, PckFileEntry> entries, bool encrypted)
 {
+    [JsonConstructor]
+    public PckContent(IEnumerable<PckLanguage>? languages, IEnumerable<PckFileEntry>? entries, bool encrypted)
+        : this(BuildLanguageDictionary(languages), BuildEntryDictionary(entries), encrypted)
+    {
+    }
+
+    private static Dictionary<uint, PckLanguage> BuildLanguageDictionary(IEnumerable<PckLanguage>? languages)
+    {
+        var dict = new Dictionary<uint, PckLanguage>();
+        if (languages is null) return dict;
+        foreach (var lang in languages)
+            dict[lang.Id] = lang;
+        return dict;
+    }
+
+    private static Dictionary<ulong, PckFileEntry> BuildEntryDictionary(IEnumerable<PckFileEntry>? entries)
+    {
+        var dict = new Dictionary<ulong, PckFileEntry>();
+        if (entries is null) return dict;
+        foreach (var entry in entries)
+            dict[entry.FileId] = entry;
+        return dict;
+    }
+
     public bool Encrypted => encrypted;
     public bool TryGetLanguage(uint id, [NotNullWhen(true)]out PckLanguage? language) => languages.TryGetValue(id, out language);
     public bool TryGetEntry(ulong id, [NotNullWhen(true)]out PckFileEntry? entry) => entries.TryGetValue(id, out entry);
