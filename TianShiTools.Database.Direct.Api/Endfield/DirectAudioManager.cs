@@ -1,9 +1,11 @@
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Text.Json;
 using BydTools.VFS;
 using BydTools.VFS.Pck;
 using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.AssetBundle.Vfs.Pck;
+using TianShiTools.Database.Common.Endfield.Audio;
 using VgmSharp;
 using WwiseParserLib.Structures.Chunks;
 using WwiseParserLib.Structures.Objects.HIRC;
@@ -46,6 +48,12 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
     private static readonly SoundBankChunkType[] AllChunkTypes = Enum.GetValues<SoundBankChunkType>();
 
     private AudioIndexState _state = AudioIndexState.Empty;
+    private MapBgmResolver.MasterMusicBankIndex? _masterMusicBankIndex;
+    private MapBgmResolver.SpaceshipMusicBankIndex? _spaceshipBankIndex;
+    private readonly SemaphoreSlim _masterMusicBankLock = new(1, 1);
+    private readonly SemaphoreSlim _spaceshipBankLock = new(1, 1);
+    private readonly ConcurrentDictionary<string, JsonDocument?> _tableJsonCache = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _tableLoadLock = new(1, 1);
 
     private static void AddToListDict<TKey, TValue>(Dictionary<TKey, List<TValue>> dict, TKey key, TValue value)
         where TKey : notnull
@@ -73,12 +81,19 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
 
         return new AudioIndexState(
             pcks,
-            hashDict.ToFrozenDictionary(kv => kv.Key, kv => kv.Value.ToArray()));
+            hashDict.ToFrozenDictionary(
+                kv => kv.Key,
+                kv => kv.Value.OrderBy(static p => p.Block == EVFSBlockType.HotfixAudio ? 0 : 1).ToArray()));
     }
 
     public void Reset()
     {
         Volatile.Write(ref _state, AudioIndexState.Empty);
+        _masterMusicBankIndex = null;
+        _spaceshipBankIndex = null;
+        foreach (var (_, doc) in _tableJsonCache)
+            doc?.Dispose();
+        _tableJsonCache.Clear();
     }
 
     public byte[] SerializeIndex()
@@ -314,5 +329,182 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
         return Volatile.Read(ref _state).AllPcks.SelectMany(p => p.Content.Entries.Select(e => e.FileId))
             .Skip(safePage * safePageSize)
             .Take(safePageSize);
+    }
+
+    private async ValueTask<JsonElement?> TryGetTableRootAsync(string tableName, CancellationToken cancellationToken)
+    {
+        if (_tableJsonCache.TryGetValue(tableName, out var cached))
+            return cached?.RootElement;
+
+        await _tableLoadLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_tableJsonCache.TryGetValue(tableName, out cached))
+                return cached?.RootElement;
+
+            var tableBlock = await vfs.EnsureBlockLoadedAsync(EVFSBlockType.Table, cancellationToken).ConfigureAwait(false);
+            if (tableBlock is null || !tableBlock.TryGetFile($"Data/TableCfg/{tableName}.bytes", out var vfsFile))
+            {
+                _tableJsonCache[tableName] = null;
+                return null;
+            }
+
+            var utf8Bytes = await tableBlock.ExtractAsSparkBufferUtf8Async(vfsFile, default(JsonWriterOptions), cancellationToken)
+                .ConfigureAwait(false);
+            var doc = JsonDocument.Parse(utf8Bytes);
+            _tableJsonCache[tableName] = doc;
+            return doc.RootElement;
+        }
+        finally
+        {
+            _tableLoadLock.Release();
+        }
+    }
+
+    private async ValueTask<MapBgmResolver.MasterMusicBankIndex?> GetOrLoadMasterMusicBankAsync(CancellationToken cancellationToken)
+    {
+        if (_masterMusicBankIndex is { } cached) return cached;
+
+        await _masterMusicBankLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_masterMusicBankIndex is { } alreadyLoaded) return alreadyLoaded;
+            var chunks = await TryGetBankChunksAsync(MapBgmResolver.MasterMusicBankId, cancellationToken).ConfigureAwait(false);
+            var index = MapBgmResolver.BuildMasterBankIndex(chunks);
+            _masterMusicBankIndex = index;
+            return index;
+        }
+        finally
+        {
+            _masterMusicBankLock.Release();
+        }
+    }
+
+    private async ValueTask<MapBgmResolver.SpaceshipMusicBankIndex?> GetOrLoadSpaceshipMusicBankAsync(CancellationToken cancellationToken)
+    {
+        if (_spaceshipBankIndex is { } cached) return cached;
+
+        await _spaceshipBankLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_spaceshipBankIndex is { } alreadyLoaded) return alreadyLoaded;
+            var chunks = await TryGetBankChunksAsync(MapBgmResolver.SpaceshipMusicPlayBankId, cancellationToken).ConfigureAwait(false);
+            var index = MapBgmResolver.BuildSpaceshipBankIndex(chunks);
+            _spaceshipBankIndex = index;
+            return index;
+        }
+        finally
+        {
+            _spaceshipBankLock.Release();
+        }
+    }
+
+    private async ValueTask<Func<string, string?>> CreateI18nResolverAsync(string locale, CancellationToken cancellationToken)
+    {
+        var normalizedLocale = string.IsNullOrWhiteSpace(locale) ? "CN" : locale;
+        var i18nRoot = await TryGetTableRootAsync($"I18nTextTable_{normalizedLocale}", cancellationToken).ConfigureAwait(false);
+        if (i18nRoot is not { ValueKind: JsonValueKind.Object } obj)
+            return static _ => null;
+
+        return key => obj.TryGetProperty(key, out var val) && val.ValueKind == JsonValueKind.String
+            ? val.GetString()
+            : null;
+    }
+
+    public async ValueTask<ulong?> ResolveSpaceshipMusicWemIdAsync(string itemId, CancellationToken cancellationToken = default)
+    {
+        var spaceshipTable = await TryGetTableRootAsync("SpaceshipMusicTable", cancellationToken).ConfigureAwait(false);
+        if (spaceshipTable is not { ValueKind: JsonValueKind.Object } table
+            || !table.TryGetProperty(itemId, out var entry)
+            || entry.ValueKind != JsonValueKind.Object
+            || !entry.TryGetProperty("musicEvent"u8, out var evProp)
+            || evProp.GetString() is not { Length: > 0 } musicEvent)
+        {
+            return null;
+        }
+
+        var bank = await GetOrLoadSpaceshipMusicBankAsync(cancellationToken).ConfigureAwait(false);
+        return await MapBgmResolver.ResolveSpaceshipMusicWemIdAsync(bank, musicEvent, TryGetBankChunksAsync, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async ValueTask<bool> HasSpaceshipMusicAsync(string itemId, CancellationToken cancellationToken = default)
+        => (await ResolveSpaceshipMusicWemIdAsync(itemId, cancellationToken).ConfigureAwait(false)).HasValue;
+
+    public async ValueTask<Stream?> TryGetSpaceshipMusicMp3Async(string itemId, CancellationToken cancellationToken = default)
+        => await ResolveSpaceshipMusicWemIdAsync(itemId, cancellationToken).ConfigureAwait(false) is { } wemId
+            ? await TryGetWemToMp3Async(wemId, cancellationToken).ConfigureAwait(false)
+            : null;
+
+    public async ValueTask<List<SpaceshipMusicInfo>> GetSpaceshipMusicListAsync(
+        string locale = "CN",
+        CancellationToken cancellationToken = default)
+    {
+        var spaceshipBank = await GetOrLoadSpaceshipMusicBankAsync(cancellationToken).ConfigureAwait(false);
+        var spaceshipTable = await TryGetTableRootAsync("SpaceshipMusicTable", cancellationToken).ConfigureAwait(false);
+        var itemTable = await TryGetTableRootAsync("ItemTable", cancellationToken).ConfigureAwait(false);
+        var resolveI18n = await CreateI18nResolverAsync(locale, cancellationToken).ConfigureAwait(false);
+
+        return await MapBgmResolver.GetSpaceshipMusicListAsync(
+            spaceshipBank,
+            spaceshipTable,
+            itemTable,
+            resolveI18n,
+            TryGetBankChunksAsync,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask<List<MapBgmSummary>> GetMapBgmSummariesAsync(
+        string locale = "CN",
+        CancellationToken cancellationToken = default)
+    {
+        var masterBank = await GetOrLoadMasterMusicBankAsync(cancellationToken).ConfigureAwait(false);
+        var spaceshipBank = await GetOrLoadSpaceshipMusicBankAsync(cancellationToken).ConfigureAwait(false);
+        var audioLevelTable = await TryGetTableRootAsync("AudioLevel", cancellationToken).ConfigureAwait(false);
+        var audioCueTable = await TryGetTableRootAsync("AudioCueTable", cancellationToken).ConfigureAwait(false);
+        var levelDescTable = await TryGetTableRootAsync("LevelDescTable", cancellationToken).ConfigureAwait(false);
+        var spaceshipTable = await TryGetTableRootAsync("SpaceshipMusicTable", cancellationToken).ConfigureAwait(false);
+        var itemTable = await TryGetTableRootAsync("ItemTable", cancellationToken).ConfigureAwait(false);
+        var resolveI18n = await CreateI18nResolverAsync(locale, cancellationToken).ConfigureAwait(false);
+
+        return await MapBgmResolver.GetAllMapBgmSummariesAsync(
+            masterBank,
+            spaceshipBank,
+            audioLevelTable,
+            audioCueTable,
+            levelDescTable,
+            spaceshipTable,
+            itemTable,
+            resolveI18n,
+            TryGetBankChunksAsync,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask<MapBgmDetail?> GetMapBgmDetailAsync(
+        string levelId,
+        string locale = "CN",
+        CancellationToken cancellationToken = default)
+    {
+        var masterBank = await GetOrLoadMasterMusicBankAsync(cancellationToken).ConfigureAwait(false);
+        var spaceshipBank = await GetOrLoadSpaceshipMusicBankAsync(cancellationToken).ConfigureAwait(false);
+        var audioLevelTable = await TryGetTableRootAsync("AudioLevel", cancellationToken).ConfigureAwait(false);
+        var audioCueTable = await TryGetTableRootAsync("AudioCueTable", cancellationToken).ConfigureAwait(false);
+        var levelDescTable = await TryGetTableRootAsync("LevelDescTable", cancellationToken).ConfigureAwait(false);
+        var spaceshipTable = await TryGetTableRootAsync("SpaceshipMusicTable", cancellationToken).ConfigureAwait(false);
+        var itemTable = await TryGetTableRootAsync("ItemTable", cancellationToken).ConfigureAwait(false);
+        var resolveI18n = await CreateI18nResolverAsync(locale, cancellationToken).ConfigureAwait(false);
+
+        return await MapBgmResolver.GetMapBgmDetailAsync(
+            levelId,
+            masterBank,
+            spaceshipBank,
+            audioLevelTable,
+            audioCueTable,
+            levelDescTable,
+            spaceshipTable,
+            itemTable,
+            resolveI18n,
+            TryGetBankChunksAsync,
+            cancellationToken).ConfigureAwait(false);
     }
 }

@@ -15,4 +15,8 @@
         <PackageReference Include="Scalar.AspNetCore" />
     </ItemGroup>
 
+    <ItemGroup>
+        <ProjectReference Include="..\TianShiTools.AssetBundle\TianShiTools.AssetBundle.csproj" />
+    </ItemGroup>
+
 </Project>

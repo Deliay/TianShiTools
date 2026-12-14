@@ -72,6 +72,46 @@ public static class AudioRouter
                 .WithDescription("某个语言的对话文件(使用voice Id)")
                 .WithTags("Audio");
 
+            app.MapGet("/audios/music/spaceship", async ([FromQuery] string? locale, CancellationToken cancellationToken) =>
+                {
+                    var normalizedLocale = string.IsNullOrWhiteSpace(locale) ? "CN" : locale;
+                    var list = await audioManager.GetSpaceshipMusicListAsync(normalizedLocale, cancellationToken);
+                    return Results.JsonAsFile(list, $"spaceship-music-{normalizedLocale}.json",
+                        etag: $"{bootstrapper.CurrentVersion}-spaceship-music-{normalizedLocale}.json",
+                        cancellationToken: cancellationToken);
+                })
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("获取帝江号留声机音乐列表")
+                .WithDescription("列出所有帝江号留声机曲目，包含歌曲名称、简介、对应地图ID、事件名与WEM ID")
+                .WithTags("Audio");
+
+            app.MapGet("/audios/music/maps", async ([FromQuery] string? locale, CancellationToken cancellationToken) =>
+                {
+                    var normalizedLocale = string.IsNullOrWhiteSpace(locale) ? "CN" : locale;
+                    var list = await audioManager.GetMapBgmSummariesAsync(normalizedLocale, cancellationToken);
+                    return Results.JsonAsFile(list, $"map-bgm-list-{normalizedLocale}.json",
+                        etag: $"{bootstrapper.CurrentVersion}-map-bgm-list-{normalizedLocale}.json",
+                        cancellationToken: cancellationToken);
+                })
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("获取所有地图BGM摘要列表")
+                .WithDescription("列出所有包含BGM配置的地图/关卡及其名称、路由模式、关联留声机曲目与WEM数量")
+                .WithTags("Audio");
+
+            app.MapGet("/audios/music/maps/{levelId}", async ([FromRoute] string levelId, [FromQuery] string? locale, CancellationToken cancellationToken) =>
+                {
+                    var normalizedLocale = string.IsNullOrWhiteSpace(locale) ? "CN" : locale;
+                    var detail = await audioManager.GetMapBgmDetailAsync(levelId, normalizedLocale, cancellationToken);
+                    if (detail is null) return Results.NotFound();
+                    return Results.JsonAsFile(detail, $"map-bgm-{levelId}-{normalizedLocale}.json",
+                        etag: $"{bootstrapper.CurrentVersion}-map-bgm-{levelId}-{normalizedLocale}.json",
+                        cancellationToken: cancellationToken);
+                })
+                .CacheOutput().AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("获取指定地图的详细BGM信息")
+                .WithDescription("解析指定地图/关卡的探索、战斗、基建、剧情及子区域BGM分支与WEM ID列表")
+                .WithTags("Audio");
+
             app.MapGet("/audios/music/spaceship/{*itemId}", async ([FromRoute] string itemId, CancellationToken cancellationToken) =>
                 {
                     var file = await audioManager.TryGetSpaceShipMusicAsync(itemId, cancellationToken);

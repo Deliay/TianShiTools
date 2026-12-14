@@ -6,6 +6,7 @@ using BydTools.VFS;
 using BydTools.VFS.Pck;
 using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.AssetBundle.Vfs.Pck;
+using TianShiTools.Database.Common.Endfield.Audio;
 using WwiseParserLib.Structures.Chunks;
 using WwiseParserLib.Structures.Objects.HIRC;
 using WwiseParserLib.Structures.SoundBanks;
@@ -79,14 +80,19 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
 
     private FrozenDictionary<ulong, HIRCObjectBase> _musicBankCache = FrozenDictionary<ulong, HIRCObjectBase>.Empty;
     private MusicSwitchContainer? _musicSwitchContainer;
+    private MapBgmResolver.SpaceshipMusicBankIndex? _spaceshipBankIndex;
+    private MapBgmResolver.MasterMusicBankIndex? _masterMusicBankIndex;
+    private readonly SemaphoreSlim _masterMusicBankLock = new(1, 1);
     private readonly ConcurrentDictionary<string, ulong?> _spaceshipMusicAudioIdCache = new(StringComparer.Ordinal);
     
     private async ValueTask InitializeMusicBankAsync(CancellationToken cancellationToken = default)
     {
         _spaceshipMusicAudioIdCache.Clear();
+        _masterMusicBankIndex = null;
         var list = await TryGetBankChunksAsync(PckMapper.ComputeFNV1HashForVoId(MusicPlayBank), cancellationToken);
         if (list is null) return;
 
+        _spaceshipBankIndex = MapBgmResolver.BuildSpaceshipBankIndex(list);
         var bankDict = new Dictionary<ulong, HIRCObjectBase>();
         MusicSwitchContainer? switchContainer = null;
         foreach (var soundBankChunk in list)
@@ -103,6 +109,97 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         }
         _musicBankCache = bankDict.ToFrozenDictionary();
         _musicSwitchContainer = switchContainer;
+    }
+
+    private async ValueTask<MapBgmResolver.MasterMusicBankIndex?> GetOrLoadMasterMusicBankAsync(CancellationToken cancellationToken)
+    {
+        if (_masterMusicBankIndex is { } cached) return cached;
+
+        await _masterMusicBankLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_masterMusicBankIndex is { } alreadyLoaded) return alreadyLoaded;
+            var chunks = await TryGetBankChunksAsync(MapBgmResolver.MasterMusicBankId, cancellationToken).ConfigureAwait(false);
+            var index = MapBgmResolver.BuildMasterBankIndex(chunks);
+            _masterMusicBankIndex = index;
+            return index;
+        }
+        finally
+        {
+            _masterMusicBankLock.Release();
+        }
+    }
+
+    private Func<string, string?> CreateI18nResolver(string locale)
+    {
+        var normalizedLocale = string.IsNullOrWhiteSpace(locale) ? "CN" : locale;
+        return key => tableManager.I18nTables.GetTableValue(normalizedLocale, key)?.ToString();
+    }
+
+    public async ValueTask<List<SpaceshipMusicInfo>> GetSpaceshipMusicListAsync(
+        string locale = "CN",
+        CancellationToken cancellationToken = default)
+    {
+        var spaceshipTable = await tableManager.TryGetGenericTableAsync("SpaceshipMusicTable", cancellationToken).ConfigureAwait(false);
+        var itemTable = await tableManager.TryGetGenericTableAsync("ItemTable", cancellationToken).ConfigureAwait(false);
+
+        return await MapBgmResolver.GetSpaceshipMusicListAsync(
+            _spaceshipBankIndex,
+            new MapBgmResolver.TableView(spaceshipTable),
+            new MapBgmResolver.TableView(itemTable),
+            CreateI18nResolver(locale),
+            TryGetBankChunksAsync,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask<List<MapBgmSummary>> GetMapBgmSummariesAsync(
+        string locale = "CN",
+        CancellationToken cancellationToken = default)
+    {
+        var masterBank = await GetOrLoadMasterMusicBankAsync(cancellationToken).ConfigureAwait(false);
+        var audioLevelTable = await tableManager.TryGetGenericTableAsync("AudioLevel", cancellationToken).ConfigureAwait(false);
+        var audioCueTable = await tableManager.TryGetGenericTableAsync("AudioCueTable", cancellationToken).ConfigureAwait(false);
+        var levelDescTable = await tableManager.TryGetGenericTableAsync("LevelDescTable", cancellationToken).ConfigureAwait(false);
+        var spaceshipTable = await tableManager.TryGetGenericTableAsync("SpaceshipMusicTable", cancellationToken).ConfigureAwait(false);
+        var itemTable = await tableManager.TryGetGenericTableAsync("ItemTable", cancellationToken).ConfigureAwait(false);
+
+        return await MapBgmResolver.GetAllMapBgmSummariesAsync(
+            masterBank,
+            _spaceshipBankIndex,
+            new MapBgmResolver.TableView(audioLevelTable),
+            new MapBgmResolver.TableView(audioCueTable),
+            new MapBgmResolver.TableView(levelDescTable),
+            new MapBgmResolver.TableView(spaceshipTable),
+            new MapBgmResolver.TableView(itemTable),
+            CreateI18nResolver(locale),
+            TryGetBankChunksAsync,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask<MapBgmDetail?> GetMapBgmDetailAsync(
+        string levelId,
+        string locale = "CN",
+        CancellationToken cancellationToken = default)
+    {
+        var masterBank = await GetOrLoadMasterMusicBankAsync(cancellationToken).ConfigureAwait(false);
+        var audioLevelTable = await tableManager.TryGetGenericTableAsync("AudioLevel", cancellationToken).ConfigureAwait(false);
+        var audioCueTable = await tableManager.TryGetGenericTableAsync("AudioCueTable", cancellationToken).ConfigureAwait(false);
+        var levelDescTable = await tableManager.TryGetGenericTableAsync("LevelDescTable", cancellationToken).ConfigureAwait(false);
+        var spaceshipTable = await tableManager.TryGetGenericTableAsync("SpaceshipMusicTable", cancellationToken).ConfigureAwait(false);
+        var itemTable = await tableManager.TryGetGenericTableAsync("ItemTable", cancellationToken).ConfigureAwait(false);
+
+        return await MapBgmResolver.GetMapBgmDetailAsync(
+            levelId,
+            masterBank,
+            _spaceshipBankIndex,
+            new MapBgmResolver.TableView(audioLevelTable),
+            new MapBgmResolver.TableView(audioCueTable),
+            new MapBgmResolver.TableView(levelDescTable),
+            new MapBgmResolver.TableView(spaceshipTable),
+            new MapBgmResolver.TableView(itemTable),
+            CreateI18nResolver(locale),
+            TryGetBankChunksAsync,
+            cancellationToken).ConfigureAwait(false);
     }
     
     public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
@@ -128,7 +225,9 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
 
         _allPcks = allPcks.ToArray();
         _languageToPck = langDict.ToFrozenDictionary(kv => kv.Key, kv => kv.Value.ToArray(), StringComparer.Ordinal);
-        _hashToPcks = hashDict.ToFrozenDictionary(kv => kv.Key, kv => kv.Value.ToArray());
+        _hashToPcks = hashDict.ToFrozenDictionary(
+            kv => kv.Key,
+            kv => kv.Value.OrderBy(static p => p.Block == EVFSBlockType.HotfixAudio ? 0 : 1).ToArray());
         _languages = _languageToPck.Where(p => p.Value.Length > 1).Select(p => p.Key).ToArray();
         await InitializeMusicBankAsync(cancellationToken);
     }

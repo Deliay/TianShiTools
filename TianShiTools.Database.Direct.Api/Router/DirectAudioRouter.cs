@@ -35,6 +35,172 @@ public static class DirectAudioRouter
             var versionProvider = app.Services.GetRequiredService<IVersionProvider>();
             var s3Cache = app.Services.GetRequiredService<S3CacheService>();
 
+            app.MapGet("/audios/music/spaceship", async ([FromQuery] string? locale, CancellationToken cancellationToken) =>
+                {
+                    var normalizedLocale = string.IsNullOrWhiteSpace(locale) ? "CN" : locale;
+                    var version = versionProvider.CurrentVersion;
+                    var result = await s3Cache.GetOrCreateAsync(
+                        version,
+                        category: "audio",
+                        key: $"music/spaceship-list-{normalizedLocale}.json",
+                        defaultContentType: "application/json",
+                        factory: async ct =>
+                        {
+                            await bootstrapper.EnsureAudioReadyAsync(ct).ConfigureAwait(false);
+                            await bootstrapper.EnsureTableReadyAsync(ct).ConfigureAwait(false);
+                            var list = await audioManager.GetSpaceshipMusicListAsync(normalizedLocale, ct).ConfigureAwait(false);
+                            var bytes = JsonSerializer.SerializeToUtf8Bytes(list);
+                            return new S3CachePayload(bytes, "application/json");
+                        },
+                        cancellationToken: cancellationToken);
+
+                    if (result is null)
+                        return Results.NotFound();
+
+                    var etag = result.ETag is { Length: > 0 }
+                        ? result.ETag
+                        : $"{version}-spaceship-music-{normalizedLocale}.json";
+
+                    return Results.StreamAsFile(
+                        result.Content,
+                        $"spaceship-music-{normalizedLocale}.json",
+                        etag: etag,
+                        contentType: result.ContentType);
+                })
+                .CacheOutput()
+                .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("获取帝江号留声机音乐列表")
+                .WithDescription("列出所有帝江号留声机曲目，包含歌曲名称、简介、对应地图ID、事件名与WEM ID（支持按版本S3缓存）")
+                .WithTags("Audio");
+
+            app.MapMethods("/audios/music/spaceship/{*itemId}", [HttpMethods.Head],
+                    async ([FromRoute] string itemId, CancellationToken cancellationToken) =>
+                    {
+                        await bootstrapper.EnsureAudioReadyAsync(cancellationToken).ConfigureAwait(false);
+                        await bootstrapper.EnsureTableReadyAsync(cancellationToken).ConfigureAwait(false);
+                        return await audioManager.HasSpaceshipMusicAsync(itemId, cancellationToken).ConfigureAwait(false)
+                            ? Results.Ok()
+                            : Results.NotFound();
+                    })
+                .CacheOutput()
+                .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes);
+
+            app.MapGet("/audios/music/spaceship/{*itemId}", async ([FromRoute] string itemId, CancellationToken cancellationToken) =>
+                {
+                    var version = versionProvider.CurrentVersion;
+                    var fileName = Path.GetFileName(itemId);
+                    var result = await s3Cache.GetOrCreateAsync(
+                        version,
+                        category: "audio",
+                        key: $"music/spaceship/{fileName}.mp3",
+                        defaultContentType: "audio/mp3",
+                        factory: async ct =>
+                        {
+                            await bootstrapper.EnsureAudioReadyAsync(ct).ConfigureAwait(false);
+                            await bootstrapper.EnsureTableReadyAsync(ct).ConfigureAwait(false);
+                            await using var mp3 = await audioManager.TryGetSpaceshipMusicMp3Async(itemId, ct).ConfigureAwait(false);
+                            if (mp3 is null) return null;
+                            var bytes = await ReadAllBytesAsync(mp3, ct).ConfigureAwait(false);
+                            return new S3CachePayload(bytes, "audio/mp3");
+                        },
+                        cancellationToken: cancellationToken);
+
+                    if (result is null)
+                        return Results.NotFound();
+
+                    var etag = result.ETag is { Length: > 0 }
+                        ? result.ETag
+                        : $"{version}-audio-sfx-{fileName}.mp3";
+
+                    return Results.StreamAsFile(
+                        result.Content,
+                        $"sfx-{fileName}.mp3",
+                        etag: etag,
+                        contentType: result.ContentType);
+                })
+                .CacheOutput()
+                .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
+                .WithName("获得spaceship可播放的音乐")
+                .WithDescription("按音乐物品id获取帝江号留声机可播放音乐MP3（支持按版本S3缓存）")
+                .WithTags("Audio");
+
+            app.MapGet("/audios/music/maps", async ([FromQuery] string? locale, CancellationToken cancellationToken) =>
+                {
+                    var normalizedLocale = string.IsNullOrWhiteSpace(locale) ? "CN" : locale;
+                    var version = versionProvider.CurrentVersion;
+                    var result = await s3Cache.GetOrCreateAsync(
+                        version,
+                        category: "audio",
+                        key: $"music/maps-list-{normalizedLocale}.json",
+                        defaultContentType: "application/json",
+                        factory: async ct =>
+                        {
+                            await bootstrapper.EnsureAudioReadyAsync(ct).ConfigureAwait(false);
+                            await bootstrapper.EnsureTableReadyAsync(ct).ConfigureAwait(false);
+                            var list = await audioManager.GetMapBgmSummariesAsync(normalizedLocale, ct).ConfigureAwait(false);
+                            var bytes = JsonSerializer.SerializeToUtf8Bytes(list);
+                            return new S3CachePayload(bytes, "application/json");
+                        },
+                        cancellationToken: cancellationToken);
+
+                    if (result is null)
+                        return Results.NotFound();
+
+                    var etag = result.ETag is { Length: > 0 }
+                        ? result.ETag
+                        : $"{version}-map-bgm-list-{normalizedLocale}.json";
+
+                    return Results.StreamAsFile(
+                        result.Content,
+                        $"map-bgm-list-{normalizedLocale}.json",
+                        etag: etag,
+                        contentType: result.ContentType);
+                })
+                .CacheOutput()
+                .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("获取所有地图BGM摘要列表")
+                .WithDescription("列出所有包含BGM配置的地图/关卡及其名称、路由模式、关联留声机曲目与WEM数量（支持按版本S3缓存）")
+                .WithTags("Audio");
+
+            app.MapGet("/audios/music/maps/{levelId}", async ([FromRoute] string levelId, [FromQuery] string? locale, CancellationToken cancellationToken) =>
+                {
+                    var normalizedLocale = string.IsNullOrWhiteSpace(locale) ? "CN" : locale;
+                    var version = versionProvider.CurrentVersion;
+                    var result = await s3Cache.GetOrCreateAsync(
+                        version,
+                        category: "audio",
+                        key: $"music/maps/{levelId}-{normalizedLocale}.json",
+                        defaultContentType: "application/json",
+                        factory: async ct =>
+                        {
+                            await bootstrapper.EnsureAudioReadyAsync(ct).ConfigureAwait(false);
+                            await bootstrapper.EnsureTableReadyAsync(ct).ConfigureAwait(false);
+                            var detail = await audioManager.GetMapBgmDetailAsync(levelId, normalizedLocale, ct).ConfigureAwait(false);
+                            if (detail is null) return null;
+                            var bytes = JsonSerializer.SerializeToUtf8Bytes(detail);
+                            return new S3CachePayload(bytes, "application/json");
+                        },
+                        cancellationToken: cancellationToken);
+
+                    if (result is null)
+                        return Results.NotFound();
+
+                    var etag = result.ETag is { Length: > 0 }
+                        ? result.ETag
+                        : $"{version}-map-bgm-{levelId}-{normalizedLocale}.json";
+
+                    return Results.StreamAsFile(
+                        result.Content,
+                        $"map-bgm-{levelId}-{normalizedLocale}.json",
+                        etag: etag,
+                        contentType: result.ContentType);
+                })
+                .CacheOutput()
+                .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("获取指定地图的详细BGM信息")
+                .WithDescription("解析指定地图/关卡的探索、战斗、基建、剧情及子区域BGM分支与WEM ID列表（支持按版本S3缓存）")
+                .WithTags("Audio");
+
             app.MapGet("/audios/pck/wem/{hash}/mp3", async ([FromRoute] ulong hash, CancellationToken cancellationToken) =>
                 {
                     var version = versionProvider.CurrentVersion;
