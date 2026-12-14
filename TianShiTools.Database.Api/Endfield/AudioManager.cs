@@ -140,11 +140,13 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         string locale = "CN",
         CancellationToken cancellationToken = default)
     {
+        var masterBank = await GetOrLoadMasterMusicBankAsync(cancellationToken).ConfigureAwait(false);
         var spaceshipTable = await tableManager.TryGetGenericTableAsync("SpaceshipMusicTable", cancellationToken).ConfigureAwait(false);
         var itemTable = await tableManager.TryGetGenericTableAsync("ItemTable", cancellationToken).ConfigureAwait(false);
 
         return await MapBgmResolver.GetSpaceshipMusicListAsync(
             _spaceshipBankIndex,
+            masterBank,
             new MapBgmResolver.TableView(spaceshipTable),
             new MapBgmResolver.TableView(itemTable),
             CreateI18nResolver(locale),
@@ -707,54 +709,19 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         if (_spaceshipMusicAudioIdCache.TryGetValue(itemId, out var cached)) return cached;
 
         ulong? resolved = null;
-        if (_musicSwitchContainer is not null)
+        var table = await tableManager.TryGetGenericTableAsync("SpaceshipMusicTable", cancellationToken);
+        if (table is not null
+            && table.TryGetValue(itemId, out var musicItem)
+            && musicItem.TryGetProperty("musicEvent"u8, out var musicEventProperty)
+            && musicEventProperty.GetString() is { Length: > 0 } musicEvent)
         {
-            var table = await tableManager.TryGetGenericTableAsync("SpaceshipMusicTable", cancellationToken);
-            if (table is not null
-                && table.TryGetValue(itemId, out var musicItem)
-                && musicItem.TryGetProperty("musicEvent"u8, out var musicEventProperty)
-                && musicEventProperty.GetString() is { Length: > 0 } musicEvent)
-            {
-                var stateHash = PckMapper.ComputeFNV1HashForVoId(musicEvent);
-                var eventChunks = await TryGetBankChunksAsync(stateHash, cancellationToken);
-                if (eventChunks is not null)
-                {
-                    EventAction? action = null;
-                    foreach (var chunk in eventChunks)
-                    {
-                        if (chunk is not SoundBankHierarchyChunk hircChunk) continue;
-                        foreach (var obj in hircChunk.Objects)
-                        {
-                            if (obj is EventAction a && a.StateId > 0) { action = a; break; }
-                        }
-                        if (action is not null) break;
-                    }
-
-                    if (action is not null)
-                    {
-                        var targetStateId = action.StateId;
-                        MusicPathEndpoint? state = null;
-                        foreach (var child in _musicSwitchContainer.Paths.Children)
-                        {
-                            if (child is MusicPathEndpoint ep && ep.FromStateOrSwitchId == targetStateId) { state = ep; break; }
-                        }
-
-                        if (state is not null
-                            && _musicBankCache.TryGetValue(state.AudioId, out var rawMusicObject)
-                            && rawMusicObject is MusicPlaylistContainer container
-                            && container.ChildIds.Length > 0
-                            && _musicBankCache.TryGetValue(container.ChildIds[0], out var rawMusicSeg)
-                            && rawMusicSeg is MusicSegment segment
-                            && segment.ChildIds.Length > 0
-                            && _musicBankCache.TryGetValue(segment.ChildIds[0], out var rawTrack)
-                            && rawTrack is MusicTrack track
-                            && track.Sounds.Length > 0)
-                        {
-                            resolved = track.Sounds[0].AudioId;
-                        }
-                    }
-                }
-            }
+            var masterBank = await GetOrLoadMasterMusicBankAsync(cancellationToken).ConfigureAwait(false);
+            resolved = await MapBgmResolver.ResolveSpaceshipMusicWemIdAsync(
+                _spaceshipBankIndex,
+                masterBank,
+                musicEvent,
+                TryGetBankChunksAsync,
+                cancellationToken).ConfigureAwait(false);
         }
 
         _spaceshipMusicAudioIdCache[itemId] = resolved;

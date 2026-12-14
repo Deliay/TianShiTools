@@ -424,7 +424,8 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
         }
 
         var bank = await GetOrLoadSpaceshipMusicBankAsync(cancellationToken).ConfigureAwait(false);
-        return await MapBgmResolver.ResolveSpaceshipMusicWemIdAsync(bank, musicEvent, TryGetBankChunksAsync, cancellationToken)
+        var masterBank = await GetOrLoadMasterMusicBankAsync(cancellationToken).ConfigureAwait(false);
+        return await MapBgmResolver.ResolveSpaceshipMusicWemIdAsync(bank, masterBank, musicEvent, TryGetBankChunksAsync, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -441,12 +442,14 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
         CancellationToken cancellationToken = default)
     {
         var spaceshipBank = await GetOrLoadSpaceshipMusicBankAsync(cancellationToken).ConfigureAwait(false);
+        var masterBank = await GetOrLoadMasterMusicBankAsync(cancellationToken).ConfigureAwait(false);
         var spaceshipTable = await TryGetTableRootAsync("SpaceshipMusicTable", cancellationToken).ConfigureAwait(false);
         var itemTable = await TryGetTableRootAsync("ItemTable", cancellationToken).ConfigureAwait(false);
         var resolveI18n = await CreateI18nResolverAsync(locale, cancellationToken).ConfigureAwait(false);
 
         return await MapBgmResolver.GetSpaceshipMusicListAsync(
             spaceshipBank,
+            masterBank,
             spaceshipTable,
             itemTable,
             resolveI18n,

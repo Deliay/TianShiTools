@@ -12,43 +12,53 @@ namespace TianShiTools.Database.Common.Endfield.Audio;
 /// </summary>
 public static class MapBgmResolver
 {
-    public const ulong MasterMusicBankId = 266542773UL;
-    public const uint MasterMusicRootSwitchContainerId = 241071070U;
+    public static uint Hash(string name) => PckMapper.ComputeFNV1HashForVoId(name);
 
-    public const string SpaceshipMusicPlayBank = "au_music_dijiang_player_play";
-    public static readonly ulong SpaceshipMusicPlayBankId = PckMapper.ComputeFNV1HashForVoId(SpaceshipMusicPlayBank);
+    public const string MasterMusicBankName = "au_music_main";
+    public static readonly ulong MasterMusicBankId = Hash(MasterMusicBankName);
+
+    public const string SpaceshipMusicPlayBankName = "au_music_dijiang_player_play";
+    public static readonly ulong SpaceshipMusicPlayBankId = Hash(SpaceshipMusicPlayBankName);
 
     /// <summary>
     /// AudioCueTable key for level initialization music cue.
     /// </summary>
     public const string LevelInitAudioCueKey = "-1926946121";
 
-    // Well-known Wwise StateGroup IDs in Master Music Bank (266542773)
-    public const uint MusicStateGroupId = 3826569560U;       // "music_state"
-    public const uint MusicSwitchTypeGroupId = 706114688U;   // "music_switch_type"
-    public const uint MusicMapGroupId = 3017247325U;         // "music_map"
-    public const uint MusicLevelGroupId = 1560167290U;       // level index group ("lv_000".."lv_011")
+    // Well-known Wwise StateGroup IDs in Master Music Bank (au_music_main)
+    public static readonly uint MusicStateGroupId = Hash("music_state");
+    public static readonly uint MusicSwitchTypeGroupId = Hash("music_switch_type");
+    public static readonly uint MusicMapGroupId = Hash("music_map");
+    public static readonly uint MusicLevelGroupId = Hash("music_map_lv");
 
     // Well-known music_switch_type State IDs
-    public const uint SwitchTypeStateBasedId = 1660906356U;  // "state_based"
-    public const uint SwitchTypeMapBasedId = 3765240545U;    // "map_based"
+    public static readonly uint SwitchTypeStateBasedId = Hash("state_based");
+    public static readonly uint SwitchTypeMapBasedId = Hash("map_based");
+
+    // Well-known spaceship default BGM states in au_music_main (base01_lv001 / O.M.V. Dijiang lobby)
+    private static readonly uint StateExploringId = Hash("exploring");
+    private static readonly uint StateTundraId = Hash("tundra");
+    private static readonly uint StateLv000Id = Hash("lv_000");
+    private static readonly uint StateSpaceshipId = Hash("spaceship");
+    private static readonly uint StateLobbyId = Hash("lobby");
+    private static readonly uint StateDijiangDefaultId = Hash("dijiang_default");
 
     // Well-known music_map State IDs
     private static readonly FrozenDictionary<uint, string> KnownMusicMapNames = new Dictionary<uint, string>
     {
-        [2606002749U] = "tundra",
-        [4283543811U] = "hongshan",
-        [608898761U] = "dungeon",
+        [Hash("tundra")] = "tundra",
+        [Hash("hongshan")] = "hongshan",
+        [Hash("dungeon")] = "dungeon",
     }.ToFrozenDictionary();
 
     // Standard music_state modes to evaluate for each map
     private static readonly (string Name, uint StateId)[] StandardMusicModes =
     [
-        ("exploring", 1823678183U),
-        ("combat", 1381892256U),
-        ("boss", 656193027U),
-        ("factory", 1375449673U),
-        ("dialogue", 3930136735U),
+        ("exploring", Hash("exploring")),
+        ("combat", Hash("combat_general")),
+        ("boss", Hash("combat_boss")),
+        ("factory", Hash("factory")),
+        ("dialogue", Hash("dialogue")),
     ];
 
     public readonly struct TableView
@@ -107,8 +117,7 @@ public static class MapBgmResolver
         public required FrozenDictionary<uint, MusicPlaylistContainer> Playlists { get; init; }
         public required FrozenDictionary<uint, MusicSegment> Segments { get; init; }
         public required FrozenDictionary<uint, MusicTrack> Tracks { get; init; }
-        public MusicSwitchContainer? RootSwitchContainer =>
-            SwitchContainers.GetValueOrDefault(MasterMusicRootSwitchContainerId);
+        public required MusicSwitchContainer? RootSwitchContainer { get; init; }
     }
 
     public sealed class SpaceshipMusicBankIndex
@@ -125,6 +134,8 @@ public static class MapBgmResolver
         var playlists = new Dictionary<uint, MusicPlaylistContainer>();
         var segments = new Dictionary<uint, MusicSegment>();
         var tracks = new Dictionary<uint, MusicTrack>();
+        var events = new Dictionary<uint, Event>();
+        var actions = new Dictionary<uint, EventAction>();
 
         foreach (var chunk in chunks)
         {
@@ -145,11 +156,40 @@ public static class MapBgmResolver
                     case MusicTrack trk:
                         tracks[trk.Id] = trk;
                         break;
+                    case Event ev:
+                        events[ev.Id] = ev;
+                        break;
+                    case EventAction act:
+                        actions[act.Id] = act;
+                        break;
                 }
             }
         }
 
         if (switchContainers.Count == 0) return null;
+
+        // Discover root MusicSwitchContainer dynamically from Event(au_music_main) -> EventAction.ObjectId
+        MusicSwitchContainer? rootMsc = null;
+        if (events.TryGetValue((uint)MasterMusicBankId, out var mainEvent) && mainEvent.ActionIds is not null)
+        {
+            foreach (var actionId in mainEvent.ActionIds)
+            {
+                if (actions.TryGetValue(actionId, out var action)
+                    && switchContainers.TryGetValue(action.ObjectId, out var candidate))
+                {
+                    rootMsc = candidate;
+                    break;
+                }
+            }
+        }
+
+        // Fallback: match the container keyed by [music_state, music_switch_type, music_map, music_map_lv]
+        rootMsc ??= switchContainers.Values.FirstOrDefault(msc =>
+            msc.GroupIds is { Length: >= 4 } g
+            && g.Contains(MusicStateGroupId)
+            && g.Contains(MusicSwitchTypeGroupId)
+            && g.Contains(MusicMapGroupId)
+            && g.Contains(MusicLevelGroupId));
 
         return new MasterMusicBankIndex
         {
@@ -157,6 +197,7 @@ public static class MapBgmResolver
             Playlists = playlists.ToFrozenDictionary(),
             Segments = segments.ToFrozenDictionary(),
             Tracks = tracks.ToFrozenDictionary(),
+            RootSwitchContainer = rootMsc,
         };
     }
 
@@ -188,63 +229,123 @@ public static class MapBgmResolver
     }
 
     public static async ValueTask<ulong?> ResolveSpaceshipMusicWemIdAsync(
-        SpaceshipMusicBankIndex? bankIndex,
+        SpaceshipMusicBankIndex? spaceshipBank,
+        MasterMusicBankIndex? masterBank,
         string musicEvent,
         Func<ulong, CancellationToken, ValueTask<List<SoundBankChunk>?>> getBankChunksAsync,
         CancellationToken cancellationToken = default)
     {
-        if (bankIndex?.SwitchContainer is null || string.IsNullOrEmpty(musicEvent))
+        if (string.IsNullOrEmpty(musicEvent))
             return null;
 
-        var eventHash = PckMapper.ComputeFNV1HashForVoId(musicEvent);
+        var eventHash = Hash(musicEvent);
         var eventChunks = await getBankChunksAsync(eventHash, cancellationToken).ConfigureAwait(false);
-        if (eventChunks is null) return null;
-
         uint targetStateId = 0;
-        foreach (var chunk in eventChunks)
+        if (eventChunks is not null)
         {
-            if (chunk is not SoundBankHierarchyChunk hirc) continue;
-            foreach (var obj in hirc.Objects)
+            foreach (var chunk in eventChunks)
             {
-                if (obj is EventAction action && action.StateId > 0)
+                if (chunk is not SoundBankHierarchyChunk hirc) continue;
+                foreach (var obj in hirc.Objects)
                 {
-                    targetStateId = action.StateId;
-                    break;
+                    if (obj is EventAction action && action.StateId > 0)
+                    {
+                        targetStateId = action.StateId;
+                        break;
+                    }
                 }
-            }
-            if (targetStateId > 0) break;
-        }
-
-        if (targetStateId == 0) return null;
-
-        MusicPathEndpoint? endpoint = null;
-        if (bankIndex.SwitchContainer.Paths?.Children is not null)
-        {
-            foreach (var child in bankIndex.SwitchContainer.Paths.Children)
-            {
-                if (child is MusicPathEndpoint ep && ep.FromStateOrSwitchId == targetStateId)
-                {
-                    endpoint = ep;
-                    break;
-                }
+                if (targetStateId > 0) break;
             }
         }
 
-        if (endpoint is null
-            || !bankIndex.Objects.TryGetValue(endpoint.AudioId, out var rawObj)
-            || rawObj is not MusicPlaylistContainer container
-            || container.ChildIds is null || container.ChildIds.Length == 0
-            || !bankIndex.Objects.TryGetValue(container.ChildIds[0], out var rawSeg)
-            || rawSeg is not MusicSegment segment
-            || segment.ChildIds is null || segment.ChildIds.Length == 0
-            || !bankIndex.Objects.TryGetValue(segment.ChildIds[0], out var rawTrack)
-            || rawTrack is not MusicTrack track
-            || track.Sounds is null || track.Sounds.Length == 0)
+        // 1. Primary lookup in au_music_dijiang_player_play (default_banks.pck)
+        if (spaceshipBank?.SwitchContainer is not null && targetStateId > 0)
+        {
+            MusicPathEndpoint? endpoint = null;
+            if (spaceshipBank.SwitchContainer.Paths?.Children is not null)
+            {
+                foreach (var child in spaceshipBank.SwitchContainer.Paths.Children)
+                {
+                    if (child is MusicPathEndpoint ep && ep.FromStateOrSwitchId == targetStateId)
+                    {
+                        endpoint = ep;
+                        break;
+                    }
+                }
+            }
+
+            if (endpoint is not null
+                && spaceshipBank.Objects.TryGetValue(endpoint.AudioId, out var rawObj)
+                && rawObj is MusicPlaylistContainer container
+                && container.ChildIds is { Length: > 0 }
+                && spaceshipBank.Objects.TryGetValue(container.ChildIds[0], out var rawSeg)
+                && rawSeg is MusicSegment segment
+                && segment.ChildIds is { Length: > 0 }
+                && spaceshipBank.Objects.TryGetValue(segment.ChildIds[0], out var rawTrack)
+                && rawTrack is MusicTrack track
+                && track.Sounds is { Length: > 0 })
+            {
+                return track.Sounds[0].AudioId;
+            }
+        }
+
+        // 2. Fallback for dijiang_default (item_music_fac_dijiang):
+        //    In au_music_dijiang_player_play, dijiang_default points to a silent segment so the spaceship's
+        //    default BGM plays from au_music_main (tundra -> lv_000 -> spaceship -> lobby, WEM in default_stream).
+        if (masterBank is not null
+            && (targetStateId == StateDijiangDefaultId
+                || musicEvent.EndsWith("dijiang_default", StringComparison.OrdinalIgnoreCase)))
+        {
+            return ResolveDijiangDefaultWemId(masterBank);
+        }
+
+        return null;
+    }
+
+    private static ulong? ResolveDijiangDefaultWemId(MasterMusicBankIndex masterBank)
+    {
+        var states = new Dictionary<uint, uint>
+        {
+            [MusicStateGroupId] = StateExploringId,
+            [MusicSwitchTypeGroupId] = SwitchTypeStateBasedId,
+            [MusicMapGroupId] = StateTundraId,
+            [MusicLevelGroupId] = StateLv000Id,
+        };
+
+        var lv000Mode = EvaluateMode(masterBank, "exploring", StateExploringId, states);
+        if (lv000Mode?.SwitchContainerId is not { } lv000MscId
+            || !masterBank.SwitchContainers.TryGetValue(lv000MscId, out var lv000Msc))
         {
             return null;
         }
 
-        return track.Sounds[0].AudioId;
+        // Step into "spaceship" branch -> "lobby" branch
+        var spaceshipObjId = FindDirectChildAudioId(lv000Msc, StateSpaceshipId);
+        if (spaceshipObjId is null) return null;
+
+        if (masterBank.SwitchContainers.TryGetValue(spaceshipObjId.Value, out var spaceshipMsc))
+        {
+            var lobbyObjId = FindDirectChildAudioId(spaceshipMsc, StateLobbyId);
+            if (lobbyObjId is not null)
+            {
+                var lobbyWems = ResolveWemsFromObject(masterBank, lobbyObjId.Value, []);
+                if (lobbyWems.Length > 0) return lobbyWems[0];
+            }
+        }
+
+        var fallbackWems = ResolveWemsFromObject(masterBank, spaceshipObjId.Value, []);
+        return fallbackWems.Length > 0 ? fallbackWems[0] : null;
+    }
+
+    private static uint? FindDirectChildAudioId(MusicSwitchContainer msc, uint stateId)
+    {
+        if (msc.Paths?.Children is null) return null;
+        foreach (var child in msc.Paths.Children)
+        {
+            if (child is MusicPathEndpoint ep && ep.FromStateOrSwitchId == stateId)
+                return ep.AudioId;
+        }
+        return null;
     }
 
     public static string? InferLevelIdFromSpaceshipEvent(string? musicEvent)
@@ -266,6 +367,7 @@ public static class MapBgmResolver
 
     public static async ValueTask<List<SpaceshipMusicInfo>> GetSpaceshipMusicListAsync(
         SpaceshipMusicBankIndex? spaceshipBank,
+        MasterMusicBankIndex? masterBank,
         TableView spaceshipMusicTable,
         TableView itemTable,
         Func<string, string?> resolveI18n,
@@ -303,7 +405,7 @@ public static class MapBgmResolver
             }
 
             var wemId = await ResolveSpaceshipMusicWemIdAsync(
-                spaceshipBank, musicEvent, getBankChunksAsync, cancellationToken).ConfigureAwait(false);
+                spaceshipBank, masterBank, musicEvent, getBankChunksAsync, cancellationToken).ConfigureAwait(false);
 
             results.Add(new SpaceshipMusicInfo(
                 ItemId: itemId,
@@ -342,7 +444,7 @@ public static class MapBgmResolver
         CancellationToken cancellationToken = default)
     {
         var spaceshipList = await GetSpaceshipMusicListAsync(
-            spaceshipBank, spaceshipMusicTable, itemTable, resolveI18n, getBankChunksAsync, cancellationToken)
+            spaceshipBank, masterBank, spaceshipMusicTable, itemTable, resolveI18n, getBankChunksAsync, cancellationToken)
             .ConfigureAwait(false);
 
         var spaceshipByLevel = new Dictionary<string, MapBgmSpaceshipRef>(StringComparer.Ordinal);
@@ -407,7 +509,7 @@ public static class MapBgmResolver
         if (spaceshipMusicTable.IsValid)
         {
             var spaceshipList = await GetSpaceshipMusicListAsync(
-                spaceshipBank, spaceshipMusicTable, itemTable, resolveI18n, getBankChunksAsync, cancellationToken)
+                spaceshipBank, masterBank, spaceshipMusicTable, itemTable, resolveI18n, getBankChunksAsync, cancellationToken)
                 .ConfigureAwait(false);
             var matched = spaceshipList.FirstOrDefault(x =>
                 string.Equals(x.LevelId, levelId, StringComparison.OrdinalIgnoreCase));
@@ -489,7 +591,7 @@ public static class MapBgmResolver
             CollectStringsFromExpr(cueLevelEntry, initEventNames);
             foreach (var name in initEventNames)
             {
-                var h = PckMapper.ComputeFNV1HashForVoId(name);
+                var h = Hash(name);
                 if (seenHashes.Add(h)) initEventHashes.Add(h);
             }
         }
@@ -555,12 +657,11 @@ public static class MapBgmResolver
         string? switchType = null;
         if (levelStates.TryGetValue(MusicSwitchTypeGroupId, out var swId))
         {
-            switchType = swId switch
-            {
-                SwitchTypeStateBasedId => "state_based",
-                SwitchTypeMapBasedId => "map_based",
-                _ => swId.ToString(),
-            };
+            switchType = swId == SwitchTypeStateBasedId
+                ? "state_based"
+                : swId == SwitchTypeMapBasedId
+                    ? "map_based"
+                    : swId.ToString();
         }
 
         string? musicMap = null;
@@ -649,7 +750,6 @@ public static class MapBgmResolver
         var currentMsc = bank.RootSwitchContainer;
         if (currentMsc is null) return null;
 
-        uint? finalAudioId = null;
         var visitedMsc = new HashSet<uint>();
 
         while (currentMsc is not null && visitedMsc.Add(currentMsc.Id))
@@ -671,7 +771,7 @@ public static class MapBgmResolver
 
             if (!anyGroupKnown)
             {
-                // Reached the sub-area / layer MSC for this map + mode!
+                // Reached the sub-area / layer MSC for this map + mode
                 var branches = FlattenSwitchContainer(bank, currentMsc);
                 var modeWems = CollectDistinctWems(branches);
                 return new MapBgmModeEntry(
@@ -687,18 +787,16 @@ public static class MapBgmResolver
             if (matchedAudioId is null)
                 return null;
 
-            finalAudioId = matchedAudioId.Value;
-            if (bank.SwitchContainers.TryGetValue(finalAudioId.Value, out var nextMsc))
+            if (bank.SwitchContainers.TryGetValue(matchedAudioId.Value, out var nextMsc))
             {
                 currentMsc = nextMsc;
             }
             else
             {
-                // Landed directly on a MusicPlaylistContainer / MusicSegment / MusicTrack
-                var wems = ResolveWemsFromObject(bank, finalAudioId.Value, []);
+                var wems = ResolveWemsFromObject(bank, matchedAudioId.Value, []);
                 if (wems.Length == 0) return null;
 
-                var branch = new MapBgmBranch([], finalAudioId.Value, wems);
+                var branch = new MapBgmBranch([], matchedAudioId.Value, wems);
                 return new MapBgmModeEntry(
                     Mode: modeName,
                     ModeStateId: modeStateId,
@@ -724,7 +822,6 @@ public static class MapBgmResolver
         var groupId = groupIds[depth];
         var hasState = states.TryGetValue(groupId, out var targetState);
 
-        // Pass 1: exact state match (if known)
         if (hasState)
         {
             foreach (var child in node.Children)
@@ -735,7 +832,6 @@ public static class MapBgmResolver
             }
         }
 
-        // Pass 2: wildcard (0) fallback
         foreach (var child in node.Children)
         {
             if (child.FromStateOrSwitchId != 0) continue;
