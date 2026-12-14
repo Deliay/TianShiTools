@@ -70,7 +70,7 @@ public static class VfsReader
         return DecryptBlcBuffer(blockFile, blcFilePath, key.Span);
     }
 
-    private static VFBlockMainInfo DecryptBlcBuffer(
+    public static VFBlockMainInfo DecryptBlcBuffer(
         byte[] blockFile,
         string blcFilePath,
         ReadOnlySpan<byte> key

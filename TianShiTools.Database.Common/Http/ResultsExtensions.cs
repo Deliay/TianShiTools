@@ -1,8 +1,9 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Net.Http.Headers;
 
-namespace TianShiTools.Database.Api.Http;
+namespace TianShiTools.Database.Common.Http;
 
 public static class ResultsExtensions
 {

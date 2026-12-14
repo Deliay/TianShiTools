@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
 using TianShiTools.Database.Api.Endfield;
-using TianShiTools.Database.Api.Http;
+using TianShiTools.Database.Common.Endfield.GameVersion;
+using TianShiTools.Database.Common.Http;
+using TianShiTools.Database.Common.Router;
 
 namespace TianShiTools.Database.Api.Router;
 
@@ -11,7 +13,7 @@ public static class TableCfgRouter
         public void RegisterTableCfgRouters()
         {
             var tables = app.Services.GetRequiredService<TableManager>();
-            var bootstrapper = app.Services.GetRequiredService<VfsBoostrapService>();
+            var bootstrapper = app.Services.GetRequiredService<IVersionProvider>();
             
             app.MapGet("/table", (CancellationToken cancellationToken) => Results.JsonAsFile(tables.TableNames,
                     fileName: "tables.json",

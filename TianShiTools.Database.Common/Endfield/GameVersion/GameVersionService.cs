@@ -1,9 +1,10 @@
 using System.Buffers;
 using System.Buffers.Text;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 
-namespace TianShiTools.Database.Api.Endfield.GameVersion;
+namespace TianShiTools.Database.Common.Endfield.GameVersion;
 
 public class GameVersionService(IHttpClientFactory httpClientFactory)
 {
@@ -17,7 +18,7 @@ public class GameVersionService(IHttpClientFactory httpClientFactory)
     private static readonly byte[] RcKeyCn = Convert.FromBase64String(EndfieldRcKeyB64Cn);
     private static readonly byte[] AesKey =
         Convert.FromHexString("C0F30E1CE763BBC21CC355A34303AC50399444BFF68C4A22AF398C0A166EE143");
-    
+
     private static readonly byte[] AesIv = Convert.FromHexString("33467861192750649501937264608400");
 
     private HttpClient CreateClient() => httpClientFactory.CreateClient(HttpClientName);
@@ -46,7 +47,7 @@ public class GameVersionService(IHttpClientFactory httpClientFactory)
             ArrayPool<byte>.Shared.Return(plainBuffer);
         }
     }
-    
+
     public async ValueTask<EndfieldLatestResources> GetLatestResourcesAsync(
         EndfieldLatestData endfieldLatestData,
         EndfieldU8ExtraConfig extraConfig,
@@ -79,7 +80,7 @@ public class GameVersionService(IHttpClientFactory httpClientFactory)
 
         throw new InvalidOperationException("Can't get version from game server");
     }
-    
+
     public async ValueTask<string> GetGameVersionAsync(CancellationToken cancellationToken = default)
     {
         var endfieldLatestData = await GetGameLatestDataAsync(cancellationToken);

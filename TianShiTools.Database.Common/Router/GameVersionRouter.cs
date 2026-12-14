@@ -1,8 +1,10 @@
-using TianShiTools.Database.Api.Endfield;
-using TianShiTools.Database.Api.Endfield.GameVersion;
-using TianShiTools.Database.Api.Http;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using TianShiTools.Database.Common.Endfield.GameVersion;
+using TianShiTools.Database.Common.Http;
 
-namespace TianShiTools.Database.Api.Router;
+namespace TianShiTools.Database.Common.Router;
 
 public static class GameVersionRouter
 {
@@ -11,10 +13,10 @@ public static class GameVersionRouter
         public void RegisterGameVersionRouters()
         {
             var game = app.Services.GetRequiredService<GameVersionService>();
-            var bootstrapper = app.Services.GetRequiredService<VfsBoostrapService>();
+            var versionProvider = app.Services.GetRequiredService<IVersionProvider>();
 
             app.MapGet("/version",
-                    () => Results.TextAsFile(bootstrapper.CurrentVersion, "version.txt", $"{bootstrapper.CurrentVersion}-version"))
+                    () => Results.TextAsFile(versionProvider.CurrentVersion, "version.txt", $"{versionProvider.CurrentVersion}-version"))
                 .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(1)))
                 .AddResponseCacheHeader((int)TimeSpan.SecondsPerMinute * 1)
                 .WithName("游戏版本")
@@ -24,7 +26,7 @@ public static class GameVersionRouter
             app.MapGet("/game/network-config", async (CancellationToken cancellationToken) => Results.JsonAsFile(
                     await game.GetNetworkConfigAsync(cancellationToken),
                     "game-network-config.json",
-                    $"{bootstrapper.CurrentVersion}-network-config",
+                    $"{versionProvider.CurrentVersion}-network-config",
                     cancellationToken))
                 .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(1)))
                 .AddResponseCacheHeader((int)TimeSpan.SecondsPerMinute * 1)
@@ -32,18 +34,16 @@ public static class GameVersionRouter
                 .WithDescription("Game Network Config")
                 .WithTags("Game");
 
-
             app.MapGet("/game/game-config", async (CancellationToken cancellationToken) => Results.JsonAsFile(
                     await game.GetGameConfigAsync(cancellationToken),
                     "game-game-config.json",
-                    $"{bootstrapper.CurrentVersion}-game-config",
+                    $"{versionProvider.CurrentVersion}-game-config",
                     cancellationToken))
                 .CacheOutput(cfg => cfg.Expire(TimeSpan.FromMinutes(1)))
                 .AddResponseCacheHeader((int)TimeSpan.SecondsPerMinute * 1)
                 .WithName("Game Config")
                 .WithDescription("Game Config")
                 .WithTags("Game");
-
         }
     }
 }

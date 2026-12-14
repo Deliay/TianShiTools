@@ -3,7 +3,9 @@ using BydTools.VFS;
 using Microsoft.AspNetCore.Mvc;
 using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.Database.Api.Endfield;
-using TianShiTools.Database.Api.Http;
+using TianShiTools.Database.Common.Endfield.GameVersion;
+using TianShiTools.Database.Common.Http;
+using TianShiTools.Database.Common.Router;
 
 namespace TianShiTools.Database.Api.Router;
 
@@ -14,7 +16,7 @@ public static class JsonRouter
         public void RegisterJsonRouter()
         {
             var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
-            var bootstrapper = app.Services.GetRequiredService<VfsBoostrapService>();
+            var bootstrapper = app.Services.GetRequiredService<IVersionProvider>();
 
             app.MapGet("/vfs/JsonData/raw/{*path}", async ([FromRoute] string path, CancellationToken cancellationToken) =>
                 {

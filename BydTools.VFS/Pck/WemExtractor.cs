@@ -80,10 +80,34 @@ public static class WemExtractor
         return output;
     }
 
+    private static async Task<MemoryStream> BufferToMemoryStreamAsync(
+        Stream source,
+        CancellationToken cancellationToken
+    )
+    {
+        if (source.CanSeek)
+        {
+            var remaining = source.Length - source.Position;
+            if (remaining <= 0)
+                return new MemoryStream([], writable: false);
+
+            var buffer = new byte[remaining];
+            await source.ReadExactlyAsync(buffer, cancellationToken).ConfigureAwait(false);
+            return new MemoryStream(buffer, writable: false);
+        }
+
+        var ms = new MemoryStream();
+        await source.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
+        ms.Position = 0;
+        return ms;
+    }
+
     /// <summary>
     /// Asynchronously decodes a WEM stream directly to MP3 into <paramref name="output"/>.
+    /// Non-<see cref="MemoryStream"/> inputs are buffered asynchronously into memory first
+    /// to avoid synchronous native callbacks over network/range streams.
     /// </summary>
-    public static Task DecodeToAsync(
+    public static async Task DecodeToAsync(
         Stream wemStream,
         Stream output,
         LAMEPreset preset = LAMEPreset.VBR_100,
@@ -91,30 +115,58 @@ public static class WemExtractor
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.Run(() =>
+
+        if (wemStream is MemoryStream)
+        {
+            await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                DecodeTo(wemStream, output, preset);
+            }, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        using var buffered = await BufferToMemoryStreamAsync(wemStream, cancellationToken).ConfigureAwait(false);
+        await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            DecodeTo(wemStream, output, preset);
-        }, cancellationToken);
+            DecodeTo(buffered, output, preset);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Asynchronously decodes a WEM stream to an in-memory MP3 stream positioned at 0.
+    /// Non-<see cref="MemoryStream"/> inputs are buffered asynchronously into memory first
+    /// to avoid synchronous native callbacks over network/range streams.
     /// </summary>
-    public static Task<MemoryStream> DecodeToAsync(
+    public static async Task<MemoryStream> DecodeToAsync(
         Stream wemStream,
         LAMEPreset preset = LAMEPreset.VBR_100,
         CancellationToken cancellationToken = default
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.Run(() =>
+
+        if (wemStream is MemoryStream)
+        {
+            return await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var output = new MemoryStream();
+                DecodeTo(wemStream, output, preset);
+                output.Seek(0, SeekOrigin.Begin);
+                return output;
+            }, cancellationToken).ConfigureAwait(false);
+        }
+
+        using var buffered = await BufferToMemoryStreamAsync(wemStream, cancellationToken).ConfigureAwait(false);
+        return await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             var output = new MemoryStream();
-            DecodeTo(wemStream, output, preset);
+            DecodeTo(buffered, output, preset);
             output.Seek(0, SeekOrigin.Begin);
             return output;
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
     }
 }

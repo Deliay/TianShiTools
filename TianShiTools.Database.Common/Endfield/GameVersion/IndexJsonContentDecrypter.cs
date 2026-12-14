@@ -2,7 +2,7 @@ using System.Buffers;
 using System.Buffers.Text;
 using System.Text.Json;
 
-namespace TianShiTools.Database.Api.Endfield.GameVersion;
+namespace TianShiTools.Database.Common.Endfield.GameVersion;
 
 public static class IndexJsonContentDecrypter
 {

@@ -7,6 +7,7 @@ public class VfsChachaDecryptStream : Stream
 {
     private readonly FVFBlockFileInfo _file;
     private readonly Stream _chkStream;
+    private readonly long _baseOffset;
     private readonly CSChaCha20 _chaCha20;
     private readonly byte[] _keystreamBlock = new byte[CSChaCha20.processBytesAtTime];
     private int _keystreamOffset = CSChaCha20.processBytesAtTime;
@@ -15,8 +16,19 @@ public class VfsChachaDecryptStream : Stream
     public VfsChachaDecryptStream(VfsBlock block, in FVFBlockFileInfo file, byte[]? key = null)
     {
         _file = file;
-        _chkStream = block.OpenFileSystemReadStream(in file);
-        _chkStream.Seek(file.offset, SeekOrigin.Begin);
+        var slice = block.TryOpenFileSystemSliceStream(in file);
+        if (slice is not null)
+        {
+            _chkStream = slice;
+            _baseOffset = 0;
+        }
+        else
+        {
+            _chkStream = block.OpenFileSystemReadStream(in file);
+            _baseOffset = file.offset;
+            _chkStream.Seek(_baseOffset, SeekOrigin.Begin);
+        }
+
         Span<byte> nonce = stackalloc byte[VFSDefine.BLOCK_HEAD_LEN];
         VfsReader.WriteNonce(nonce, block.Info.version, file.ivSeed);
         _chaCha20 = new CSChaCha20((key ?? VFSDefine.DefaultChaChaKey).AsSpan(), nonce, 1);
@@ -61,7 +73,7 @@ public class VfsChachaDecryptStream : Stream
         if (realOffset == _position)
             return _position;
 
-        _chkStream.Seek(_file.offset + realOffset, SeekOrigin.Begin);
+        _chkStream.Seek(_baseOffset + realOffset, SeekOrigin.Begin);
         _position = realOffset;
 
         var blockIndex = (uint)(realOffset >> 6);

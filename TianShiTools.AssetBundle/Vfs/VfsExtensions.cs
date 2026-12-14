@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Text.Json;
 using BydTools.Utils.Extensions;
 using BydTools.VFS;
 using BydTools.VFS.SparkBuffer;
@@ -78,6 +79,14 @@ public static class VfsExtensions
         }
     }
 
+    private static async Task<byte[]> ExtractAsSparkBufferUtf8CoreAsync(Stream stream, JsonWriterOptions writerOptions, CancellationToken cancellationToken)
+    {
+        await using (stream.ConfigureAwait(false))
+        {
+            return await stream.DecryptSparkBufferToUtf8Async(writerOptions, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     private static async Task ExtractAsSparkBufferToStreamCoreAsync(Stream stream, Stream output, CancellationToken cancellationToken)
     {
         await using (stream.ConfigureAwait(false))
@@ -118,6 +127,11 @@ public static class VfsExtensions
 
         public Stream OpenFileSystemReadStream(string fileName)
         {
+            if (block.FileSource is { } fileSource)
+            {
+                return fileSource.OpenReadStream(block.BlockHash, fileName);
+            }
+
             return new FileStream(
                 block.GetTargetFilePath(fileName),
                 FileMode.Open,
@@ -125,6 +139,11 @@ public static class VfsExtensions
                 FileShare.Read,
                 bufferSize: 65536,
                 options: FileOptions.Asynchronous | FileOptions.SequentialScan);
+        }
+
+        public Stream? TryOpenFileSystemSliceStream(in FVFBlockFileInfo file)
+        {
+            return block.FileSource?.TryOpenReadSlice(block.BlockHash, file.FileSystemFileName, file.offset, file.len);
         }
 
         public Stream OpenVfsExtractStream(in FVFBlockFileInfo file)
@@ -164,6 +183,11 @@ public static class VfsExtensions
         public Task<byte[]> ExtractAsSparkBufferUtf8Async(in FVFBlockFileInfo file, CancellationToken cancellationToken = default)
         {
             return ExtractAsSparkBufferUtf8CoreAsync(block.OpenVfsExtractStream(in file), cancellationToken);
+        }
+
+        public Task<byte[]> ExtractAsSparkBufferUtf8Async(in FVFBlockFileInfo file, JsonWriterOptions writerOptions, CancellationToken cancellationToken = default)
+        {
+            return ExtractAsSparkBufferUtf8CoreAsync(block.OpenVfsExtractStream(in file), writerOptions, cancellationToken);
         }
 
         public Task ExtractAsSparkBufferToStreamAsync(in FVFBlockFileInfo file, Stream output, CancellationToken cancellationToken = default)

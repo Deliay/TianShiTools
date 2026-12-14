@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 
 namespace BydTools.VFS.SparkBuffer;
 
@@ -17,6 +18,9 @@ public static class SparkBufferExtension
 
         public ValueTask<byte[]> DecryptSparkBufferToUtf8Async(CancellationToken cancellationToken = default) =>
             SparkBuffer.DecryptToUtf8BytesAsync(stream, cancellationToken);
+
+        public ValueTask<byte[]> DecryptSparkBufferToUtf8Async(JsonWriterOptions writerOptions, CancellationToken cancellationToken = default) =>
+            SparkBuffer.DecryptToUtf8BytesAsync(stream, writerOptions, cancellationToken);
 
         public ValueTask DecryptSparkBufferToStreamAsync(Stream output, CancellationToken cancellationToken = default) =>
             SparkBuffer.DecryptToStreamAsync(stream, output, cancellationToken);
