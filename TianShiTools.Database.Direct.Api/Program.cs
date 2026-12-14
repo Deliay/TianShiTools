@@ -20,6 +20,7 @@ await bootstrapper.PrepareAsync();
 app.ConfigureCommonComponents();
 app.RegisterGameVersionRouters();
 app.RegisterDirectTableRouters();
+app.RegisterDirectI18nRouters();
 app.RegisterDirectBundleRouters();
 app.RegisterDirectAudioRouters();
 

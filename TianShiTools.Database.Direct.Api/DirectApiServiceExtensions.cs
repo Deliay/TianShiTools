@@ -28,7 +28,9 @@ public static class DirectApiServiceExtensions
                 });
 
             services.Configure<S3CacheOptions>(configuration.GetSection(S3CacheOptions.SectionName));
+            services.AddMemoryCache();
             services.AddSingleton<S3CacheService>();
+            services.AddSingleton<DirectTableService>();
             services.AddSingleton<DirectAudioManager>();
             services.AddSingleton<CdnVfsBootstrapService>();
             services.AddSingleton<IVersionProvider>(sp => sp.GetRequiredService<CdnVfsBootstrapService>());

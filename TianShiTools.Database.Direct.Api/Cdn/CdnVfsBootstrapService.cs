@@ -16,6 +16,7 @@ public sealed partial class CdnVfsBootstrapService(
     GameVersionService versionService,
     IHttpClientFactory httpClientFactory,
     VfsDirectory vfs,
+    DirectTableService tables,
     DirectAudioManager audio,
     S3CacheService s3Cache,
     ILogger<CdnVfsBootstrapService> logger,
@@ -33,6 +34,7 @@ public sealed partial class CdnVfsBootstrapService(
     private static readonly CronExpression CronExpr = CronExpression.Parse("0 * * * *");
     private readonly SemaphoreSlim _updateLock = new(1, 1);
     private LazyLoadState? _lazyState;
+    private CancellationTokenSource? _tablePreloadCts;
 
     public static DateTimeOffset NextCheckUpdate =>
         CronExpr.GetNextOccurrence(DateTimeOffset.UtcNow, TimeZoneInfo.Utc)
@@ -43,6 +45,23 @@ public sealed partial class CdnVfsBootstrapService(
 
     private static bool IsUpdateDisabled =>
         Environment.GetEnvironmentVariable("TIANSHITOOLS_DISABLE_UPDATE") is { Length: > 0 };
+
+    private bool IsTablePreloadEnabled
+    {
+        get
+        {
+            var env = Environment.GetEnvironmentVariable("TIANSHITOOLS_PRELOAD_TABLES");
+            if (!string.IsNullOrWhiteSpace(env))
+            {
+                return env.Equals("true", StringComparison.OrdinalIgnoreCase)
+                       || env.Equals("1", StringComparison.Ordinal)
+                       || env.Equals("yes", StringComparison.OrdinalIgnoreCase)
+                       || env.Equals("on", StringComparison.OrdinalIgnoreCase);
+            }
+
+            return s3Cache.Options.PreloadTables;
+        }
+    }
 
     public async Task PrepareAsync(CancellationToken cancellationToken = default)
     {
@@ -235,16 +254,55 @@ public sealed partial class CdnVfsBootstrapService(
             logger.LogInformation("Initializing VFS directory lazily from CDN ({blocks} blocks available)...",
                 cdnFileSource.GetBlockHashes().Count);
             await vfs.InitializeLazyAsync(cdnFileSource, cancellationToken).ConfigureAwait(false);
+            tables.Reset();
             audio.Reset();
 
             Volatile.Write(ref _lazyState, new LazyLoadState(latestVersion));
             CurrentVersion = latestVersion;
             logger.LogInformation("CDN VFS lazy bootstrap complete for version {version}", CurrentVersion);
+
+            if (IsTablePreloadEnabled)
+            {
+                StartBackgroundTablePreload(latestVersion);
+            }
         }
         finally
         {
             _updateLock.Release();
         }
+    }
+
+    private void StartBackgroundTablePreload(string version)
+    {
+        if (!s3Cache.IsEnabled)
+        {
+            logger.LogInformation("TIANSHITOOLS_PRELOAD_TABLES is enabled, but S3 cache is disabled; skipping preload for version {version}.", version);
+            return;
+        }
+
+        var newCts = CancellationTokenSource.CreateLinkedTokenSource(appLifetime.ApplicationStopping);
+        var previousCts = Interlocked.Exchange(ref _tablePreloadCts, newCts);
+        if (previousCts is not null)
+        {
+            try { previousCts.Cancel(); } catch { /* ignore */ }
+            previousCts.Dispose();
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await tables.PreloadAllTablesToS3Async(version, newCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                logger.LogInformation("Table S3 preload for version {version} was cancelled.", version);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Table S3 preload for version {version} failed.", version);
+            }
+        }, CancellationToken.None);
     }
 
     private async Task UpdatePeriodicTask(CancellationToken cancellationToken)

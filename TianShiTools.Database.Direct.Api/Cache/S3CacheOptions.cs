@@ -12,6 +12,8 @@ public sealed class S3CacheOptions
     public string Region { get; set; } = "us-east-1";
     public bool ForcePathStyle { get; set; } = true;
     public string KeyPrefix { get; set; } = "endfield-direct";
+    public bool PreloadTables { get; set; }
+    public int PreloadTablesConcurrency { get; set; } = 8;
 
     public bool IsActive => Enabled && !string.IsNullOrWhiteSpace(BucketName);
 }

@@ -45,6 +45,136 @@ public sealed class S3CacheService : IDisposable
     }
 
     public bool IsEnabled => _s3Client is not null;
+    public S3CacheOptions Options => _options;
+
+    /// <summary>
+    /// Lists all existing object keys under <c>{KeyPrefix}/{version}/{category}/</c>
+    /// returned relative to the category prefix. Used by table preloading to skip already-cached tables in bulk.
+    /// </summary>
+    public async Task<HashSet<string>> ListCategoryKeysAsync(
+        string version,
+        string category,
+        CancellationToken cancellationToken = default)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        if (_s3Client is null)
+            return keys;
+
+        var prefix = BuildObjectKey(version, category, string.Empty);
+        if (!prefix.EndsWith('/'))
+            prefix += "/";
+
+        try
+        {
+            string? continuationToken = null;
+            do
+            {
+                var response = await _s3Client.ListObjectsV2Async(new ListObjectsV2Request
+                {
+                    BucketName = _options.BucketName,
+                    Prefix = prefix,
+                    ContinuationToken = continuationToken,
+                }, cancellationToken).ConfigureAwait(false);
+
+                if (response.S3Objects is not null)
+                {
+                    foreach (var obj in response.S3Objects)
+                    {
+                        if (obj.Key is { Length: > 0 } fullKey && fullKey.StartsWith(prefix, StringComparison.Ordinal))
+                        {
+                            keys.Add(fullKey[prefix.Length..]);
+                        }
+                    }
+                }
+
+                continuationToken = response.IsTruncated == true ? response.NextContinuationToken : null;
+            }
+            while (!string.IsNullOrEmpty(continuationToken));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "S3 ListObjectsV2 failed for prefix '{prefix}'; will check keys individually.", prefix);
+        }
+
+        return keys;
+    }
+
+    /// <summary>
+    /// Ensures an object exists in S3 without downloading its body if it is already present.
+    /// </summary>
+    public async Task<bool> EnsureCachedAsync(
+        string version,
+        string category,
+        string key,
+        string contentType,
+        Func<CancellationToken, Task<byte[]?>> factory,
+        CancellationToken cancellationToken = default)
+    {
+        if (_s3Client is null)
+            return false;
+
+        var objectKey = BuildObjectKey(version, category, key);
+        if (await ExistsInS3Async(objectKey, cancellationToken).ConfigureAwait(false))
+            return false;
+
+        var keyLock = AcquireLock(objectKey);
+        try
+        {
+            await keyLock.Semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (await ExistsInS3Async(objectKey, cancellationToken).ConfigureAwait(false))
+                    return false;
+
+                var data = await factory(cancellationToken).ConfigureAwait(false);
+                if (data is null)
+                    return false;
+
+                await TryPutToS3Async(objectKey, data, contentType, cancellationToken).ConfigureAwait(false);
+                return true;
+            }
+            finally
+            {
+                keyLock.Semaphore.Release();
+            }
+        }
+        finally
+        {
+            ReleaseLock(objectKey, keyLock);
+        }
+    }
+
+    private async Task<bool> ExistsInS3Async(string objectKey, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _s3Client!.GetObjectMetadataAsync(new GetObjectMetadataRequest
+            {
+                BucketName = _options.BucketName,
+                Key = objectKey,
+            }, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.NotFound
+                                           || string.Equals(ex.ErrorCode, "NotFound", StringComparison.Ordinal)
+                                           || string.Equals(ex.ErrorCode, "NoSuchKey", StringComparison.Ordinal))
+        {
+            return false;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "S3 HEAD failed for key '{objectKey}'.", objectKey);
+            return false;
+        }
+    }
 
     private static AmazonS3Client CreateS3Client(S3CacheOptions options)
     {
