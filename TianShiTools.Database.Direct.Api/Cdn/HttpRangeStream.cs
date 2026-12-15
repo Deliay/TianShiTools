@@ -1,12 +1,14 @@
 using System.Buffers;
 using System.Net;
 using System.Net.Http.Headers;
+using TianShiTools.Database.Direct.Api.Cache;
 
 namespace TianShiTools.Database.Direct.Api.Cdn;
 
 /// <summary>
 /// A read-only, seekable <see cref="Stream"/> backed by HTTP Range GET requests
-/// (<c>Range: bytes=start-end</c>) with internal read-ahead chunk buffering.
+/// (<c>Range: bytes=start-end</c>) with internal read-ahead chunk buffering
+/// and optional version-scoped S3 caching for <c>.chk</c> range chunks.
 /// Supports both full remote files and bounded slices <c>[baseOffset, baseOffset + length)</c>.
 /// </summary>
 public sealed class HttpRangeStream : Stream
@@ -18,6 +20,9 @@ public sealed class HttpRangeStream : Stream
     private readonly long _baseOffset;
     private readonly long _length;
     private readonly int _bufferSize;
+    private readonly S3CacheService? _s3Cache;
+    private readonly string? _cacheVersion;
+    private readonly string? _cacheFileKey;
 
     private byte[]? _buffer;
     private long _bufferStart = -1;
@@ -30,7 +35,10 @@ public sealed class HttpRangeStream : Stream
         string url,
         long baseOffset = 0,
         long length = -1,
-        int bufferSize = DefaultBufferSize)
+        int bufferSize = DefaultBufferSize,
+        S3CacheService? s3Cache = null,
+        string? cacheVersion = null,
+        string? cacheFileKey = null)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         ArgumentException.ThrowIfNullOrEmpty(url);
@@ -42,7 +50,15 @@ public sealed class HttpRangeStream : Stream
         _baseOffset = baseOffset;
         _length = length >= 0 ? length : ProbeRemoteLength(httpClient, url, baseOffset);
         _bufferSize = bufferSize;
+        _s3Cache = s3Cache;
+        _cacheVersion = cacheVersion;
+        _cacheFileKey = cacheFileKey;
     }
+
+    private bool IsRangeCacheEnabled =>
+        _s3Cache is { IsEnabled: true }
+        && !string.IsNullOrEmpty(_cacheVersion)
+        && !string.IsNullOrEmpty(_cacheFileKey);
 
     private static long ProbeRemoteLength(HttpClient httpClient, string url, long baseOffset)
     {
@@ -228,6 +244,71 @@ public sealed class HttpRangeStream : Stream
 
     private int FetchRangeSync(long remoteStart, Span<byte> destination)
     {
+        var requestedLength = destination.Length;
+        var remoteEnd = remoteStart + requestedLength - 1;
+        if (IsRangeCacheEnabled)
+        {
+            var rangeKey = $"{_cacheFileKey}/{remoteStart}-{remoteEnd}";
+            var cached = _s3Cache!.GetOrCreateBytesAsync(
+                _cacheVersion!,
+                category: "vfs/chk-range",
+                key: rangeKey,
+                contentType: "application/octet-stream",
+                factory: ct => FetchRangeBytesFromCdnAsync(remoteStart, requestedLength, ct),
+                cancellationToken: CancellationToken.None).GetAwaiter().GetResult();
+
+            if (cached is null || cached.Length == 0)
+                return 0;
+
+            var toCopy = Math.Min(requestedLength, cached.Length);
+            cached.AsSpan(0, toCopy).CopyTo(destination);
+            return toCopy;
+        }
+
+        return FetchRangeFromCdnSync(remoteStart, destination);
+    }
+
+    private async ValueTask<int> FetchRangeAsync(long remoteStart, Memory<byte> destination, CancellationToken cancellationToken)
+    {
+        var remoteEnd = remoteStart + destination.Length - 1;
+        if (IsRangeCacheEnabled)
+        {
+            var rangeKey = $"{_cacheFileKey}/{remoteStart}-{remoteEnd}";
+            var cached = await _s3Cache!.GetOrCreateBytesAsync(
+                _cacheVersion!,
+                category: "vfs/chk-range",
+                key: rangeKey,
+                contentType: "application/octet-stream",
+                factory: ct => FetchRangeBytesFromCdnAsync(remoteStart, destination.Length, ct),
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            if (cached is null || cached.Length == 0)
+                return 0;
+
+            var toCopy = Math.Min(destination.Length, cached.Length);
+            cached.AsSpan(0, toCopy).CopyTo(destination.Span);
+            return toCopy;
+        }
+
+        return await FetchRangeFromCdnAsync(remoteStart, destination, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<byte[]?> FetchRangeBytesFromCdnAsync(long remoteStart, int requestedLength, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[requestedLength];
+        var read = await FetchRangeFromCdnAsync(remoteStart, buffer, cancellationToken).ConfigureAwait(false);
+        if (read == 0)
+            return [];
+        if (read == requestedLength)
+            return buffer;
+
+        var trimmed = new byte[read];
+        Buffer.BlockCopy(buffer, 0, trimmed, 0, read);
+        return trimmed;
+    }
+
+    private int FetchRangeFromCdnSync(long remoteStart, Span<byte> destination)
+    {
         var remoteEnd = remoteStart + destination.Length - 1;
         using var request = new HttpRequestMessage(HttpMethod.Get, _url);
         request.Headers.Range = new RangeHeaderValue(remoteStart, remoteEnd);
@@ -247,7 +328,7 @@ public sealed class HttpRangeStream : Stream
         return ReadUpToSync(responseStream, destination);
     }
 
-    private async ValueTask<int> FetchRangeAsync(long remoteStart, Memory<byte> destination, CancellationToken cancellationToken)
+    private async ValueTask<int> FetchRangeFromCdnAsync(long remoteStart, Memory<byte> destination, CancellationToken cancellationToken)
     {
         var remoteEnd = remoteStart + destination.Length - 1;
         using var request = new HttpRequestMessage(HttpMethod.Get, _url);

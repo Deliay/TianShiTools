@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BydTools.VFS;
 using Cronos;
 using TianShiTools.AssetBundle.Vfs;
@@ -292,17 +293,101 @@ public sealed partial class CdnVfsBootstrapService(
         {
             try
             {
-                await tables.PreloadAllTablesToS3Async(version, newCts.Token).ConfigureAwait(false);
+                await PreloadVersionAssetsAsync(version, newCts.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
-                logger.LogInformation("Table S3 preload for version {version} was cancelled.", version);
+                logger.LogInformation("S3 preload for version {version} was cancelled.", version);
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Table S3 preload for version {version} failed.", version);
+                logger.LogError(ex, "S3 preload for version {version} failed.", version);
             }
         }, CancellationToken.None);
+    }
+
+    private async Task PreloadVersionAssetsAsync(string version, CancellationToken cancellationToken)
+    {
+        logger.LogInformation("Starting full S3 preload (tables, hgmmap, audio, /audios/music/maps) for version {version}...", version);
+
+        // 1. Preload tables (full .blc + .chk download), bundle manifest (hgmmap), and audio PCK index in parallel
+        await Task.WhenAll(
+            tables.PreloadAllTablesToS3Async(version, cancellationToken),
+            PreloadBundleManifestAsync(version, cancellationToken),
+            PreloadAudioIndexAsync(version, cancellationToken)).ConfigureAwait(false);
+
+        // 2. Preload /audios/music/maps (default CN) after both tables and audio index are ready
+        await PreloadMapBgmAsync(version, cancellationToken).ConfigureAwait(false);
+
+        logger.LogInformation("Completed full S3 preload for version {version}.", version);
+    }
+
+    private async Task PreloadBundleManifestAsync(string version, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await EnsureBundleManifestReadyAsync(cancellationToken).ConfigureAwait(false);
+            logger.LogInformation("Preloaded bundle manifest (hgmmap) to S3 for version {version}.", version);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to preload bundle manifest (hgmmap) for version {version}.", version);
+        }
+    }
+
+    private async Task PreloadAudioIndexAsync(string version, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await EnsureAudioReadyAsync(cancellationToken).ConfigureAwait(false);
+            logger.LogInformation("Preloaded audio PCK index to S3 for version {version}.", version);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to preload audio PCK index for version {version}.", version);
+        }
+    }
+
+    private async Task PreloadMapBgmAsync(string version, CancellationToken cancellationToken)
+    {
+        try
+        {
+            const string defaultLocale = "CN";
+            await EnsureTableReadyAsync(cancellationToken).ConfigureAwait(false);
+            await EnsureAudioReadyAsync(cancellationToken).ConfigureAwait(false);
+
+            var uploaded = await s3Cache.EnsureCachedAsync(
+                version,
+                category: "audio",
+                key: $"music/maps-list-{defaultLocale}.json",
+                contentType: "application/json",
+                factory: async ct =>
+                {
+                    var list = await audio.GetMapBgmSummariesAsync(defaultLocale, ct).ConfigureAwait(false);
+                    return JsonSerializer.SerializeToUtf8Bytes(list);
+                },
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            logger.LogInformation(
+                "Preload /audios/music/maps ({locale}) for version {version}: {status}.",
+                defaultLocale, version, uploaded ? "uploaded" : "already cached");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to preload /audios/music/maps for version {version}.", version);
+        }
     }
 
     private async Task UpdatePeriodicTask(CancellationToken cancellationToken)

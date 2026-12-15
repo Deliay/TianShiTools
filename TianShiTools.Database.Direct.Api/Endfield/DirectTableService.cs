@@ -477,8 +477,9 @@ public sealed class DirectTableService(
     }
 
     /// <summary>
-    /// Preloads all tables (including I18n tables) for <paramref name="version"/> into S3.
-    /// Skips tables that are already cached in S3.
+    /// Preloads all tables (including I18n tables) for <paramref name="version"/> into S3 by
+    /// downloading the Table VFS block's <c>.blc</c> manifest and full <c>.chk</c> chunk files once,
+    /// then unpacking all missing tables in memory and uploading them to S3.
     /// </summary>
     public async Task PreloadAllTablesToS3Async(string version, CancellationToken cancellationToken = default)
     {
@@ -488,6 +489,7 @@ public sealed class DirectTableService(
             return;
         }
 
+        // Ensures the Table block's .blc manifest is downloaded & decrypted
         var tableBlock = await vfs.EnsureBlockLoadedAsync(EVFSBlockType.Table, cancellationToken).ConfigureAwait(false);
         if (tableBlock is null)
         {
@@ -495,71 +497,136 @@ public sealed class DirectTableService(
             return;
         }
 
-        var allTableNames = tableBlock.Files
-            .Where(static f => f.StartsWith(TableCfgPrefix, StringComparison.Ordinal))
-            .Select(static f => Path.GetFileNameWithoutExtension(f))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
+        var allTableEntries = new List<(string TableName, FVFBlockFileInfo FileInfo)>();
+        var seenTables = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in tableBlock.Files)
+        {
+            if (!path.StartsWith(TableCfgPrefix, StringComparison.Ordinal))
+                continue;
 
-        if (allTableNames.Length == 0)
+            var tableName = Path.GetFileNameWithoutExtension(path);
+            if (!seenTables.Add(tableName))
+                continue;
+
+            if (tableBlock.TryGetFile(path, out var fileInfo))
+            {
+                allTableEntries.Add((tableName, fileInfo));
+            }
+        }
+
+        if (allTableEntries.Count == 0)
             return;
 
-        logger.LogInformation("Starting S3 table preload for version {version} ({total} tables)...", version, allTableNames.Length);
+        logger.LogInformation("Starting full-chunk S3 table preload for version {version} ({total} tables)...", version, allTableEntries.Count);
         var existingKeys = await s3Cache.ListCategoryKeysAsync(version, "table", cancellationToken).ConfigureAwait(false);
 
-        var toUpload = allTableNames
-            .Where(name => !existingKeys.Contains($"{name}.json"))
+        var toUpload = allTableEntries
+            .Where(entry => !existingKeys.Contains($"{entry.TableName}.json"))
             .ToArray();
 
-        var skipped = allTableNames.Length - toUpload.Length;
+        var skipped = allTableEntries.Count - toUpload.Length;
         if (toUpload.Length == 0)
         {
-            logger.LogInformation("All {total} tables are already cached in S3 for version {version}.", allTableNames.Length, version);
+            logger.LogInformation("All {total} tables are already cached in S3 for version {version}.", allTableEntries.Count, version);
             return;
         }
+
+        // Group missing tables by their backing .chk file so each chunk is downloaded only once in full
+        var chunkGroups = toUpload
+            .GroupBy(static entry => entry.FileInfo.FileSystemFileName, StringComparer.Ordinal)
+            .ToArray();
+
+        logger.LogInformation(
+            "Downloading {chunkCount} full Table VFS chunk(s) to unpack {pending} tables (skipping {skipped} already cached) for version {version}...",
+            chunkGroups.Length, toUpload.Length, skipped, version);
 
         var concurrency = Math.Clamp(s3Cache.Options.PreloadTablesConcurrency, 1, 32);
         var uploaded = 0;
         var failed = 0;
 
-        await Parallel.ForEachAsync(
-            toUpload,
-            new ParallelOptions
-            {
-                MaxDegreeOfParallelism = concurrency,
-                CancellationToken = cancellationToken,
-            },
-            async (tableName, ct) =>
-            {
-                try
-                {
-                    var didUpload = await s3Cache.EnsureCachedAsync(
-                        version,
-                        category: "table",
-                        key: $"{tableName}.json",
-                        contentType: "application/json",
-                        factory: async innerCt => await UnpackTableFromVfsAsync(tableName, innerCt).ConfigureAwait(false),
-                        cancellationToken: ct).ConfigureAwait(false);
+        foreach (var chunkGroup in chunkGroups)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var chunkFileName = chunkGroup.Key;
+            byte[] chunkBytes;
 
-                    if (didUpload)
-                        Interlocked.Increment(ref uploaded);
-                    else
-                        Interlocked.Increment(ref skipped);
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            try
+            {
+                chunkBytes = await ReadFullChunkBytesAsync(tableBlock, chunkFileName, cancellationToken).ConfigureAwait(false);
+                logger.LogInformation(
+                    "Downloaded Table VFS chunk '{chunk}' ({sizeMB:F2} MB); unpacking {count} tables...",
+                    chunkFileName, chunkBytes.Length / (1024d * 1024d), chunkGroup.Count());
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                var groupCount = chunkGroup.Count();
+                Interlocked.Add(ref failed, groupCount);
+                logger.LogError(ex, "Failed to download Table VFS chunk '{chunk}' ({count} tables skipped) for version {version}.",
+                    chunkFileName, groupCount, version);
+                continue;
+            }
+
+            await Parallel.ForEachAsync(
+                chunkGroup,
+                new ParallelOptions
                 {
-                    throw;
-                }
-                catch (Exception ex)
+                    MaxDegreeOfParallelism = concurrency,
+                    CancellationToken = cancellationToken,
+                },
+                async (entry, ct) =>
                 {
-                    Interlocked.Increment(ref failed);
-                    logger.LogWarning(ex, "Failed to preload table '{tableName}' to S3 for version {version}.", tableName, version);
-                }
-            }).ConfigureAwait(false);
+                    try
+                    {
+                        var didUpload = await s3Cache.EnsureCachedAsync(
+                            version,
+                            category: "table",
+                            key: $"{entry.TableName}.json",
+                            contentType: "application/json",
+                            factory: async innerCt => await tableBlock.ExtractAsSparkBufferUtf8FromChunkAsync(
+                                chunkBytes, in entry.FileInfo, default(JsonWriterOptions), innerCt).ConfigureAwait(false),
+                            cancellationToken: ct).ConfigureAwait(false);
+
+                        if (didUpload)
+                            Interlocked.Increment(ref uploaded);
+                        else
+                            Interlocked.Increment(ref skipped);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        Interlocked.Increment(ref failed);
+                        logger.LogWarning(ex, "Failed to unpack/upload table '{tableName}' from chunk '{chunk}' for version {version}.",
+                            entry.TableName, chunkFileName, version);
+                    }
+                }).ConfigureAwait(false);
+        }
 
         logger.LogInformation(
-            "Completed S3 table preload for version {version}: uploaded={uploaded}, skipped={skipped}, failed={failed}, total={total}.",
-            version, uploaded, skipped, failed, allTableNames.Length);
+            "Completed full-chunk S3 table preload for version {version}: chunks={chunks}, uploaded={uploaded}, skipped={skipped}, failed={failed}, total={total}.",
+            version, chunkGroups.Length, uploaded, skipped, failed, allTableEntries.Count);
+    }
+
+    private static async Task<byte[]> ReadFullChunkBytesAsync(VfsBlock tableBlock, string chunkFileName, CancellationToken cancellationToken)
+    {
+        if (tableBlock.FileSource is { } fileSource)
+        {
+            return await fileSource.ReadAllBytesAsync(tableBlock.BlockHash, chunkFileName, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        await using var stream = tableBlock.OpenFileSystemReadStream(chunkFileName);
+        using var ms = stream.CanSeek && stream.Length is > 0 and <= int.MaxValue
+            ? new MemoryStream((int)stream.Length)
+            : new MemoryStream();
+        await stream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
+        return ms.ToArray();
     }
 
     private async Task<byte[]?> UnpackTableFromVfsAsync(string tableName, CancellationToken cancellationToken)

@@ -159,11 +159,17 @@ public sealed class CdnVfsFileSource : IVfsFileSource
     public Stream OpenReadStream(string blockHash, string fileName)
     {
         var entry = ResolveEntry(blockHash, fileName);
+        var cacheFileKey = fileName.EndsWith(".chk", StringComparison.OrdinalIgnoreCase)
+            ? $"{blockHash}/{fileName}"
+            : null;
         return new HttpRangeStream(
             CreateClient(),
             entry.Url,
             baseOffset: 0,
-            length: entry.Size > 0 ? entry.Size : -1);
+            length: entry.Size > 0 ? entry.Size : -1,
+            s3Cache: cacheFileKey is not null ? _s3Cache : null,
+            cacheVersion: cacheFileKey is not null ? _version : null,
+            cacheFileKey: cacheFileKey);
     }
 
     public Stream? TryOpenReadSlice(string blockHash, string fileName, long offset, long length)
@@ -174,10 +180,16 @@ public sealed class CdnVfsFileSource : IVfsFileSource
         if (offset < 0 || length < 0)
             return null;
 
+        var cacheFileKey = fileName.EndsWith(".chk", StringComparison.OrdinalIgnoreCase)
+            ? $"{blockHash}/{fileName}"
+            : null;
         return new HttpRangeStream(
             CreateClient(),
             entry.Url,
             baseOffset: offset,
-            length: length);
+            length: length,
+            s3Cache: cacheFileKey is not null ? _s3Cache : null,
+            cacheVersion: cacheFileKey is not null ? _version : null,
+            cacheFileKey: cacheFileKey);
     }
 }

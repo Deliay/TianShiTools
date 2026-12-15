@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Text.Json;
+using BydTools.Utils.Crypto;
 using BydTools.Utils.Extensions;
 using BydTools.VFS;
 using BydTools.VFS.SparkBuffer;
@@ -193,6 +194,38 @@ public static class VfsExtensions
         public Task ExtractAsSparkBufferToStreamAsync(in FVFBlockFileInfo file, Stream output, CancellationToken cancellationToken = default)
         {
             return ExtractAsSparkBufferToStreamCoreAsync(block.OpenVfsExtractStream(in file), output, cancellationToken);
+        }
+
+        /// <summary>
+        /// Decrypts and unpacks a SparkBuffer table directly from an already-downloaded full <c>.chk</c> buffer
+        /// without performing any additional I/O or HTTP Range requests.
+        /// </summary>
+        public Task<byte[]> ExtractAsSparkBufferUtf8FromChunkAsync(
+            byte[] chunkBytes,
+            in FVFBlockFileInfo file,
+            JsonWriterOptions writerOptions = default,
+            CancellationToken cancellationToken = default)
+        {
+            var offset = checked((int)file.offset);
+            var length = checked((int)file.len);
+            MemoryStream rawStream;
+
+            if (file.bUseEncrypt)
+            {
+                var decrypted = new byte[length];
+                Buffer.BlockCopy(chunkBytes, offset, decrypted, 0, length);
+                Span<byte> nonce = stackalloc byte[VFSDefine.BLOCK_HEAD_LEN];
+                VfsReader.WriteNonce(nonce, block.Info.version, file.ivSeed);
+                using var chaCha20 = new CSChaCha20(VFSDefine.DefaultChaChaKey.AsSpan(), nonce, 1);
+                chaCha20.DecryptBytes(decrypted, decrypted, length);
+                rawStream = new MemoryStream(decrypted, writable: false);
+            }
+            else
+            {
+                rawStream = new MemoryStream(chunkBytes, offset, length, writable: false);
+            }
+
+            return ExtractAsSparkBufferUtf8CoreAsync(rawStream, writerOptions, cancellationToken);
         }
     }
 
