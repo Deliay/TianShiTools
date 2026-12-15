@@ -33,6 +33,7 @@ public sealed class S3CacheService : IDisposable
     private readonly IAmazonS3? _s3Client;
     private readonly ILogger<S3CacheService> _logger;
     private readonly ConcurrentDictionary<string, RefCountedLock> _keyLocks = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _backgroundFills = new(StringComparer.Ordinal);
 
     public S3CacheService(IOptions<S3CacheOptions> options, ILogger<S3CacheService> logger)
     {
@@ -296,6 +297,96 @@ public sealed class S3CacheService : IDisposable
         {
             ReleaseLock(objectKey, keyLock);
         }
+    }
+
+    /// <summary>
+    /// Fast S3 cache lookup for streaming/range responses. Returns <see langword="null"/>
+    /// when S3 is disabled or the object is not cached.
+    /// </summary>
+    public async Task<S3CacheRangeResult?> TryGetStreamAsync(
+        string version,
+        string category,
+        string key,
+        string defaultContentType,
+        string? rangeHeader = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (_s3Client is null)
+            return null;
+
+        var objectKey = BuildObjectKey(version, category, key);
+        return await TryGetRangeFromS3Async(objectKey, defaultContentType, rangeHeader, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Schedules a deduplicated background task to populate S3 with a seekable stream
+    /// (e.g. a full WebM with Cues) without blocking the active HTTP response.
+    /// </summary>
+    public void EnqueueBackgroundStreamCache(
+        string version,
+        string category,
+        string key,
+        string contentType,
+        Func<CancellationToken, Task<Stream?>> factory,
+        CancellationToken shutdownToken = default)
+    {
+        if (_s3Client is null)
+            return;
+
+        var objectKey = BuildObjectKey(version, category, key);
+        if (!_backgroundFills.TryAdd(objectKey, 0))
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (await ExistsInS3Async(objectKey, shutdownToken).ConfigureAwait(false))
+                    return;
+
+                var keyLock = AcquireLock(objectKey);
+                try
+                {
+                    await keyLock.Semaphore.WaitAsync(shutdownToken).ConfigureAwait(false);
+                    try
+                    {
+                        if (await ExistsInS3Async(objectKey, shutdownToken).ConfigureAwait(false))
+                            return;
+
+                        await using var stream = await factory(shutdownToken).ConfigureAwait(false);
+                        if (stream is null)
+                            return;
+
+                        if (stream.CanSeek)
+                            stream.Position = 0;
+
+                        await TryPutStreamToS3Async(objectKey, stream, contentType, shutdownToken)
+                            .ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        keyLock.Semaphore.Release();
+                    }
+                }
+                finally
+                {
+                    ReleaseLock(objectKey, keyLock);
+                }
+            }
+            catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
+            {
+                // shutting down
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Background S3 stream cache fill failed for key '{objectKey}'.", objectKey);
+            }
+            finally
+            {
+                _backgroundFills.TryRemove(objectKey, out _);
+            }
+        }, CancellationToken.None);
     }
 
     /// <summary>

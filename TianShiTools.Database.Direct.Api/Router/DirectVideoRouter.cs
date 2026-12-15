@@ -42,6 +42,20 @@ public static class DirectVideoRouter
             out fileInfo);
     }
 
+    private static bool IsMidFileRangeRequest(string? rangeHeader)
+    {
+        if (string.IsNullOrWhiteSpace(rangeHeader))
+            return false;
+
+        // Treat "bytes=0-" (standard ffplay/browser initial probe) as a full sequential read
+        // so cold cache misses can live-stream immediately with sub-second TTFB.
+        var trimmed = rangeHeader.Trim();
+        if (trimmed.Equals("bytes=0-", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        return trimmed.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase);
+    }
+
     extension(WebApplication app)
     {
         public void RegisterDirectVideoRouters()
@@ -50,6 +64,7 @@ public static class DirectVideoRouter
             var bootstrapper = app.Services.GetRequiredService<CdnVfsBootstrapService>();
             var versionProvider = app.Services.GetRequiredService<IVersionProvider>();
             var s3Cache = app.Services.GetRequiredService<S3CacheService>();
+            var appLifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
 
             app.MapGet("/vfs/Video/tree/{*folder}", async ([FromRoute] string? folder, CancellationToken cancellationToken) =>
                 {
@@ -150,62 +165,89 @@ public static class DirectVideoRouter
                     var fileName = Path.ChangeExtension(Path.GetFileName(videoFileInfo.fileName), ".webm");
                     var cacheKey = Path.ChangeExtension(videoFileInfo.fileName.Replace('\\', '/').TrimStart('/'), ".webm");
                     var rangeHeader = httpContext.Request.Headers.Range.ToString();
+                    var normalizedRange = string.IsNullOrWhiteSpace(rangeHeader) ? null : rangeHeader;
 
-                    var result = await s3Cache.GetOrCreateStreamAsync(
+                    // 1. Fast path: S3 cache hit (supports native S3 Range / 206 Partial Content)
+                    var cached = await s3Cache.TryGetStreamAsync(
                         version,
                         category: "video",
                         key: cacheKey,
                         defaultContentType: "video/webm",
-                        factory: async ct =>
-                        {
-                            var webmStream = await videoFileInfo.ExtractVideoAsWebMAsync(videoBlock, ct)
-                                .ConfigureAwait(false);
-                            return new S3CacheStreamPayload(webmStream, "video/webm");
-                        },
-                        rangeHeader: string.IsNullOrWhiteSpace(rangeHeader) ? null : rangeHeader,
+                        rangeHeader: normalizedRange,
                         cancellationToken: cancellationToken).ConfigureAwait(false);
 
-                    if (result is null)
-                        return Results.NotFound();
-
-                    var etagValue = result.ETag is { Length: > 0 }
-                        ? result.ETag
-                        : $"{version}-{videoFileInfo.fileName}-{md5}";
-
-                    // Seekable local stream (cache miss or S3 disabled): let ASP.NET Core handle Range/206 natively
-                    if (result.Content.CanSeek)
+                    if (cached is not null)
                     {
+                        var cachedEtag = cached.ETag is { Length: > 0 }
+                            ? cached.ETag
+                            : $"{version}-{videoFileInfo.fileName}-{md5}";
+
+                        httpContext.Response.Headers.AcceptRanges = "bytes";
+                        httpContext.Response.Headers.ETag = $"\"{cachedEtag}\"";
+                        httpContext.Response.Headers.ContentDisposition =
+                            new ContentDispositionHeaderValue("inline") { FileNameStar = fileName }.ToString();
+                        if (cached.ContentLength.HasValue)
+                            httpContext.Response.ContentLength = cached.ContentLength.Value;
+
+                        if (cached.IsPartialContent)
+                        {
+                            httpContext.Response.StatusCode = StatusCodes.Status206PartialContent;
+                            if (!string.IsNullOrWhiteSpace(cached.ContentRange))
+                                httpContext.Response.Headers.ContentRange = cached.ContentRange;
+                        }
+
+                        httpContext.Response.ContentType = cached.ContentType;
+                        await using (cached.Content.ConfigureAwait(false))
+                        {
+                            await cached.Content.CopyToAsync(httpContext.Response.Body, cancellationToken)
+                                .ConfigureAwait(false);
+                        }
+
+                        return Results.Empty;
+                    }
+
+                    // 2. Cold cache miss: trigger deduplicated background S3 warm-up (seekable WebM with Cues)
+                    if (s3Cache.IsEnabled)
+                    {
+                        var capturedFile = videoFileInfo;
+                        var capturedBlock = videoBlock;
+                        s3Cache.EnqueueBackgroundStreamCache(
+                            version,
+                            category: "video",
+                            key: cacheKey,
+                            contentType: "video/webm",
+                            factory: async ct => await capturedFile.ExtractVideoAsWebMAsync(capturedBlock, ct)
+                                .ConfigureAwait(false),
+                            shutdownToken: appLifetime.ApplicationStopping);
+                    }
+
+                    var etagValue = $"{version}-{videoFileInfo.fileName}-{md5}";
+
+                    // 3a. Mid-file byte range on cold cache: materialize seekable WebM (single CDN GET) and serve 206
+                    if (IsMidFileRangeRequest(normalizedRange))
+                    {
+                        var webmStream = await videoFileInfo.ExtractVideoAsWebMAsync(videoBlock, cancellationToken)
+                            .ConfigureAwait(false);
+
                         httpContext.Response.Headers.ContentDisposition =
                             new ContentDispositionHeaderValue("inline") { FileNameStar = fileName }.ToString();
 
                         return Results.File(
-                            result.Content,
-                            contentType: result.ContentType,
+                            webmStream,
+                            contentType: "video/webm",
                             entityTag: new EntityTagHeaderValue($"\"{etagValue}\""),
                             enableRangeProcessing: true);
                     }
 
-                    // S3 cache hit (non-seekable network stream): forward S3's Content-Range / 206 directly
-                    httpContext.Response.Headers.AcceptRanges = "bytes";
+                    // 3b. Full request or "bytes=0-": live-stream WebM directly from single CDN GET for sub-second TTFB
+                    httpContext.Response.StatusCode = StatusCodes.Status200OK;
+                    httpContext.Response.ContentType = "video/webm";
                     httpContext.Response.Headers.ETag = $"\"{etagValue}\"";
                     httpContext.Response.Headers.ContentDisposition =
                         new ContentDispositionHeaderValue("inline") { FileNameStar = fileName }.ToString();
-                    if (result.ContentLength.HasValue)
-                        httpContext.Response.ContentLength = result.ContentLength.Value;
 
-                    if (result.IsPartialContent)
-                    {
-                        httpContext.Response.StatusCode = StatusCodes.Status206PartialContent;
-                        if (!string.IsNullOrWhiteSpace(result.ContentRange))
-                            httpContext.Response.Headers.ContentRange = result.ContentRange;
-                    }
-
-                    httpContext.Response.ContentType = result.ContentType;
-                    await using (result.Content.ConfigureAwait(false))
-                    {
-                        await result.Content.CopyToAsync(httpContext.Response.Body, cancellationToken)
-                            .ConfigureAwait(false);
-                    }
+                    await videoFileInfo.StreamVideoAsWebMAsync(videoBlock, httpContext.Response.Body, cancellationToken)
+                        .ConfigureAwait(false);
 
                     return Results.Empty;
                 })

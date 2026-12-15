@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Net.Http.Headers;
 using TianShiTools.AssetBundle.Vfs;
 using TianShiTools.Database.Common.Endfield.GameVersion;
 using TianShiTools.Database.Direct.Api.Cache;
@@ -191,5 +192,93 @@ public sealed class CdnVfsFileSource : IVfsFileSource
             s3Cache: cacheFileKey is not null ? _s3Cache : null,
             cacheVersion: cacheFileKey is not null ? _version : null,
             cacheFileKey: cacheFileKey);
+    }
+
+    public async Task<Stream?> TryOpenSequentialSliceAsync(
+        string blockHash,
+        string fileName,
+        long offset,
+        long length,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_blocks.TryGetValue(blockHash, out var fileMap) || !fileMap.TryGetValue(fileName, out var entry))
+            return null;
+
+        if (offset < 0 || length < 0)
+            return null;
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, entry.Url);
+        if (offset > 0 || (entry.Size > 0 && offset + length < entry.Size))
+        {
+            request.Headers.Range = new RangeHeaderValue(offset, offset + length - 1);
+        }
+
+        var response = await CreateClient()
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+        try
+        {
+            response.EnsureSuccessStatusCode();
+            var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            return new HttpResponseOwnedStream(response, contentStream);
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class HttpResponseOwnedStream(HttpResponseMessage response, Stream inner) : Stream
+    {
+        private bool _disposed;
+
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => inner.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override int Read(Span<byte> buffer) => inner.Read(buffer);
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            => inner.ReadAsync(buffer, offset, count, cancellationToken);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => inner.ReadAsync(buffer, cancellationToken);
+        public override Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken)
+            => inner.CopyToAsync(destination, bufferSize, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (!_disposed)
+            {
+                _disposed = true;
+                if (disposing)
+                {
+                    inner.Dispose();
+                    response.Dispose();
+                }
+            }
+            base.Dispose(disposing);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            if (!_disposed)
+            {
+                _disposed = true;
+                await inner.DisposeAsync().ConfigureAwait(false);
+                response.Dispose();
+            }
+            await base.DisposeAsync().ConfigureAwait(false);
+        }
     }
 }

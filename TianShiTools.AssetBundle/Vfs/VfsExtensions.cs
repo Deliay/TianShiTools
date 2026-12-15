@@ -99,13 +99,31 @@ public static class VfsExtensions
 
     private const long VideoMemoryStreamThreshold = 4 * 1024 * 1024;
 
-    private static async Task<Stream> ExtractVideoAsWebMCoreAsync(
-        Stream usmStream,
-        long estimatedLength,
+    private static async Task<Stream> OpenSequentialVfsStreamCoreAsync(
+        VfsBlock block,
+        FVFBlockFileInfo file,
         CancellationToken cancellationToken)
     {
-        Stream output = estimatedLength is > 0 and <= VideoMemoryStreamThreshold
-            ? new MemoryStream((int)estimatedLength)
+        if (!file.bUseEncrypt && block.FileSource is { } fileSource)
+        {
+            var seq = await fileSource
+                .TryOpenSequentialSliceAsync(block.BlockHash, file.FileSystemFileName, file.offset, file.len, cancellationToken)
+                .ConfigureAwait(false);
+            if (seq is not null)
+                return seq;
+        }
+
+        return block.OpenVfsExtractStream(in file);
+    }
+
+    private static async Task<Stream> ExtractVideoAsWebMCoreAsync(
+        VfsBlock block,
+        FVFBlockFileInfo file,
+        CancellationToken cancellationToken)
+    {
+        var usmStream = await OpenSequentialVfsStreamCoreAsync(block, file, cancellationToken).ConfigureAwait(false);
+        Stream output = file.len is > 0 and <= VideoMemoryStreamThreshold
+            ? new MemoryStream((int)file.len)
             : new FileStream(
                 Path.Combine(Path.GetTempPath(), $"tianshi-video-{Guid.NewGuid():N}.webm"),
                 FileMode.CreateNew,
@@ -129,6 +147,17 @@ public static class VfsExtensions
             await output.DisposeAsync().ConfigureAwait(false);
             throw;
         }
+    }
+
+    private static async Task StreamVideoAsWebMCoreAsync(
+        VfsBlock block,
+        FVFBlockFileInfo file,
+        Stream destination,
+        CancellationToken cancellationToken)
+    {
+        await using var usmStream = await OpenSequentialVfsStreamCoreAsync(block, file, cancellationToken)
+            .ConfigureAwait(false);
+        await IvfWebmMuxer.MuxFromUsmAsync(usmStream, destination, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<Stream> ExtractTextureAsWebPCoreAsync(
@@ -323,7 +352,12 @@ public static class VfsExtensions
 
         public Task<Stream> ExtractVideoAsWebMAsync(VfsBlock block, CancellationToken cancellationToken = default)
         {
-            return ExtractVideoAsWebMCoreAsync(block.OpenVfsExtractStream(in file), file.len, cancellationToken);
+            return ExtractVideoAsWebMCoreAsync(block, file, cancellationToken);
+        }
+
+        public Task StreamVideoAsWebMAsync(VfsBlock block, Stream destination, CancellationToken cancellationToken = default)
+        {
+            return StreamVideoAsWebMCoreAsync(block, file, destination, cancellationToken);
         }
     }
 }

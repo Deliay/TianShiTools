@@ -166,6 +166,10 @@ public static class IvfWebmMuxer
         ulong defaultDurationNs = (ulong)Math.Round(1_000_000_000.0 * timebaseNum / timebaseDen);
         var tracksBytes = BuildTracksElement(codecId, width, height, defaultDurationNs);
         await webmOutput.WriteAsync(tracksBytes, cancellationToken).ConfigureAwait(false);
+        if (!canSeek)
+        {
+            await webmOutput.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         // 6. Stream IVF frames -> WebM Clusters + SimpleBlocks
         var frameHeader = new byte[12];
@@ -241,6 +245,10 @@ public static class IvfWebmMuxer
                 int prefixLen = WriteSimpleBlockHeader(blockPrefix, (int)frameSize, relTs, isKeyframe);
                 await webmOutput.WriteAsync(blockPrefix.AsMemory(0, prefixLen), cancellationToken).ConfigureAwait(false);
                 await webmOutput.WriteAsync(frameBuf.AsMemory(0, (int)frameSize), cancellationToken).ConfigureAwait(false);
+                if (!canSeek && frameCount == 0)
+                {
+                    await webmOutput.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
 
                 prevPtsMs = lastPtsMs;
                 lastPtsMs = ptsMs;

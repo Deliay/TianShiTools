@@ -45,4 +45,17 @@ public interface IVfsFileSource
     /// <see cref="OpenReadStream(string, string)"/> directly.
     /// </summary>
     Stream? TryOpenReadSlice(string blockHash, string fileName, long offset, long length) => null;
+
+    /// <summary>
+    /// Opens a forward-only sequential read stream for the byte range
+    /// [<paramref name="offset"/>, <paramref name="offset"/> + <paramref name="length"/>)
+    /// in a single request without small-chunk range buffering or intermediate range caching.
+    /// Returns <see langword="null"/> if the source has no specialized sequential reader.
+    /// </summary>
+    Task<Stream?> TryOpenSequentialSliceAsync(
+        string blockHash,
+        string fileName,
+        long offset,
+        long length,
+        CancellationToken cancellationToken = default) => Task.FromResult<Stream?>(null);
 }
