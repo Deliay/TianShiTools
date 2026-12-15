@@ -27,6 +27,7 @@ public static class CriUsmDemuxer
 
     private static ReadOnlySpan<byte> AIXF_SIG => "AIXF"u8;
     private static ReadOnlySpan<byte> HCA_SIG => "HCA\0"u8;
+    private static ReadOnlySpan<byte> IVF_SIG => "DKIF"u8;
 
     private const int SEARCH_BUFFER_SIZE = 71680;
 
@@ -232,7 +233,9 @@ public static class CriUsmDemuxer
                 continue;
 
             bool isAudio = IsAudioStreamKey(streamKey);
-            string ext = isAudio ? DetectAudioExtension(payload.Span) : ".m2v";
+            string ext = isAudio
+                ? DetectAudioExtension(payload.Span)
+                : DetectVideoExtension(payload.Span);
             string outputPath = GetUniqueOutputPath(outputBasePath, ext);
 
             using var fs = File.Create(outputPath);
@@ -262,7 +265,9 @@ public static class CriUsmDemuxer
                 continue;
 
             bool isAudio = IsAudioStreamKey(streamKey);
-            string ext = isAudio ? DetectAudioExtension(payload.Span) : ".m2v";
+            string ext = isAudio
+                ? DetectAudioExtension(payload.Span)
+                : DetectVideoExtension(payload.Span);
             string outputPath = GetUniqueOutputPath(outputBasePath, ext);
 
             await using var fs = new FileStream(
@@ -294,6 +299,13 @@ public static class CriUsmDemuxer
         Span<byte> blockBytes = stackalloc byte[4];
         BitConverter.TryWriteBytes(blockBytes, streamKey & 0xFFFFFFF0);
         return blockBytes.SequenceEqual(SFA_SIG);
+    }
+
+    private static string DetectVideoExtension(ReadOnlySpan<byte> signature)
+    {
+        if (signature.Length >= 4 && signature[..4].SequenceEqual(IVF_SIG))
+            return ".ivf";
+        return ".m2v";
     }
 
     private static string DetectAudioExtension(ReadOnlySpan<byte> signature)

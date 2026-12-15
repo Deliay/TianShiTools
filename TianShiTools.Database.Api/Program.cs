@@ -20,6 +20,7 @@ app.RegisterI18nRouter();
 app.RegisterVfsRouter();
 app.RegisterAudioRouters();
 app.RegisterBundleRouters();
+app.RegisterVideoRouters();
 app.RegisterJsonRouter();
 
 app.Run();

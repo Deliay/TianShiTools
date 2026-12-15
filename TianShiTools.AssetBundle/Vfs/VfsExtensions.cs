@@ -5,6 +5,7 @@ using BydTools.Utils.Extensions;
 using BydTools.VFS;
 using BydTools.VFS.SparkBuffer;
 using TianShiTools.AssetBundle.Unity;
+using TianShiTools.AssetBundle.Video;
 using TianShiTools.AssetBundle.Vfs.Streams;
 
 namespace TianShiTools.AssetBundle.Vfs;
@@ -93,6 +94,40 @@ public static class VfsExtensions
         await using (stream.ConfigureAwait(false))
         {
             await stream.DecryptSparkBufferToStreamAsync(output, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private const long VideoMemoryStreamThreshold = 4 * 1024 * 1024;
+
+    private static async Task<Stream> ExtractVideoAsWebMCoreAsync(
+        Stream usmStream,
+        long estimatedLength,
+        CancellationToken cancellationToken)
+    {
+        Stream output = estimatedLength is > 0 and <= VideoMemoryStreamThreshold
+            ? new MemoryStream((int)estimatedLength)
+            : new FileStream(
+                Path.Combine(Path.GetTempPath(), $"tianshi-video-{Guid.NewGuid():N}.webm"),
+                FileMode.CreateNew,
+                FileAccess.ReadWrite,
+                FileShare.None,
+                bufferSize: 64 * 1024,
+                options: FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+
+        try
+        {
+            await using (usmStream.ConfigureAwait(false))
+            {
+                await IvfWebmMuxer.MuxFromUsmAsync(usmStream, output, cancellationToken).ConfigureAwait(false);
+            }
+
+            output.Position = 0;
+            return output;
+        }
+        catch
+        {
+            await output.DisposeAsync().ConfigureAwait(false);
+            throw;
         }
     }
 
@@ -284,6 +319,11 @@ public static class VfsExtensions
         public Task<Stream> ExtractTextureAsWebPAsync(VfsBlock block, AssetInfo assetInfo, CancellationToken cancellationToken = default)
         {
             return ExtractTextureAsWebPCoreAsync(block.OpenVfsExtractStream(in file), file.fileName, assetInfo, cancellationToken);
+        }
+
+        public Task<Stream> ExtractVideoAsWebMAsync(VfsBlock block, CancellationToken cancellationToken = default)
+        {
+            return ExtractVideoAsWebMCoreAsync(block.OpenVfsExtractStream(in file), file.len, cancellationToken);
         }
     }
 }

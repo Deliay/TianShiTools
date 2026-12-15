@@ -23,5 +23,6 @@ app.RegisterDirectTableRouters();
 app.RegisterDirectI18nRouters();
 app.RegisterDirectBundleRouters();
 app.RegisterDirectAudioRouters();
+app.RegisterDirectVideoRouters();
 
 app.Run();

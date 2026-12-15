@@ -10,7 +10,18 @@ namespace TianShiTools.Database.Direct.Api.Cache;
 
 public readonly record struct S3CachePayload(byte[] Data, string ContentType);
 
+public readonly record struct S3CacheStreamPayload(Stream Content, string ContentType);
+
 public sealed record S3CacheResult(Stream Content, string ContentType, string? ETag, bool FromCache);
+
+public sealed record S3CacheRangeResult(
+    Stream Content,
+    string ContentType,
+    string? ETag,
+    bool FromCache,
+    long? ContentLength = null,
+    string? ContentRange = null,
+    bool IsPartialContent = false);
 
 /// <summary>
 /// Version-scoped S3 object cache with per-key single-flight locking and graceful degradation
@@ -288,6 +299,80 @@ public sealed class S3CacheService : IDisposable
     }
 
     /// <summary>
+    /// Streaming variant of <see cref="GetOrCreateAsync"/> designed for large media assets (e.g. WebM videos).
+    /// Avoids buffering into <c>byte[]</c> in memory, uploads directly from the seekable stream on cache miss,
+    /// and forwards HTTP <c>Range</c> headers directly to S3 on cache hit.
+    /// </summary>
+    public async Task<S3CacheRangeResult?> GetOrCreateStreamAsync(
+        string version,
+        string category,
+        string key,
+        string defaultContentType,
+        Func<CancellationToken, Task<S3CacheStreamPayload?>> factory,
+        string? rangeHeader = null,
+        CancellationToken cancellationToken = default)
+    {
+        var objectKey = BuildObjectKey(version, category, key);
+
+        if (_s3Client is not null)
+        {
+            var hit = await TryGetRangeFromS3Async(objectKey, defaultContentType, rangeHeader, cancellationToken)
+                .ConfigureAwait(false);
+            if (hit is not null)
+                return hit;
+        }
+
+        var keyLock = AcquireLock(objectKey);
+        try
+        {
+            await keyLock.Semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (_s3Client is not null)
+                {
+                    var hit = await TryGetRangeFromS3Async(objectKey, defaultContentType, rangeHeader, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (hit is not null)
+                        return hit;
+                }
+
+                var payload = await factory(cancellationToken).ConfigureAwait(false);
+                if (payload is null)
+                    return null;
+
+                var stream = payload.Value.Content;
+                var contentType = string.IsNullOrWhiteSpace(payload.Value.ContentType)
+                    ? defaultContentType
+                    : payload.Value.ContentType;
+
+                string? uploadedEtag = null;
+                if (_s3Client is not null && stream.CanSeek)
+                {
+                    stream.Position = 0;
+                    uploadedEtag = await TryPutStreamToS3Async(objectKey, stream, contentType, cancellationToken)
+                        .ConfigureAwait(false);
+                    stream.Position = 0;
+                }
+
+                return new S3CacheRangeResult(
+                    stream,
+                    contentType,
+                    uploadedEtag,
+                    FromCache: false,
+                    ContentLength: stream.CanSeek ? stream.Length : null);
+            }
+            finally
+            {
+                keyLock.Semaphore.Release();
+            }
+        }
+        finally
+        {
+            ReleaseLock(objectKey, keyLock);
+        }
+    }
+
+    /// <summary>
     /// Attempts to fetch cached raw bytes from S3 for <c>{KeyPrefix}/{version}/{category}/{key}</c>.
     /// On cache miss, executes <paramref name="factory"/> under a per-key single-flight lock,
     /// writes the bytes back to S3 when enabled, and returns them.
@@ -421,6 +506,89 @@ public sealed class S3CacheService : IDisposable
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "S3 cache GET failed for key '{objectKey}'; falling back to CDN unpack.", objectKey);
+            return null;
+        }
+    }
+
+    private async Task<S3CacheRangeResult?> TryGetRangeFromS3Async(
+        string objectKey,
+        string defaultContentType,
+        string? rangeHeader,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var request = new GetObjectRequest
+            {
+                BucketName = _options.BucketName,
+                Key = objectKey,
+            };
+
+            if (!string.IsNullOrWhiteSpace(rangeHeader))
+            {
+                request.ByteRange = new ByteRange(rangeHeader);
+            }
+
+            var response = await _s3Client!.GetObjectAsync(request, cancellationToken).ConfigureAwait(false);
+
+            var contentType = string.IsNullOrWhiteSpace(response.Headers.ContentType)
+                ? defaultContentType
+                : response.Headers.ContentType;
+
+            var etag = response.ETag?.Trim('"');
+            var isPartial = response.HttpStatusCode == HttpStatusCode.PartialContent
+                            || !string.IsNullOrWhiteSpace(response.ContentRange);
+            return new S3CacheRangeResult(
+                new S3ObjectResponseStream(response),
+                contentType,
+                etag,
+                FromCache: true,
+                ContentLength: response.ContentLength >= 0 ? response.ContentLength : null,
+                ContentRange: response.ContentRange,
+                IsPartialContent: isPartial);
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.NotFound
+                                           || string.Equals(ex.ErrorCode, "NoSuchKey", StringComparison.Ordinal))
+        {
+            return null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "S3 cache range GET failed for key '{objectKey}'; falling back to CDN unpack.", objectKey);
+            return null;
+        }
+    }
+
+    private async Task<string?> TryPutStreamToS3Async(
+        string objectKey,
+        Stream stream,
+        string contentType,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await _s3Client!.PutObjectAsync(new PutObjectRequest
+            {
+                BucketName = _options.BucketName,
+                Key = objectKey,
+                InputStream = stream,
+                ContentType = contentType,
+                AutoCloseStream = false,
+            }, cancellationToken).ConfigureAwait(false);
+
+            return response.ETag?.Trim('"');
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "S3 cache stream PUT failed for key '{objectKey}'; serving unpacked CDN result anyway.", objectKey);
             return null;
         }
     }

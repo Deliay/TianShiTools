@@ -87,6 +87,14 @@ public sealed partial class CdnVfsBootstrapService(
     }
 
     /// <summary>
+    /// Ensures the <see cref="EVFSBlockType.Video"/> VFS block is loaded on demand.
+    /// </summary>
+    public async Task EnsureVideoReadyAsync(CancellationToken cancellationToken = default)
+    {
+        await vfs.EnsureBlockLoadedAsync(EVFSBlockType.Video, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Ensures the Bundle manifest (<c>manifest.hgmmap</c>) is hydrated on demand.
     /// Checks S3 first (<c>{version}/vfs/manifest.hgmmap</c>) so warm cache hits avoid downloading any <c>.blc</c> files.
     /// </summary>
