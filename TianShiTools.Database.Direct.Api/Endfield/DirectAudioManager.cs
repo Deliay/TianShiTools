@@ -68,6 +68,14 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
         }
     }
 
+    private static int GetPckPriority(EVFSBlockType block, string path)
+    {
+        if (block == EVFSBlockType.HotfixAudio) return 0;
+        var fileName = Path.GetFileName(path);
+        if (fileName.StartsWith("sub_", StringComparison.OrdinalIgnoreCase)) return 1;
+        return 2;
+    }
+
     private static AudioIndexState BuildState(DirectVfsAudioPck[] pcks)
     {
         var hashDict = new Dictionary<ulong, List<DirectVfsAudioPck>>();
@@ -83,7 +91,7 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
             pcks,
             hashDict.ToFrozenDictionary(
                 kv => kv.Key,
-                kv => kv.Value.OrderBy(static p => p.Block == EVFSBlockType.HotfixAudio ? 0 : 1).ToArray()));
+                kv => kv.Value.OrderBy(static p => GetPckPriority(p.Block, p.Path)).ToArray()));
     }
 
     public void Reset()

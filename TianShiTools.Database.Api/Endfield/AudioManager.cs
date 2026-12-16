@@ -204,6 +204,37 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
             cancellationToken).ConfigureAwait(false);
     }
     
+    private static string? ResolveInferredLanguage(EVFSBlockType block, string path)
+    {
+        return block switch
+        {
+            EVFSBlockType.AudioChinese => "chinese",
+            EVFSBlockType.AudioEnglish => "english",
+            EVFSBlockType.AudioJapanese => "japanese",
+            EVFSBlockType.AudioKorean => "korean",
+            EVFSBlockType.HotfixAudio => ResolveLanguageFromFileName(path),
+            _ => null,
+        };
+    }
+
+    private static string? ResolveLanguageFromFileName(string path)
+    {
+        var fileName = Path.GetFileNameWithoutExtension(path);
+        if (fileName.Contains("chinese", StringComparison.OrdinalIgnoreCase)) return "chinese";
+        if (fileName.Contains("english", StringComparison.OrdinalIgnoreCase)) return "english";
+        if (fileName.Contains("japanese", StringComparison.OrdinalIgnoreCase)) return "japanese";
+        if (fileName.Contains("korean", StringComparison.OrdinalIgnoreCase)) return "korean";
+        return null;
+    }
+
+    private static int GetPckPriority(EVFSBlockType block, string path)
+    {
+        if (block == EVFSBlockType.HotfixAudio) return 0;
+        var fileName = Path.GetFileName(path);
+        if (fileName.StartsWith("sub_", StringComparison.OrdinalIgnoreCase)) return 1;
+        return 2;
+    }
+
     public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
     {
         var langDict = new Dictionary<string, List<VfsAudioPck>>(StringComparer.Ordinal);
@@ -213,10 +244,21 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         await foreach (var vfsAudioPck in GetAudioPckContentAsync(cancellationToken).WithCancellation(cancellationToken))
         {
             allPcks.Add(vfsAudioPck);
+            var pckLanguages = new HashSet<string>(StringComparer.Ordinal);
             foreach (var contentLanguage in vfsAudioPck.Content.Languages)
             {
-                logger.LogInformation("Indexing audio package [{block}]:[{lang}] {path}", vfsAudioPck.Block, contentLanguage.Name, vfsAudioPck.Path);
-                AddToListDict(langDict, contentLanguage.Name, vfsAudioPck);
+                pckLanguages.Add(contentLanguage.Name);
+            }
+
+            if (ResolveInferredLanguage(vfsAudioPck.Block, vfsAudioPck.Path) is { } inferredLanguage)
+            {
+                pckLanguages.Add(inferredLanguage);
+            }
+
+            foreach (var languageName in pckLanguages)
+            {
+                logger.LogInformation("Indexing audio package [{block}]:[{lang}] {path}", vfsAudioPck.Block, languageName, vfsAudioPck.Path);
+                AddToListDict(langDict, languageName, vfsAudioPck);
             }
 
             foreach (var entry in vfsAudioPck.Content.Entries)
@@ -226,10 +268,13 @@ public class AudioManager(VfsDirectory vfs, TableManager tableManager, ILogger<A
         }
 
         _allPcks = allPcks.ToArray();
-        _languageToPck = langDict.ToFrozenDictionary(kv => kv.Key, kv => kv.Value.ToArray(), StringComparer.Ordinal);
+        _languageToPck = langDict.ToFrozenDictionary(
+            kv => kv.Key,
+            kv => kv.Value.OrderBy(static p => GetPckPriority(p.Block, p.Path)).ToArray(),
+            StringComparer.Ordinal);
         _hashToPcks = hashDict.ToFrozenDictionary(
             kv => kv.Key,
-            kv => kv.Value.OrderBy(static p => p.Block == EVFSBlockType.HotfixAudio ? 0 : 1).ToArray());
+            kv => kv.Value.OrderBy(static p => GetPckPriority(p.Block, p.Path)).ToArray());
         _languages = _languageToPck.Where(p => p.Value.Length > 1).Select(p => p.Key).ToArray();
         await InitializeMusicBankAsync(cancellationToken);
     }
