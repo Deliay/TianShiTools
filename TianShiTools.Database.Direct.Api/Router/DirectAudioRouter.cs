@@ -35,6 +35,151 @@ public static class DirectAudioRouter
             var versionProvider = app.Services.GetRequiredService<IVersionProvider>();
             var s3Cache = app.Services.GetRequiredService<S3CacheService>();
 
+            app.MapGet("/audios/dialogs", async (CancellationToken cancellationToken) =>
+                {
+                    await bootstrapper.EnsureAudioReadyAsync(cancellationToken).ConfigureAwait(false);
+                    var version = versionProvider.CurrentVersion;
+                    return Results.JsonAsFile(
+                        audioManager.Languages,
+                        "audio-languages.json",
+                        $"{version}-audio-languages",
+                        cancellationToken);
+                })
+                .CacheOutput()
+                .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("当前支持的对话音频语言列表")
+                .WithDescription("列出当前支持的音频语言列表")
+                .WithTags("Audio");
+
+            app.MapGet("/audios/dialogs/files", async (CancellationToken cancellationToken) =>
+                {
+                    var version = versionProvider.CurrentVersion;
+                    var result = await s3Cache.GetOrCreateAsync(
+                        version,
+                        category: "audio",
+                        key: "dialogs/files.json",
+                        defaultContentType: "application/json",
+                        factory: async ct =>
+                        {
+                            await bootstrapper.EnsureTableReadyAsync(ct).ConfigureAwait(false);
+                            var files = await audioManager.GetAudioDialogFilesAsync(ct).ConfigureAwait(false);
+                            var bytes = JsonSerializer.SerializeToUtf8Bytes(files);
+                            return new S3CachePayload(bytes, "application/json");
+                        },
+                        cancellationToken: cancellationToken);
+
+                    if (result is null)
+                        return Results.NotFound();
+
+                    var etag = result.ETag is { Length: > 0 }
+                        ? result.ETag
+                        : $"{version}-audio-dialog-files.json";
+
+                    return Results.StreamAsFile(
+                        result.Content,
+                        "audio-dialog-files.json",
+                        etag: etag,
+                        contentType: result.ContentType);
+                })
+                .CacheOutput()
+                .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
+                .WithName("对话音频列表")
+                .WithDescription("对话音频列表（支持按版本S3缓存）")
+                .WithTags("Audio");
+
+            app.MapGet("/audios/dialogs/file/{language}/{*path}", async ([FromRoute] string language, [FromRoute] string path, CancellationToken cancellationToken) =>
+                {
+                    var version = versionProvider.CurrentVersion;
+                    var normalizedPath = path.Replace('\\', '/').TrimStart('/');
+                    var result = await s3Cache.GetOrCreateAsync(
+                        version,
+                        category: "audio",
+                        key: $"dialogs/file/{language}/{normalizedPath}.mp3",
+                        defaultContentType: "audio/mp3",
+                        factory: async ct =>
+                        {
+                            await bootstrapper.EnsureAudioReadyAsync(ct).ConfigureAwait(false);
+                            await using var mp3 = await audioManager.TryExtractAudioFileAsync(language, path, null, ct)
+                                .ConfigureAwait(false);
+                            if (mp3 is null) return null;
+                            var bytes = await ReadAllBytesAsync(mp3, ct).ConfigureAwait(false);
+                            return new S3CachePayload(bytes, "audio/mp3");
+                        },
+                        cancellationToken: cancellationToken);
+
+                    if (result is null)
+                        return Results.NotFound();
+
+                    var fileName = Path.GetFileName(path);
+                    var etag = result.ETag is { Length: > 0 }
+                        ? result.ETag
+                        : $"{version}-audio-{language}-{fileName}.mp3";
+
+                    return Results.StreamAsFile(
+                        result.Content,
+                        $"{language}-{fileName}.mp3",
+                        etag: etag,
+                        contentType: result.ContentType);
+                })
+                .CacheOutput()
+                .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
+                .WithName("某个语言的对话文件")
+                .WithDescription("某个语言的对话文件（支持按版本S3缓存）")
+                .WithTags("Audio");
+
+            app.MapMethods("/audios/dialogs/vo/{language}/{*voId}", [HttpMethods.Head],
+                    async ([FromRoute] string language, [FromRoute] string voId, CancellationToken cancellationToken) =>
+                    {
+                        await bootstrapper.EnsureAudioReadyAsync(cancellationToken).ConfigureAwait(false);
+                        await bootstrapper.EnsureTableReadyAsync(cancellationToken).ConfigureAwait(false);
+                        return await audioManager.HasAudioByVoiceIdAsync(language, voId, cancellationToken).ConfigureAwait(false)
+                            ? Results.Ok()
+                            : Results.NotFound();
+                    })
+                .CacheOutput()
+                .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes);
+
+            app.MapGet("/audios/dialogs/vo/{language}/{*voId}", async ([FromRoute] string language, [FromRoute] string voId, CancellationToken cancellationToken) =>
+                {
+                    var version = versionProvider.CurrentVersion;
+                    var normalizedVoId = voId.Replace('\\', '/').TrimStart('/');
+                    var result = await s3Cache.GetOrCreateAsync(
+                        version,
+                        category: "audio",
+                        key: $"dialogs/vo/{language}/{normalizedVoId}.mp3",
+                        defaultContentType: "audio/mp3",
+                        factory: async ct =>
+                        {
+                            await bootstrapper.EnsureAudioReadyAsync(ct).ConfigureAwait(false);
+                            await bootstrapper.EnsureTableReadyAsync(ct).ConfigureAwait(false);
+                            await using var mp3 = await audioManager.TryExtractAudioByVoiceIdAsync(language, voId, ct)
+                                .ConfigureAwait(false);
+                            if (mp3 is null) return null;
+                            var bytes = await ReadAllBytesAsync(mp3, ct).ConfigureAwait(false);
+                            return new S3CachePayload(bytes, "audio/mp3");
+                        },
+                        cancellationToken: cancellationToken);
+
+                    if (result is null)
+                        return Results.NotFound();
+
+                    var fileName = Path.GetFileName(voId);
+                    var etag = result.ETag is { Length: > 0 }
+                        ? result.ETag
+                        : $"{version}-audio-{language}-{fileName}.mp3";
+
+                    return Results.StreamAsFile(
+                        result.Content,
+                        $"{language}-{fileName}.mp3",
+                        etag: etag,
+                        contentType: result.ContentType);
+                })
+                .CacheOutput()
+                .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
+                .WithName("某个语言的对话文件（使用voice Id）")
+                .WithDescription("某个语言的对话文件（使用voice Id，支持按版本S3缓存）")
+                .WithTags("Audio");
+
             app.MapGet("/audios/music/spaceship", async ([FromQuery] string? locale, CancellationToken cancellationToken) =>
                 {
                     var normalizedLocale = string.IsNullOrWhiteSpace(locale) ? "CN" : locale;

@@ -26,9 +26,15 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
 {
     private sealed record AudioIndexState(
         DirectVfsAudioPck[] AllPcks,
-        FrozenDictionary<ulong, DirectVfsAudioPck[]> HashToPcks)
+        FrozenDictionary<string, DirectVfsAudioPck[]> LanguageToPck,
+        FrozenDictionary<ulong, DirectVfsAudioPck[]> HashToPcks,
+        string[] Languages)
     {
-        public static readonly AudioIndexState Empty = new([], FrozenDictionary<ulong, DirectVfsAudioPck[]>.Empty);
+        public static readonly AudioIndexState Empty = new(
+            [],
+            FrozenDictionary<string, DirectVfsAudioPck[]>.Empty,
+            FrozenDictionary<ulong, DirectVfsAudioPck[]>.Empty,
+            []);
     }
 
     private static readonly FrozenSet<EVFSBlockType> KnownAudioBlocks = FrozenSet.ToFrozenSet(
@@ -50,10 +56,13 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
     private AudioIndexState _state = AudioIndexState.Empty;
     private MapBgmResolver.MasterMusicBankIndex? _masterMusicBankIndex;
     private MapBgmResolver.SpaceshipMusicBankIndex? _spaceshipBankIndex;
+    private FrozenSet<string>? _audioDialogFiles;
     private readonly SemaphoreSlim _masterMusicBankLock = new(1, 1);
     private readonly SemaphoreSlim _spaceshipBankLock = new(1, 1);
     private readonly ConcurrentDictionary<string, JsonDocument?> _tableJsonCache = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _tableLoadLock = new(1, 1);
+
+    public IEnumerable<string> Languages => Volatile.Read(ref _state).Languages;
 
     private static void AddToListDict<TKey, TValue>(Dictionary<TKey, List<TValue>> dict, TKey key, TValue value)
         where TKey : notnull
@@ -68,6 +77,29 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
         }
     }
 
+    private static string? ResolveInferredLanguage(EVFSBlockType block, string path)
+    {
+        return block switch
+        {
+            EVFSBlockType.AudioChinese => "chinese",
+            EVFSBlockType.AudioEnglish => "english",
+            EVFSBlockType.AudioJapanese => "japanese",
+            EVFSBlockType.AudioKorean => "korean",
+            EVFSBlockType.HotfixAudio => ResolveLanguageFromFileName(path),
+            _ => null,
+        };
+    }
+
+    private static string? ResolveLanguageFromFileName(string path)
+    {
+        var fileName = Path.GetFileNameWithoutExtension(path);
+        if (fileName.Contains("chinese", StringComparison.OrdinalIgnoreCase)) return "chinese";
+        if (fileName.Contains("english", StringComparison.OrdinalIgnoreCase)) return "english";
+        if (fileName.Contains("japanese", StringComparison.OrdinalIgnoreCase)) return "japanese";
+        if (fileName.Contains("korean", StringComparison.OrdinalIgnoreCase)) return "korean";
+        return null;
+    }
+
     private static int GetPckPriority(EVFSBlockType block, string path)
     {
         if (block == EVFSBlockType.HotfixAudio) return 0;
@@ -78,20 +110,42 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
 
     private static AudioIndexState BuildState(DirectVfsAudioPck[] pcks)
     {
+        var langDict = new Dictionary<string, List<DirectVfsAudioPck>>(StringComparer.Ordinal);
         var hashDict = new Dictionary<ulong, List<DirectVfsAudioPck>>();
         foreach (var pck in pcks)
         {
+            var pckLanguages = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var contentLanguage in pck.Content.Languages)
+            {
+                pckLanguages.Add(contentLanguage.Name);
+            }
+
+            if (ResolveInferredLanguage(pck.Block, pck.Path) is { } inferredLanguage)
+            {
+                pckLanguages.Add(inferredLanguage);
+            }
+
+            foreach (var languageName in pckLanguages)
+            {
+                AddToListDict(langDict, languageName, pck);
+            }
+
             foreach (var entry in pck.Content.Entries)
             {
                 AddToListDict(hashDict, entry.FileId, pck);
             }
         }
 
-        return new AudioIndexState(
-            pcks,
-            hashDict.ToFrozenDictionary(
-                kv => kv.Key,
-                kv => kv.Value.OrderBy(static p => GetPckPriority(p.Block, p.Path)).ToArray()));
+        var languageToPck = langDict.ToFrozenDictionary(
+            kv => kv.Key,
+            kv => kv.Value.OrderBy(static p => GetPckPriority(p.Block, p.Path)).ToArray(),
+            StringComparer.Ordinal);
+        var hashToPcks = hashDict.ToFrozenDictionary(
+            kv => kv.Key,
+            kv => kv.Value.OrderBy(static p => GetPckPriority(p.Block, p.Path)).ToArray());
+        var languages = languageToPck.Where(p => p.Value.Length > 1).Select(p => p.Key).ToArray();
+
+        return new AudioIndexState(pcks, languageToPck, hashToPcks, languages);
     }
 
     public void Reset()
@@ -99,6 +153,7 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
         Volatile.Write(ref _state, AudioIndexState.Empty);
         _masterMusicBankIndex = null;
         _spaceshipBankIndex = null;
+        _audioDialogFiles = null;
         foreach (var (_, doc) in _tableJsonCache)
             doc?.Dispose();
         _tableJsonCache.Clear();
@@ -517,5 +572,181 @@ public sealed class DirectAudioManager(VfsDirectory vfs, ILogger<DirectAudioMana
             resolveI18n,
             TryGetBankChunksAsync,
             cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask<IReadOnlySet<string>> GetAudioDialogFilesAsync(CancellationToken cancellationToken = default)
+    {
+        if (Volatile.Read(ref _audioDialogFiles) is { } cached)
+            return cached;
+
+        var table = await TryGetTableRootAsync("AudioDialog", cancellationToken).ConfigureAwait(false);
+        if (table is not { ValueKind: JsonValueKind.Object } obj)
+            return FrozenSet<string>.Empty;
+
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (prop.Value.ValueKind == JsonValueKind.Object
+                && prop.Value.TryGetProperty("path"u8, out var pathProp)
+                && pathProp.GetString() is { } path)
+            {
+                set.Add(path);
+            }
+        }
+
+        var frozen = set.ToFrozenSet(StringComparer.Ordinal);
+        Volatile.Write(ref _audioDialogFiles, frozen);
+        return frozen;
+    }
+
+    private async ValueTask<string?> TryResolveDialogPathAsync(string voId, CancellationToken cancellationToken)
+    {
+        var hash = ((int)PckMapper.ComputeFNV1HashForVoId(voId)).ToString();
+        var table = await TryGetTableRootAsync("AudioDialog", cancellationToken).ConfigureAwait(false);
+        if (table is not { ValueKind: JsonValueKind.Object } obj
+            || !obj.TryGetProperty(hash, out var entry)
+            || entry.ValueKind != JsonValueKind.Object
+            || !entry.TryGetProperty("path"u8, out var pathProp)
+            || pathProp.GetString() is not { Length: > 0 } path)
+        {
+            return null;
+        }
+
+        return path;
+    }
+
+    public async ValueTask<bool> HasAudioByVoiceIdAsync(string language, string voId, CancellationToken cancellationToken = default)
+    {
+        var path = await TryResolveDialogPathAsync(voId, cancellationToken).ConfigureAwait(false);
+        if (path is null) return false;
+
+        var state = Volatile.Read(ref _state);
+        if (!state.LanguageToPck.TryGetValue(language, out var pcks) || pcks.Length == 0) return false;
+
+        foreach (var vfsAudioPck in pcks)
+        {
+            foreach (var audioHash in PckMapper.GetAudioHashes(language, path, voId))
+            {
+                if (vfsAudioPck.Content.TryGetEntry(audioHash, out _)) return true;
+            }
+        }
+
+        return false;
+    }
+
+    public async ValueTask<Stream?> TryExtractAudioByVoiceIdAsync(string language, string voId, CancellationToken cancellationToken = default)
+    {
+        var path = await TryResolveDialogPathAsync(voId, cancellationToken).ConfigureAwait(false);
+        if (path is null) return null;
+
+        return await TryExtractAudioFileAsync(language, path, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask<Stream?> TryExtractAudioFileAsync(string language, string? path, string? voId, CancellationToken cancellationToken = default)
+    {
+        var state = Volatile.Read(ref _state);
+        if (!state.LanguageToPck.TryGetValue(language, out var pcks) || pcks.Length == 0) return null;
+
+        HashSet<ulong>? history = null;
+        foreach (var vfsAudioPck in pcks)
+        {
+            foreach (var audioHash in PckMapper.GetAudioHashes(language, path, voId))
+            {
+                if (!vfsAudioPck.Content.TryGetEntry(audioHash, out var pckEntry)) continue;
+
+                var vfsBlock = await vfs.EnsureBlockLoadedAsync(vfsAudioPck.Block, cancellationToken).ConfigureAwait(false);
+                if (vfsBlock is null) continue;
+                if (!vfsBlock.TryGetFile(vfsAudioPck.Path, out var vfsFileInfo)) continue;
+
+                history ??= [];
+                var data = await TryExtractAudioFileCoreAsync(vfsBlock, vfsFileInfo, vfsAudioPck, pckEntry, history, cancellationToken)
+                    .ConfigureAwait(false);
+                if (data is not null) return data;
+            }
+        }
+
+        return null;
+    }
+
+    private async ValueTask<Stream?> TryExtractAudioFileCoreAsync(
+        VfsBlock vfsBlock,
+        FVFBlockFileInfo pck,
+        DirectVfsAudioPck manifest,
+        PckFileEntry pckEntry,
+        HashSet<ulong> history,
+        CancellationToken cancellationToken)
+    {
+        if (!history.Add(pckEntry.FileId)) return null;
+
+        await using var buffered = await vfsBlock.OpenBufferedPckFileStreamAsync(
+            pck, pckEntry, manifest.Content.Encrypted, cancellationToken).ConfigureAwait(false);
+
+        if (buffered.Length < 4) return null;
+
+        var entryType = buffered.PeekPckEntryType();
+        if (entryType == EntryType.Wem)
+        {
+            try
+            {
+                return await WemExtractor.DecodeToAsync(buffered, cancellationToken: cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (VgmStreamException ex)
+            {
+                logger.LogWarning(ex, "Audio hash {hash} in {block}:{path} is not a valid WEM stream",
+                    pckEntry.FileId, manifest.Block, manifest.Path);
+                return null;
+            }
+        }
+
+        if (entryType == EntryType.Bank)
+        {
+            return await TryExtractHircEventFileCoreAsync(buffered, pckEntry.FileId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        logger.LogWarning("Not supported codec: {entryType}", entryType);
+        return null;
+    }
+
+    private async ValueTask<Stream?> TryExtractHircEventFileCoreAsync(
+        MemoryStream rawBankStream,
+        ulong eventId,
+        CancellationToken cancellationToken)
+    {
+        var sb = new InMemorySoundBank(rawBankStream.ToArray());
+        if (sb.GetChunk(SoundBankChunkType.HIRC) is not SoundBankHierarchyChunk hircChunk)
+            return null;
+
+        var hircObjects = hircChunk.Objects;
+        Event? root = null;
+        foreach (var obj in hircObjects)
+        {
+            if (obj is Event e && e.Id == eventId) { root = e; break; }
+        }
+        if (root is null) return null;
+
+        EventAction? action = null;
+        foreach (var obj in hircObjects)
+        {
+            if (obj is EventAction a && root.ActionIds.Contains(a.Id)) { action = a; break; }
+        }
+        if (action is null) return null;
+
+        Container? container = null;
+        foreach (var obj in hircObjects)
+        {
+            if (obj is Container c && action.ObjectId == c.Id) { container = c; break; }
+        }
+        if (container is null) return null;
+
+        Sound? sound = null;
+        foreach (var obj in hircObjects)
+        {
+            if (obj is Sound s && container.ChildIds.Contains(s.Id)) { sound = s; break; }
+        }
+        if (sound is null) return null;
+
+        return await TryGetWemToMp3Async(sound.AudioId, cancellationToken).ConfigureAwait(false);
     }
 }
