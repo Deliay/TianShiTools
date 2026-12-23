@@ -78,7 +78,6 @@ public static class DirectVideoRouter
                         etag: $"{versionProvider.CurrentVersion}-video-tree-{folder}",
                         cancellationToken: cancellationToken);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("Video目录树")
                 .WithDescription("获取指定目录下的Video文件夹结构")
@@ -96,7 +95,6 @@ public static class DirectVideoRouter
                         etag: $"{versionProvider.CurrentVersion}-video-files-{folder}",
                         cancellationToken: cancellationToken);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("Video文件列表")
                 .WithDescription("获取指定目录下的所有Video文件列表")
@@ -167,20 +165,21 @@ public static class DirectVideoRouter
                     var rangeHeader = httpContext.Request.Headers.Range.ToString();
                     var normalizedRange = string.IsNullOrWhiteSpace(rangeHeader) ? null : rangeHeader;
 
-                    // 1. Fast path: S3 cache hit (supports native S3 Range / 206 Partial Content)
+                    // 1. Fast path: cross-version shared S3 cache hit (supports native S3 Range / 206 Partial Content)
                     var cached = await s3Cache.TryGetStreamAsync(
                         version,
                         category: "video",
                         key: cacheKey,
                         defaultContentType: "video/webm",
                         rangeHeader: normalizedRange,
-                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                        cancellationToken: cancellationToken,
+                        track: S3CacheTrack.Shared).ConfigureAwait(false);
 
                     if (cached is not null)
                     {
                         var cachedEtag = cached.ETag is { Length: > 0 }
                             ? cached.ETag
-                            : $"{version}-{videoFileInfo.fileName}-{md5}";
+                            : md5;
 
                         httpContext.Response.Headers.AcceptRanges = "bytes";
                         httpContext.Response.Headers.ETag = $"\"{cachedEtag}\"";
@@ -218,10 +217,11 @@ public static class DirectVideoRouter
                             contentType: "video/webm",
                             factory: async ct => await capturedFile.ExtractVideoAsWebMAsync(capturedBlock, ct)
                                 .ConfigureAwait(false),
-                            shutdownToken: appLifetime.ApplicationStopping);
+                            shutdownToken: appLifetime.ApplicationStopping,
+                            track: S3CacheTrack.Shared);
                     }
 
-                    var etagValue = $"{version}-{videoFileInfo.fileName}-{md5}";
+                    var etagValue = md5;
 
                     // 3a. Mid-file byte range on cold cache: materialize seekable WebM (single CDN GET) and serve 206
                     if (IsMidFileRangeRequest(normalizedRange))
@@ -253,7 +253,7 @@ public static class DirectVideoRouter
                 })
                 .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
                 .WithName("Video文件提取")
-                .WithDescription("从CDN Video块中提取USM视频并无损封装为浏览器可播放的WebM（支持流式S3缓存与HTTP Range）")
+                .WithDescription("从CDN Video块中提取USM视频并无损封装为浏览器可播放的WebM（支持跨版本长期流式S3缓存与HTTP Range）")
                 .WithTags("Video");
         }
     }

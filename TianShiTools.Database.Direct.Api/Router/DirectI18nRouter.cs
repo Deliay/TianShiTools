@@ -32,7 +32,6 @@ public static class DirectI18nRouter
                         etag: $"{versionProvider.CurrentVersion}-i18n",
                         cancellationToken: cancellationToken);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("国际化语言列表")
                 .WithDescription("获取所有可用的国际化语言列表")
@@ -65,7 +64,6 @@ public static class DirectI18nRouter
                             return Results.BadRequest(ex.Message);
                         }
                     })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("国际化文本搜索")
                 .WithDescription("在指定的国际化表中搜索文本内容（读取缓存的完整表在内存中搜索，并缓存搜索结果到S3）")
@@ -85,7 +83,6 @@ public static class DirectI18nRouter
                             contentType: "text/plain; charset=utf-8",
                             entityTag: new EntityTagHeaderValue($"\"{version}-{locale}-{key}\""));
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("国际化文本查询")
                 .WithDescription("根据语言和键值获取对应的国际化文本（读取完整语言表并在内存中缓存单条字段内容）")
@@ -115,7 +112,6 @@ public static class DirectI18nRouter
                             etag: etag,
                             contentType: result.ContentType);
                     })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("某数据表完整数据所有语言字典")
                 .WithDescription("获取指定数据表的完整数据的语言字典（支持按版本S3缓存）")
@@ -145,7 +141,6 @@ public static class DirectI18nRouter
                             etag: etag,
                             contentType: result.ContentType);
                     })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("数据表单条记录的语言字典")
                 .WithDescription("获取数据表中指定键的单条记录数据的语言字典（支持按版本S3缓存）")

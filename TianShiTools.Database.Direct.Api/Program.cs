@@ -9,7 +9,7 @@ builder.Services.AddDirectApiComponents(builder.Configuration);
 builder.Services.SetupTianShiToolsApi(options =>
 {
     options.Title = "TianShiTools Direct Database API";
-    options.Description = "Direct CDN-stream unpacking API with versioned S3 caching for Arknights: Endfield";
+    options.Description = "Direct CDN-stream unpacking API with dual-track S3 caching (versioned tables/json, shared long-term media) for Arknights: Endfield";
 });
 
 var app = builder.Build();

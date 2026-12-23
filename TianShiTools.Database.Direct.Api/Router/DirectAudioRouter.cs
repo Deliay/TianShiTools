@@ -45,7 +45,6 @@ public static class DirectAudioRouter
                         $"{version}-audio-languages",
                         cancellationToken);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("当前支持的对话音频语言列表")
                 .WithDescription("列出当前支持的音频语言列表")
@@ -81,7 +80,6 @@ public static class DirectAudioRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("对话音频列表")
                 .WithDescription("对话音频列表（支持按版本S3缓存）")
@@ -105,7 +103,8 @@ public static class DirectAudioRouter
                             var bytes = await ReadAllBytesAsync(mp3, ct).ConfigureAwait(false);
                             return new S3CachePayload(bytes, "audio/mp3");
                         },
-                        cancellationToken: cancellationToken);
+                        cancellationToken: cancellationToken,
+                        track: S3CacheTrack.Shared);
 
                     if (result is null)
                         return Results.NotFound();
@@ -113,7 +112,7 @@ public static class DirectAudioRouter
                     var fileName = Path.GetFileName(path);
                     var etag = result.ETag is { Length: > 0 }
                         ? result.ETag
-                        : $"{version}-audio-{language}-{fileName}.mp3";
+                        : $"audio-{language}-{fileName}.mp3";
 
                     return Results.StreamAsFile(
                         result.Content,
@@ -121,10 +120,9 @@ public static class DirectAudioRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
                 .WithName("某个语言的对话文件")
-                .WithDescription("某个语言的对话文件（支持按版本S3缓存）")
+                .WithDescription("某个语言的对话文件（支持跨版本长期S3缓存）")
                 .WithTags("Audio");
 
             app.MapMethods("/audios/dialogs/vo/{language}/{*voId}", [HttpMethods.Head],
@@ -136,7 +134,6 @@ public static class DirectAudioRouter
                             ? Results.Ok()
                             : Results.NotFound();
                     })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes);
 
             app.MapGet("/audios/dialogs/vo/{language}/{*voId}", async ([FromRoute] string language, [FromRoute] string voId, CancellationToken cancellationToken) =>
@@ -158,7 +155,8 @@ public static class DirectAudioRouter
                             var bytes = await ReadAllBytesAsync(mp3, ct).ConfigureAwait(false);
                             return new S3CachePayload(bytes, "audio/mp3");
                         },
-                        cancellationToken: cancellationToken);
+                        cancellationToken: cancellationToken,
+                        track: S3CacheTrack.Shared);
 
                     if (result is null)
                         return Results.NotFound();
@@ -166,7 +164,7 @@ public static class DirectAudioRouter
                     var fileName = Path.GetFileName(voId);
                     var etag = result.ETag is { Length: > 0 }
                         ? result.ETag
-                        : $"{version}-audio-{language}-{fileName}.mp3";
+                        : $"vo-{language}-{fileName}.mp3";
 
                     return Results.StreamAsFile(
                         result.Content,
@@ -174,10 +172,9 @@ public static class DirectAudioRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
                 .WithName("某个语言的对话文件（使用voice Id）")
-                .WithDescription("某个语言的对话文件（使用voice Id，支持按版本S3缓存）")
+                .WithDescription("某个语言的对话文件（使用voice Id，支持跨版本长期S3缓存）")
                 .WithTags("Audio");
 
             app.MapGet("/audios/music/spaceship", async ([FromQuery] string? locale, CancellationToken cancellationToken) =>
@@ -212,7 +209,6 @@ public static class DirectAudioRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("获取帝江号留声机音乐列表")
                 .WithDescription("列出所有帝江号留声机曲目，包含歌曲名称、简介、对应地图ID、事件名与WEM ID（支持按版本S3缓存）")
@@ -227,7 +223,6 @@ public static class DirectAudioRouter
                             ? Results.Ok()
                             : Results.NotFound();
                     })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes);
 
             app.MapGet("/audios/music/spaceship/{*itemId}", async ([FromRoute] string itemId, CancellationToken cancellationToken) =>
@@ -243,19 +238,40 @@ public static class DirectAudioRouter
                         {
                             await bootstrapper.EnsureAudioReadyAsync(ct).ConfigureAwait(false);
                             await bootstrapper.EnsureTableReadyAsync(ct).ConfigureAwait(false);
-                            await using var mp3 = await audioManager.TryGetSpaceshipMusicMp3Async(itemId, ct).ConfigureAwait(false);
+                            var wemId = await audioManager.ResolveSpaceshipMusicWemIdAsync(itemId, ct).ConfigureAwait(false);
+                            if (wemId is null) return null;
+
+                            // Reuse shared audio/wem/{wemId}.mp3 if already decoded to avoid duplicate transcoding
+                            var existingWem = await s3Cache.TryGetStreamAsync(
+                                version,
+                                category: "audio",
+                                key: $"wem/{wemId.Value}.mp3",
+                                defaultContentType: "audio/mp3",
+                                cancellationToken: ct,
+                                track: S3CacheTrack.Shared).ConfigureAwait(false);
+                            if (existingWem is not null)
+                            {
+                                await using (existingWem.Content.ConfigureAwait(false))
+                                {
+                                    var bytes = await ReadAllBytesAsync(existingWem.Content, ct).ConfigureAwait(false);
+                                    return new S3CachePayload(bytes, "audio/mp3");
+                                }
+                            }
+
+                            await using var mp3 = await audioManager.TryGetWemToMp3Async(wemId.Value, ct).ConfigureAwait(false);
                             if (mp3 is null) return null;
-                            var bytes = await ReadAllBytesAsync(mp3, ct).ConfigureAwait(false);
-                            return new S3CachePayload(bytes, "audio/mp3");
+                            var decodedBytes = await ReadAllBytesAsync(mp3, ct).ConfigureAwait(false);
+                            return new S3CachePayload(decodedBytes, "audio/mp3");
                         },
-                        cancellationToken: cancellationToken);
+                        cancellationToken: cancellationToken,
+                        track: S3CacheTrack.Shared);
 
                     if (result is null)
                         return Results.NotFound();
 
                     var etag = result.ETag is { Length: > 0 }
                         ? result.ETag
-                        : $"{version}-audio-sfx-{fileName}.mp3";
+                        : $"sfx-{fileName}";
 
                     return Results.StreamAsFile(
                         result.Content,
@@ -263,10 +279,9 @@ public static class DirectAudioRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
                 .WithName("获得spaceship可播放的音乐")
-                .WithDescription("按音乐物品id获取帝江号留声机可播放音乐MP3（支持按版本S3缓存）")
+                .WithDescription("按音乐物品id获取帝江号留声机可播放音乐MP3（支持跨版本长期S3缓存）")
                 .WithTags("Audio");
 
             app.MapGet("/audios/music/maps", async ([FromQuery] string? locale, CancellationToken cancellationToken) =>
@@ -301,7 +316,6 @@ public static class DirectAudioRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("获取所有地图BGM摘要列表")
                 .WithDescription("列出所有包含BGM配置的地图/关卡及其名称、路由模式、关联留声机曲目与WEM数量（支持按版本S3缓存）")
@@ -340,7 +354,6 @@ public static class DirectAudioRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("获取指定地图的详细BGM信息")
                 .WithDescription("解析指定地图/关卡的探索、战斗、基建、剧情及子区域BGM分支与WEM ID列表（支持按版本S3缓存）")
@@ -362,7 +375,8 @@ public static class DirectAudioRouter
                             var bytes = await ReadAllBytesAsync(mp3, ct).ConfigureAwait(false);
                             return new S3CachePayload(bytes, "audio/mp3");
                         },
-                        cancellationToken: cancellationToken);
+                        cancellationToken: cancellationToken,
+                        track: S3CacheTrack.Shared);
 
                     if (result is null)
                         return Results.NotFound();
@@ -370,7 +384,7 @@ public static class DirectAudioRouter
                     var fileName = $"wem-{hash}.mp3";
                     var etag = result.ETag is { Length: > 0 }
                         ? result.ETag
-                        : $"{version}-wem-{hash}.mp3";
+                        : $"wem-{hash}";
 
                     return Results.StreamAsFile(
                         result.Content,
@@ -378,10 +392,9 @@ public static class DirectAudioRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
                 .WithName("将wem转码成mp3")
-                .WithDescription("将wem转码成mp3，如果目标hash不是wem返回404（支持按版本S3缓存）")
+                .WithDescription("将wem转码成mp3，如果目标hash不是wem返回404（支持跨版本长期S3缓存）")
                 .WithTags("Audio");
 
             app.MapGet("/audios/pck/bnk/{hash}/chunks", async ([FromRoute] ulong hash, CancellationToken cancellationToken) =>
@@ -415,7 +428,6 @@ public static class DirectAudioRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("获得某个bank的详细解析信息")
                 .WithDescription("获得某个bank的详细解析信息(非bank会404，支持按版本S3缓存)")
@@ -451,7 +463,6 @@ public static class DirectAudioRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("按hash查找bnk及其位置")
                 .WithDescription("按hash查找bnk及其位置，返回解析结果（支持按版本S3缓存）")
@@ -489,7 +500,6 @@ public static class DirectAudioRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("全局提取一个bank")
                 .WithDescription("按hash查找bnk并提取原始二进制流，不存在返回404（支持按版本S3缓存）")
@@ -504,7 +514,6 @@ public static class DirectAudioRouter
                         $"{versionProvider.CurrentVersion}-bank-hashIds-{page}-{pageSize}.json",
                         cancellationToken);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("遍历pck中的所有hash")
                 .WithDescription("遍历pck中所有hash")

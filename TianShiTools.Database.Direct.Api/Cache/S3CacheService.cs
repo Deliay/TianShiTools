@@ -23,9 +23,17 @@ public sealed record S3CacheRangeResult(
     string? ContentRange = null,
     bool IsPartialContent = false);
 
+public enum S3CacheTrack
+{
+    Versioned,
+    Shared,
+}
+
 /// <summary>
-/// Version-scoped S3 object cache with per-key single-flight locking and graceful degradation
-/// to direct CDN unpacking when disabled or when S3 experiences transient errors.
+/// Dual-track S3 object cache with per-key single-flight locking and graceful degradation
+/// to direct CDN unpacking when disabled or when S3 experiences transient errors:
+/// - Versioned track: <c>{prefix}/v/{version}/{category}/{key}</c> (DataTables, I18n, VFS/Audio indexes)
+/// - Shared track:    <c>{prefix}/shared/{category}/{key}</c> (Cross-version immutable media: WebP, MP3, WebM)
 /// </summary>
 public sealed class S3CacheService : IDisposable
 {
@@ -60,19 +68,20 @@ public sealed class S3CacheService : IDisposable
     public S3CacheOptions Options => _options;
 
     /// <summary>
-    /// Lists all existing object keys under <c>{KeyPrefix}/{version}/{category}/</c>
+    /// Lists all existing object keys under the selected track/category prefix
     /// returned relative to the category prefix. Used by table preloading to skip already-cached tables in bulk.
     /// </summary>
     public async Task<HashSet<string>> ListCategoryKeysAsync(
         string version,
         string category,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        S3CacheTrack track = S3CacheTrack.Versioned)
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
         if (_s3Client is null)
             return keys;
 
-        var prefix = BuildObjectKey(version, category, string.Empty);
+        var prefix = BuildObjectKey(version, category, string.Empty, track);
         if (!prefix.EndsWith('/'))
             prefix += "/";
 
@@ -124,12 +133,13 @@ public sealed class S3CacheService : IDisposable
         string key,
         string contentType,
         Func<CancellationToken, Task<byte[]?>> factory,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        S3CacheTrack track = S3CacheTrack.Versioned)
     {
         if (_s3Client is null)
             return false;
 
-        var objectKey = BuildObjectKey(version, category, key);
+        var objectKey = BuildObjectKey(version, category, key, track);
         if (await ExistsInS3Async(objectKey, cancellationToken).ConfigureAwait(false))
             return false;
 
@@ -217,20 +227,40 @@ public sealed class S3CacheService : IDisposable
         return new AmazonS3Client(config);
     }
 
-    public string BuildObjectKey(string version, string category, string key)
+    public string BuildVersionedKey(string version, string category, string key)
     {
         var cleanPrefix = _options.KeyPrefix.Trim('/');
         var cleanVersion = version.Trim('/');
         var cleanCategory = category.Trim('/');
         var cleanKey = key.Replace('\\', '/').TrimStart('/');
 
-        return string.IsNullOrEmpty(cleanPrefix)
-            ? $"{cleanVersion}/{cleanCategory}/{cleanKey}"
-            : $"{cleanPrefix}/{cleanVersion}/{cleanCategory}/{cleanKey}";
+        var suffix = string.IsNullOrEmpty(cleanKey)
+            ? $"v/{cleanVersion}/{cleanCategory}"
+            : $"v/{cleanVersion}/{cleanCategory}/{cleanKey}";
+
+        return string.IsNullOrEmpty(cleanPrefix) ? suffix : $"{cleanPrefix}/{suffix}";
     }
 
+    public string BuildSharedKey(string category, string key)
+    {
+        var cleanPrefix = _options.KeyPrefix.Trim('/');
+        var cleanCategory = category.Trim('/');
+        var cleanKey = key.Replace('\\', '/').TrimStart('/');
+
+        var suffix = string.IsNullOrEmpty(cleanKey)
+            ? $"shared/{cleanCategory}"
+            : $"shared/{cleanCategory}/{cleanKey}";
+
+        return string.IsNullOrEmpty(cleanPrefix) ? suffix : $"{cleanPrefix}/{suffix}";
+    }
+
+    private string BuildObjectKey(string version, string category, string key, S3CacheTrack track)
+        => track == S3CacheTrack.Shared
+            ? BuildSharedKey(category, key)
+            : BuildVersionedKey(version, category, key);
+
     /// <summary>
-    /// Attempts to stream a cached object from S3 for <c>{KeyPrefix}/{version}/{category}/{key}</c>.
+    /// Attempts to stream a cached object from S3 for the selected track.
     /// On cache miss, executes <paramref name="factory"/> under a per-key single-flight lock,
     /// uploads the unpacked result to S3, and returns it.
     /// </summary>
@@ -240,9 +270,10 @@ public sealed class S3CacheService : IDisposable
         string key,
         string defaultContentType,
         Func<CancellationToken, Task<S3CachePayload?>> factory,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        S3CacheTrack track = S3CacheTrack.Versioned)
     {
-        var objectKey = BuildObjectKey(version, category, key);
+        var objectKey = BuildObjectKey(version, category, key, track);
 
         // Fast path: check S3 before acquiring per-key lock
         if (_s3Client is not null)
@@ -309,12 +340,13 @@ public sealed class S3CacheService : IDisposable
         string key,
         string defaultContentType,
         string? rangeHeader = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        S3CacheTrack track = S3CacheTrack.Versioned)
     {
         if (_s3Client is null)
             return null;
 
-        var objectKey = BuildObjectKey(version, category, key);
+        var objectKey = BuildObjectKey(version, category, key, track);
         return await TryGetRangeFromS3Async(objectKey, defaultContentType, rangeHeader, cancellationToken)
             .ConfigureAwait(false);
     }
@@ -329,12 +361,13 @@ public sealed class S3CacheService : IDisposable
         string key,
         string contentType,
         Func<CancellationToken, Task<Stream?>> factory,
-        CancellationToken shutdownToken = default)
+        CancellationToken shutdownToken = default,
+        S3CacheTrack track = S3CacheTrack.Versioned)
     {
         if (_s3Client is null)
             return;
 
-        var objectKey = BuildObjectKey(version, category, key);
+        var objectKey = BuildObjectKey(version, category, key, track);
         if (!_backgroundFills.TryAdd(objectKey, 0))
             return;
 
@@ -401,9 +434,10 @@ public sealed class S3CacheService : IDisposable
         string defaultContentType,
         Func<CancellationToken, Task<S3CacheStreamPayload?>> factory,
         string? rangeHeader = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        S3CacheTrack track = S3CacheTrack.Versioned)
     {
-        var objectKey = BuildObjectKey(version, category, key);
+        var objectKey = BuildObjectKey(version, category, key, track);
 
         if (_s3Client is not null)
         {
@@ -464,7 +498,7 @@ public sealed class S3CacheService : IDisposable
     }
 
     /// <summary>
-    /// Attempts to fetch cached raw bytes from S3 for <c>{KeyPrefix}/{version}/{category}/{key}</c>.
+    /// Attempts to fetch cached raw bytes from S3 for the selected track.
     /// On cache miss, executes <paramref name="factory"/> under a per-key single-flight lock,
     /// writes the bytes back to S3 when enabled, and returns them.
     /// Gracefully falls back to <paramref name="factory"/> when S3 is disabled or unavailable.
@@ -475,9 +509,10 @@ public sealed class S3CacheService : IDisposable
         string key,
         string contentType,
         Func<CancellationToken, Task<byte[]?>> factory,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        S3CacheTrack track = S3CacheTrack.Versioned)
     {
-        var objectKey = BuildObjectKey(version, category, key);
+        var objectKey = BuildObjectKey(version, category, key, track);
 
         // Fast path: check S3 before acquiring per-key lock
         if (_s3Client is not null)

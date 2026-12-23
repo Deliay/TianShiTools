@@ -30,7 +30,6 @@ public static class DirectTableRouter
                         etag: $"{versionProvider.CurrentVersion}-tables",
                         cancellationToken: cancellationToken);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("数据表列表")
                 .WithDescription("获取所有可用的数据表名称列表")
@@ -58,7 +57,6 @@ public static class DirectTableRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("数据表键列表")
                 .WithDescription("获取指定数据表的所有键值列表（支持按版本S3缓存）")
@@ -86,7 +84,6 @@ public static class DirectTableRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("数据表摘要")
                 .WithDescription("获取指定数据表的摘要信息，仅部分表支持，如果返回404则是不支持（支持按版本S3缓存）")
@@ -114,7 +111,6 @@ public static class DirectTableRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("数据表完整数据")
                 .WithDescription("从CDN直接解包指定数据表的完整UTF-8 JSON数据（支持按版本S3缓存）")
@@ -142,7 +138,6 @@ public static class DirectTableRouter
                         etag: etag,
                         contentType: result.ContentType);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("数据表单条记录")
                 .WithDescription("获取指定数据表中指定键的单条记录数据（先走完整表缓存策略，再将单条记录缓存到S3）")

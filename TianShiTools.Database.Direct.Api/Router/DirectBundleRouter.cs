@@ -48,7 +48,6 @@ public static class DirectBundleRouter
                             etag: $"{versionProvider.CurrentVersion}-tree-{folder}",
                             cancellationToken: cancellationToken);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("Bundle目录树")
                 .WithDescription("获取指定目录下的Bundle文件夹结构")
@@ -68,7 +67,6 @@ public static class DirectBundleRouter
                             etag: $"{versionProvider.CurrentVersion}-files-{folder}",
                             cancellationToken: cancellationToken);
                 })
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("Bundle文件列表")
                 .WithDescription("获取指定目录下的所有Bundle文件列表")
@@ -106,14 +104,15 @@ public static class DirectBundleRouter
                             var bytes = await ReadAllBytesAsync(extractedStream, ct).ConfigureAwait(false);
                             return new S3CachePayload(bytes, mimeType);
                         },
-                        cancellationToken: cancellationToken);
+                        cancellationToken: cancellationToken,
+                        track: S3CacheTrack.Shared);
 
                     if (result is null)
                         return Results.NotFound();
 
                     var etagValue = result.ETag is { Length: > 0 }
                         ? result.ETag
-                        : $"{version}-{assetInfo.Path}-{md5}";
+                        : md5;
 
                     return Results.File(
                         result.Content,
@@ -121,10 +120,9 @@ public static class DirectBundleRouter
                         fileDownloadName: fileName,
                         entityTag: new EntityTagHeaderValue($"\"{etagValue}\""));
                 })
-                .CacheOutput(cfg => cfg.Expire(TimeSpan.FromDays(7)))
                 .AddResponseCacheHeader(RouterConstants.AssetsExpireTimes)
                 .WithName("Bundle文件提取")
-                .WithDescription("从CDN Bundle中直接提取指定的单个文件（支持按版本S3缓存）")
+                .WithDescription("从CDN Bundle中直接提取指定的单个文件（支持跨版本长期S3缓存）")
                 .WithTags("Bundle");
 
             var extractableTypesStr = string.Join(",", ExtractContext.Extensions);
@@ -134,7 +132,6 @@ public static class DirectBundleRouter
                         "extractable_types.json",
                         $"{versionProvider.CurrentVersion}-{extractableTypesStr}",
                         cancellationToken))
-                .CacheOutput()
                 .AddResponseCacheHeader(RouterConstants.CacheExpireTimes)
                 .WithName("可提取文件类型")
                 .WithDescription("获取所有支持提取的文件类型列表")
