@@ -2,6 +2,9 @@
   <Project Path="BydTools.VFS/BydTools.VFS.csproj" />
   <Project Path="TianShiTools.AssetBundle/TianShiTools.AssetBundle.csproj" />
   <Project Path="TianShiTools.Database.Api/TianShiTools.Database.Api.csproj" />
+  <Project Path="TianShiTools.Database.Cloudflare.Api/TianShiTools.Database.Cloudflare.Api.csproj" />
+  <Project Path="TianShiTools.Database.Common/TianShiTools.Database.Common.csproj" />
+  <Project Path="TianShiTools.Database.Direct.Api/TianShiTools.Database.Direct.Api.csproj" />
   <Project Path="TianShiTools.Database\TianShiTools.Database.csproj" />
   <Project Path="TianShiTools.Gameplay/TianShiTools.Gameplay.csproj" />
   <Project Path="TianShiTools.Playground/TianShiTools.Playground.csproj" />

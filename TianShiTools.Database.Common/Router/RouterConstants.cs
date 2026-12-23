@@ -1,9 +1,12 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
 
-namespace TianShiTools.Database.Api.Router;
+namespace TianShiTools.Database.Common.Router;
 
 public static class RouterConstants
 {
@@ -29,25 +32,32 @@ public static class RouterConstants
 
     extension(IServiceCollection service)
     {
-        public IServiceCollection SetupTianShiToolsApi()
+        public IServiceCollection SetupTianShiToolsApi(Action<TianShiToolsApiOptions>? configure = null)
         {
+            var apiOptions = new TianShiToolsApiOptions();
+            configure?.Invoke(apiOptions);
+
             service.AddOpenApi(options =>
             {
                 options.AddDocumentTransformer((document, context, arg3) =>
                 {
-                    document.Servers =
-                    [
-                        new OpenApiServer()
-                        {
-                            Url = "https://endfield-assets.fffdan.com/",
-                        },
+                    if (apiOptions.ServerUrls is { Count: > 0 })
+                    {
+                        document.Servers = apiOptions.ServerUrls
+                            .Select(url => new OpenApiServer { Url = url })
+                            .ToList();
+                    }
 
-                        new OpenApiServer()
-                        {
-                            Url = "http://localhost:5298/",
-                        }
-                    ];
-                    document.Info.Description = "本网站为同好爱好者项目，与鹰角网络和 Gryphline 官方无关。所有商标权利均归属其各自所有者。如有侵权，请联系admin@remiliascarlet.com。";
+                    if (apiOptions.Title is { Length: > 0 })
+                    {
+                        document.Info.Title = apiOptions.Title;
+                    }
+
+                    if (apiOptions.Description is { Length: > 0 })
+                    {
+                        document.Info.Description = apiOptions.Description;
+                    }
+
                     return Task.CompletedTask;
                 });
             });

@@ -5,8 +5,9 @@ using BydTools.VFS;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 using TianShiTools.AssetBundle.Vfs;
-using TianShiTools.Database.Api.Endfield;
-using TianShiTools.Database.Api.Http;
+using TianShiTools.Database.Common.Endfield.GameVersion;
+using TianShiTools.Database.Common.Http;
+using TianShiTools.Database.Common.Router;
 
 namespace TianShiTools.Database.Api.Router;
 
@@ -17,7 +18,7 @@ public static class BundleRouter
         public void RegisterBundleRouters()
         {
             var vfsDir = app.Services.GetRequiredService<VfsDirectory>();
-            var bootstrapper = app.Services.GetRequiredService<VfsBoostrapService>();
+            var bootstrapper = app.Services.GetRequiredService<IVersionProvider>();
             
             app.MapGet("/vfs/Bundle/tree/{*folder}", ([FromRoute] string? folder, CancellationToken cancellationToken) => vfsDir.Manifest is not { } manifest
                     ? Results.NotFound()

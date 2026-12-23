@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Aspire.Hosting.Kubernetes" Version="13.2.4-preview.1.26224.4" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.0.104.1" />
     <PackageVersion Include="AwaitableObject" Version="1.0.0" />
     <PackageVersion Include="BlazorExpress.ChartJS" Version="1.2.2" />
     <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Minio" Version="13.2.1-beta.532" />

@@ -1,0 +1,90 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tianshi-direct-api",
+  "account_id": "d8f08bc2fb3660fba0df52546334d29b",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "routes": [
+    {
+      "pattern": "ef.cf.fffdan.com",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "R2_KEY_PREFIX": "endfield",
+    "I18N_SHARD_COUNT": "256",
+    "R2_BUCKET_NAME": "tianshi-endfield-cache",
+    "R2_SERVICE_URL": "https://d8f08bc2fb3660fba0df52546334d29b.r2.cloudflarestorage.com"
+  },
+  "triggers": {
+    "crons": ["0 * * * *"]
+  },
+  "r2_buckets": [
+    {
+      "binding": "R2_BUCKET",
+      "bucket_name": "tianshi-endfield-cache"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "META_KV",
+      "id": "cb4beb7f88cf45f791914e383f7c944d"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "SEARCH_DB",
+      "database_name": "tianshi-endfield-search",
+      "database_id": "a587bca3-2475-4f34-803d-9308d27b1d30"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "WARM_QUEUE",
+        "queue": "tianshi-warm-queue"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "tianshi-warm-queue",
+        "max_batch_size": 5,
+        "max_retries": 3
+      }
+    ]
+  },
+  "containers": [
+    {
+      "class_name": "UnpackContainer",
+      "image": "../TianShiTools.Database.Cloudflare.Api/Dockerfile",
+      "image_build_context": "..",
+      "instance_type": "basic",
+      "max_instances": 1
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "UNPACK_DO",
+        "class_name": "UnpackContainer"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["UnpackContainer"]
+    }
+  ],
+  "workflows": [
+    {
+      "name": "version-sync",
+      "binding": "VERSION_WORKFLOW",
+      "class_name": "VersionSyncWorkflow"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 using Downloader;
 using TianShiTools.AssetBundle;
-using TianShiTools.Database.Api.Endfield.GameVersion;
+using TianShiTools.Database.Common.Endfield.GameVersion;
 
 namespace TianShiTools.Database.Api.Endfield;
 
@@ -13,9 +13,9 @@ public static class EndfieldDataExtensions
             service.AddAssetBundle();
             service.AddDataTableManager();
             service.AddSingleton<I18nSearchService>();
-            service.AddHttpClient(GameVersionService.HttpClientName);
-            service.AddSingleton<GameVersionService>();
+            service.AddGameVersionService();
             service.AddSingleton<VfsBoostrapService>();
+            service.AddSingleton<IVersionProvider>(sp => sp.GetRequiredService<VfsBoostrapService>());
             service.AddSingleton<AudioManager>();
             service.AddTransient(_ => new DownloadService(new DownloadConfiguration()
             {

@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
 
-namespace TianShiTools.Database.Api.Http;
+namespace TianShiTools.Database.Common.Http;
 
 public static class HttpResponseCachingConfiguration
 {

@@ -68,13 +68,19 @@ namespace BydTools.VFS.SparkBuffer
         /// <summary>
         /// Decrypts SparkBuffer data from a read-only byte span directly to UTF-8 JSON bytes.
         /// </summary>
-        public static byte[] DecryptToUtf8Bytes(ReadOnlySpan<byte> data)
+        public static byte[] DecryptToUtf8Bytes(ReadOnlySpan<byte> data) =>
+            DecryptToUtf8Bytes(data, WriterOptions);
+
+        /// <summary>
+        /// Decrypts SparkBuffer data from a read-only byte span directly to UTF-8 JSON bytes using custom writer options.
+        /// </summary>
+        public static byte[] DecryptToUtf8Bytes(ReadOnlySpan<byte> data, JsonWriterOptions writerOptions)
         {
             var instance = Pool.Get();
             try
             {
                 var buffer = new ArrayBufferWriter<byte>(Math.Max(1024, data.Length * 2));
-                using (var writer = new Utf8JsonWriter(buffer, WriterOptions))
+                using (var writer = new Utf8JsonWriter(buffer, writerOptions))
                 {
                     instance.DecryptToWriter(data, writer);
                     writer.Flush();
@@ -127,15 +133,24 @@ namespace BydTools.VFS.SparkBuffer
         /// <summary>
         /// Asynchronously reads SparkBuffer data from <paramref name="input"/> and returns UTF-8 JSON bytes.
         /// </summary>
+        public static ValueTask<byte[]> DecryptToUtf8BytesAsync(
+            Stream input,
+            CancellationToken cancellationToken = default
+        ) => DecryptToUtf8BytesAsync(input, WriterOptions, cancellationToken);
+
+        /// <summary>
+        /// Asynchronously reads SparkBuffer data from <paramref name="input"/> and returns UTF-8 JSON bytes using custom writer options.
+        /// </summary>
         public static async ValueTask<byte[]> DecryptToUtf8BytesAsync(
             Stream input,
+            JsonWriterOptions writerOptions,
             CancellationToken cancellationToken = default
         )
         {
             var (rented, length) = await ReadStreamToBufferAsync(input, cancellationToken).ConfigureAwait(false);
             try
             {
-                return DecryptToUtf8Bytes(rented.AsSpan(0, length));
+                return DecryptToUtf8Bytes(rented.AsSpan(0, length), writerOptions);
             }
             finally
             {

@@ -1,8 +1,11 @@
 using System.Collections.Frozen;
+using System.Text.Json;
+using BydTools.Utils.Crypto;
 using BydTools.Utils.Extensions;
 using BydTools.VFS;
 using BydTools.VFS.SparkBuffer;
 using TianShiTools.AssetBundle.Unity;
+using TianShiTools.AssetBundle.Video;
 using TianShiTools.AssetBundle.Vfs.Streams;
 
 namespace TianShiTools.AssetBundle.Vfs;
@@ -78,12 +81,83 @@ public static class VfsExtensions
         }
     }
 
+    private static async Task<byte[]> ExtractAsSparkBufferUtf8CoreAsync(Stream stream, JsonWriterOptions writerOptions, CancellationToken cancellationToken)
+    {
+        await using (stream.ConfigureAwait(false))
+        {
+            return await stream.DecryptSparkBufferToUtf8Async(writerOptions, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     private static async Task ExtractAsSparkBufferToStreamCoreAsync(Stream stream, Stream output, CancellationToken cancellationToken)
     {
         await using (stream.ConfigureAwait(false))
         {
             await stream.DecryptSparkBufferToStreamAsync(output, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private const long VideoMemoryStreamThreshold = 4 * 1024 * 1024;
+
+    private static async Task<Stream> OpenSequentialVfsStreamCoreAsync(
+        VfsBlock block,
+        FVFBlockFileInfo file,
+        CancellationToken cancellationToken)
+    {
+        if (!file.bUseEncrypt && block.FileSource is { } fileSource)
+        {
+            var seq = await fileSource
+                .TryOpenSequentialSliceAsync(block.BlockHash, file.FileSystemFileName, file.offset, file.len, cancellationToken)
+                .ConfigureAwait(false);
+            if (seq is not null)
+                return seq;
+        }
+
+        return block.OpenVfsExtractStream(in file);
+    }
+
+    private static async Task<Stream> ExtractVideoAsWebMCoreAsync(
+        VfsBlock block,
+        FVFBlockFileInfo file,
+        CancellationToken cancellationToken)
+    {
+        var usmStream = await OpenSequentialVfsStreamCoreAsync(block, file, cancellationToken).ConfigureAwait(false);
+        Stream output = file.len is > 0 and <= VideoMemoryStreamThreshold
+            ? new MemoryStream((int)file.len)
+            : new FileStream(
+                Path.Combine(Path.GetTempPath(), $"tianshi-video-{Guid.NewGuid():N}.webm"),
+                FileMode.CreateNew,
+                FileAccess.ReadWrite,
+                FileShare.None,
+                bufferSize: 64 * 1024,
+                options: FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+
+        try
+        {
+            await using (usmStream.ConfigureAwait(false))
+            {
+                await IvfWebmMuxer.MuxFromUsmAsync(usmStream, output, cancellationToken).ConfigureAwait(false);
+            }
+
+            output.Position = 0;
+            return output;
+        }
+        catch
+        {
+            await output.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static async Task StreamVideoAsWebMCoreAsync(
+        VfsBlock block,
+        FVFBlockFileInfo file,
+        Stream destination,
+        CancellationToken cancellationToken)
+    {
+        await using var usmStream = await OpenSequentialVfsStreamCoreAsync(block, file, cancellationToken)
+            .ConfigureAwait(false);
+        await IvfWebmMuxer.MuxFromUsmAsync(usmStream, destination, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<Stream> ExtractTextureAsWebPCoreAsync(
@@ -118,6 +192,11 @@ public static class VfsExtensions
 
         public Stream OpenFileSystemReadStream(string fileName)
         {
+            if (block.FileSource is { } fileSource)
+            {
+                return fileSource.OpenReadStream(block.BlockHash, fileName);
+            }
+
             return new FileStream(
                 block.GetTargetFilePath(fileName),
                 FileMode.Open,
@@ -125,6 +204,11 @@ public static class VfsExtensions
                 FileShare.Read,
                 bufferSize: 65536,
                 options: FileOptions.Asynchronous | FileOptions.SequentialScan);
+        }
+
+        public Stream? TryOpenFileSystemSliceStream(in FVFBlockFileInfo file)
+        {
+            return block.FileSource?.TryOpenReadSlice(block.BlockHash, file.FileSystemFileName, file.offset, file.len);
         }
 
         public Stream OpenVfsExtractStream(in FVFBlockFileInfo file)
@@ -166,9 +250,46 @@ public static class VfsExtensions
             return ExtractAsSparkBufferUtf8CoreAsync(block.OpenVfsExtractStream(in file), cancellationToken);
         }
 
+        public Task<byte[]> ExtractAsSparkBufferUtf8Async(in FVFBlockFileInfo file, JsonWriterOptions writerOptions, CancellationToken cancellationToken = default)
+        {
+            return ExtractAsSparkBufferUtf8CoreAsync(block.OpenVfsExtractStream(in file), writerOptions, cancellationToken);
+        }
+
         public Task ExtractAsSparkBufferToStreamAsync(in FVFBlockFileInfo file, Stream output, CancellationToken cancellationToken = default)
         {
             return ExtractAsSparkBufferToStreamCoreAsync(block.OpenVfsExtractStream(in file), output, cancellationToken);
+        }
+
+        /// <summary>
+        /// Decrypts and unpacks a SparkBuffer table directly from an already-downloaded full <c>.chk</c> buffer
+        /// without performing any additional I/O or HTTP Range requests.
+        /// </summary>
+        public Task<byte[]> ExtractAsSparkBufferUtf8FromChunkAsync(
+            byte[] chunkBytes,
+            in FVFBlockFileInfo file,
+            JsonWriterOptions writerOptions = default,
+            CancellationToken cancellationToken = default)
+        {
+            var offset = checked((int)file.offset);
+            var length = checked((int)file.len);
+            MemoryStream rawStream;
+
+            if (file.bUseEncrypt)
+            {
+                var decrypted = new byte[length];
+                Buffer.BlockCopy(chunkBytes, offset, decrypted, 0, length);
+                Span<byte> nonce = stackalloc byte[VFSDefine.BLOCK_HEAD_LEN];
+                VfsReader.WriteNonce(nonce, block.Info.version, file.ivSeed);
+                using var chaCha20 = new CSChaCha20(VFSDefine.DefaultChaChaKey.AsSpan(), nonce, 1);
+                chaCha20.DecryptBytes(decrypted, decrypted, length);
+                rawStream = new MemoryStream(decrypted, writable: false);
+            }
+            else
+            {
+                rawStream = new MemoryStream(chunkBytes, offset, length, writable: false);
+            }
+
+            return ExtractAsSparkBufferUtf8CoreAsync(rawStream, writerOptions, cancellationToken);
         }
     }
 
@@ -227,6 +348,16 @@ public static class VfsExtensions
         public Task<Stream> ExtractTextureAsWebPAsync(VfsBlock block, AssetInfo assetInfo, CancellationToken cancellationToken = default)
         {
             return ExtractTextureAsWebPCoreAsync(block.OpenVfsExtractStream(in file), file.fileName, assetInfo, cancellationToken);
+        }
+
+        public Task<Stream> ExtractVideoAsWebMAsync(VfsBlock block, CancellationToken cancellationToken = default)
+        {
+            return ExtractVideoAsWebMCoreAsync(block, file, cancellationToken);
+        }
+
+        public Task StreamVideoAsWebMAsync(VfsBlock block, Stream destination, CancellationToken cancellationToken = default)
+        {
+            return StreamVideoAsWebMCoreAsync(block, file, destination, cancellationToken);
         }
     }
 }

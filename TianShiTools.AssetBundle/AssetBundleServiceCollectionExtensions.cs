@@ -24,11 +24,25 @@ public static class AssetBundleServiceCollectionExtensions
             manager.Initialize(path);
         }
 
+        public void InitializeVfsManager(IVfsFileSource fileSource)
+        {
+            var manager = services.GetRequiredService<VfsDirectory>();
+
+            manager.Initialize(fileSource);
+        }
+
         public Task InitializeVfsManagerAsync(string? path = null, CancellationToken cancellationToken = default)
         {
             var manager = services.GetRequiredService<VfsDirectory>();
 
             return manager.InitializeAsync(path, cancellationToken);
+        }
+
+        public Task InitializeVfsManagerAsync(IVfsFileSource fileSource, CancellationToken cancellationToken = default)
+        {
+            var manager = services.GetRequiredService<VfsDirectory>();
+
+            return manager.InitializeAsync(fileSource, cancellationToken);
         }
     }
 }

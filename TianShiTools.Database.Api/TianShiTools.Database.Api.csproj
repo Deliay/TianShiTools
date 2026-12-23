@@ -16,6 +16,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\TianShiTools.AssetBundle\TianShiTools.AssetBundle.csproj" />
+      <ProjectReference Include="..\TianShiTools.Database.Common\TianShiTools.Database.Common.csproj" />
       <ProjectReference Include="..\TianShiTools.Database\TianShiTools.Database.csproj" />
     </ItemGroup>
 

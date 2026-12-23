@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using Cronos;
 using Downloader;
 using TianShiTools.AssetBundle.Vfs;
-using TianShiTools.Database.Api.Endfield.GameVersion;
+using TianShiTools.Database.Common.Endfield.GameVersion;
 
 namespace TianShiTools.Database.Api.Endfield;
 
@@ -14,7 +14,7 @@ public partial class VfsBoostrapService(
     AudioManager audio,
     ILogger<VfsBoostrapService> logger,
     IServiceProvider serviceProvider,
-    IHostApplicationLifetime appLifetime)
+    IHostApplicationLifetime appLifetime) : IVersionProvider
 {
     const string StreamingAssets = "StreamingAssets";
     const string Persistent = "Persistent";
@@ -24,6 +24,7 @@ public partial class VfsBoostrapService(
                                           ?? throw new InvalidOperationException("Cron expression is invalid");
 
     public string CurrentVersion { get; private set; } = "";
+    public bool IsReady => !string.IsNullOrEmpty(CurrentVersion);
     private static readonly SemaphoreSlim Semaphore = new(1);
 
     private static readonly ConcurrentDictionary<string, IndexFile> _streamAssetsIndexes = new(StringComparer.Ordinal);

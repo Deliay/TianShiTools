@@ -6,12 +6,23 @@ public class VfsFilePassthroughStream : Stream
 {
     private readonly FVFBlockFileInfo _file;
     private readonly Stream _chkStream;
+    private readonly long _baseOffset;
 
     public VfsFilePassthroughStream(VfsBlock block, in FVFBlockFileInfo file)
     {
         _file = file;
-        _chkStream = block.OpenFileSystemReadStream(in file);
-        _chkStream.Seek(file.offset, SeekOrigin.Begin);
+        var slice = block.TryOpenFileSystemSliceStream(in file);
+        if (slice is not null)
+        {
+            _chkStream = slice;
+            _baseOffset = 0;
+        }
+        else
+        {
+            _chkStream = block.OpenFileSystemReadStream(in file);
+            _baseOffset = file.offset;
+            _chkStream.Seek(_baseOffset, SeekOrigin.Begin);
+        }
     }
 
     protected override void Dispose(bool disposing)
@@ -73,7 +84,7 @@ public class VfsFilePassthroughStream : Stream
 
         if (realOffset == Position) return Position;
 
-        _chkStream.Seek(_file.offset + realOffset, SeekOrigin.Begin);
+        _chkStream.Seek(_baseOffset + realOffset, SeekOrigin.Begin);
         return realOffset;
     }
 
@@ -93,7 +104,7 @@ public class VfsFilePassthroughStream : Stream
     public override long Length => _file.len;
     public override long Position
     {
-        get => _chkStream.Position - _file.offset;
-        set => _chkStream.Position = value + _file.offset;
+        get => _chkStream.Position - _baseOffset;
+        set => _chkStream.Position = value + _baseOffset;
     }
 }
