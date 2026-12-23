@@ -1,0 +1,52 @@
+name: Build tianshi-tools-direct-api Image
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'release'
+      - 'release/**'
+    paths:
+      - 'TianShiTools.Database.Direct.Api/**'
+      - 'TianShiTools.Database.Common/**'
+      - 'TianShiTools.AssetBundle/**'
+      - 'BydTools.VFS/**'
+      - 'WwiseParserLib/**'
+      - 'Directory.Packages.props'
+      - 'Directory.Build.props'
+      - '.dockerignore'
+      - '.github/workflows/build-direct-api-image.yml'
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAMESPACE: zero-tools
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.DOCKER_ENDPOINT }}
+          username: ${{ secrets.DOCKER_USER }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: TianShiTools.Database.Direct.Api/Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKER_ENDPOINT }}/${{ env.IMAGE_NAMESPACE }}/tianshi-tools-direct-api:${{ github.sha }}
+            ${{ secrets.DOCKER_ENDPOINT }}/${{ env.IMAGE_NAMESPACE }}/tianshi-tools-direct-api:latest
+          provenance: false
+          sbom: false
