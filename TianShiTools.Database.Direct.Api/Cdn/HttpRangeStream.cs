@@ -13,7 +13,7 @@ namespace TianShiTools.Database.Direct.Api.Cdn;
 /// </summary>
 public sealed class HttpRangeStream : Stream
 {
-    public const int DefaultBufferSize = 128 * 1024; // 128 KiB read-ahead buffer
+    public const int DefaultBufferSize = 16 * 1024 * 1024; // 16 MiB read-ahead / .chk S3 cache chunk
 
     private readonly HttpClient _httpClient;
     private readonly string _url;
