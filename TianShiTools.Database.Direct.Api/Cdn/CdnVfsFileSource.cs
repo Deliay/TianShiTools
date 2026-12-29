@@ -15,6 +15,40 @@ public readonly record struct CdnVfsFileEntry(string Url, long Size, string Md5)
 public sealed class CdnVfsFileSource : IVfsFileSource
 {
     public const string HttpClientName = "CdnVfs";
+    private const int SingleFileMaxBufferSize = 32 * 1024 * 1024; // Cap per-stream buffer for single-file reads
+
+    private static readonly AsyncLocal<int> IndexChunkCacheScopeDepth = new();
+
+    /// <summary>
+    /// Returns <see langword="true"/> when the current async flow is inside an indexing scope
+    /// (startup PCK indexing, manifest loading, map BGM indexing) that uses 256 MiB aligned S3 <c>.chk</c> chunk caching.
+    /// Outside this scope, single-file extraction downloads only the exact file slice without caching <c>.chk</c> chunks.
+    /// </summary>
+    public static bool IsIndexChunkCacheActive => IndexChunkCacheScopeDepth.Value > 0;
+
+    /// <summary>
+    /// Enables 256 MiB aligned <c>.chk</c> S3 chunk caching for the current async execution flow.
+    /// </summary>
+    public static IDisposable BeginIndexChunkCacheScope()
+    {
+        var previous = IndexChunkCacheScopeDepth.Value;
+        IndexChunkCacheScopeDepth.Value = previous + 1;
+        return new IndexChunkCacheScope(previous);
+    }
+
+    private sealed class IndexChunkCacheScope(int previousDepth) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (!_disposed)
+            {
+                _disposed = true;
+                IndexChunkCacheScopeDepth.Value = previousDepth;
+            }
+        }
+    }
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly string _version;
@@ -160,16 +194,21 @@ public sealed class CdnVfsFileSource : IVfsFileSource
     public Stream OpenReadStream(string blockHash, string fileName)
     {
         var entry = ResolveEntry(blockHash, fileName);
-        var cacheFileKey = fileName.EndsWith(".chk", StringComparison.OrdinalIgnoreCase)
-            ? $"{blockHash}/{fileName}"
-            : null;
+        var useChunkCache = IsIndexChunkCacheActive
+            && fileName.EndsWith(".chk", StringComparison.OrdinalIgnoreCase);
+        var cacheFileKey = useChunkCache ? $"{blockHash}/{fileName}" : null;
+        var bufferSize = useChunkCache
+            ? HttpRangeStream.DefaultBufferSize
+            : (entry.Size is > 0 and <= SingleFileMaxBufferSize ? (int)entry.Size : HttpRangeStream.DefaultBufferSize);
+
         return new HttpRangeStream(
             CreateClient(),
             entry.Url,
             baseOffset: 0,
             length: entry.Size > 0 ? entry.Size : -1,
-            s3Cache: cacheFileKey is not null ? _s3Cache : null,
-            cacheVersion: cacheFileKey is not null ? _version : null,
+            bufferSize: bufferSize,
+            s3Cache: useChunkCache ? _s3Cache : null,
+            cacheVersion: useChunkCache ? _version : null,
             cacheFileKey: cacheFileKey,
             remoteFileLength: entry.Size > 0 ? entry.Size : -1);
     }
@@ -182,16 +221,21 @@ public sealed class CdnVfsFileSource : IVfsFileSource
         if (offset < 0 || length < 0)
             return null;
 
-        var cacheFileKey = fileName.EndsWith(".chk", StringComparison.OrdinalIgnoreCase)
-            ? $"{blockHash}/{fileName}"
-            : null;
+        var useChunkCache = IsIndexChunkCacheActive
+            && fileName.EndsWith(".chk", StringComparison.OrdinalIgnoreCase);
+        var cacheFileKey = useChunkCache ? $"{blockHash}/{fileName}" : null;
+        var bufferSize = useChunkCache
+            ? HttpRangeStream.DefaultBufferSize
+            : (length is > 0 and <= SingleFileMaxBufferSize ? (int)length : HttpRangeStream.DefaultBufferSize);
+
         return new HttpRangeStream(
             CreateClient(),
             entry.Url,
             baseOffset: offset,
             length: length,
-            s3Cache: cacheFileKey is not null ? _s3Cache : null,
-            cacheVersion: cacheFileKey is not null ? _version : null,
+            bufferSize: bufferSize,
+            s3Cache: useChunkCache ? _s3Cache : null,
+            cacheVersion: useChunkCache ? _version : null,
             cacheFileKey: cacheFileKey,
             remoteFileLength: entry.Size > 0 ? entry.Size : -1);
     }

@@ -111,6 +111,24 @@ public static class PckExtensions
             bool decrypt,
             CancellationToken cancellationToken = default)
         {
+            if (!pckFile.bUseEncrypt
+                && block.FileSource is { } fileSource
+                && fileSource.TryOpenReadSlice(
+                    block.BlockHash,
+                    pckFile.FileSystemFileName,
+                    pckFile.offset + entry.Offset,
+                    entry.Size) is { } entrySlice)
+            {
+                await using (entrySlice.ConfigureAwait(false))
+                {
+                    var rawData = await entrySlice.ReadFullPckEntryAsync((int)entry.Size, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (decrypt)
+                        PckParser.DecipherInplace(rawData, (uint)entry.FileId, 0);
+                    return new MemoryStream(rawData, writable: false);
+                }
+            }
+
             await using var pckStream = block.OpenPckFileStream(in pckFile, entry, decrypt);
             var data = await pckStream.ReadFullPckEntryAsync((int)entry.Size, cancellationToken)
                 .ConfigureAwait(false);
