@@ -13,13 +13,17 @@ namespace TianShiTools.Database.Direct.Api.Cdn;
 /// </summary>
 public sealed class HttpRangeStream : Stream
 {
-    public const int DefaultBufferSize = 16 * 1024 * 1024; // 16 MiB read-ahead / .chk S3 cache chunk
+    public const int DefaultBufferSize = 256 * 1024; // 256 KiB per-stream read-ahead buffer
+    public const long DefaultChunkCacheSize = 256L * 1024 * 1024; // 256 MiB aligned .chk S3 cache chunk
+    private const long ChunkMemorySpillThreshold = 16 * 1024 * 1024; // Spill > 16 MiB chunks to DeleteOnClose temp file
 
     private readonly HttpClient _httpClient;
     private readonly string _url;
     private readonly long _baseOffset;
     private readonly long _length;
+    private readonly long _remoteFileLength;
     private readonly int _bufferSize;
+    private readonly long _chunkCacheSize;
     private readonly S3CacheService? _s3Cache;
     private readonly string? _cacheVersion;
     private readonly string? _cacheFileKey;
@@ -38,18 +42,25 @@ public sealed class HttpRangeStream : Stream
         int bufferSize = DefaultBufferSize,
         S3CacheService? s3Cache = null,
         string? cacheVersion = null,
-        string? cacheFileKey = null)
+        string? cacheFileKey = null,
+        long remoteFileLength = -1,
+        long chunkCacheSize = DefaultChunkCacheSize)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         ArgumentException.ThrowIfNullOrEmpty(url);
         ArgumentOutOfRangeException.ThrowIfNegative(baseOffset);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(bufferSize, 0);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(chunkCacheSize, 0);
 
         _httpClient = httpClient;
         _url = url;
         _baseOffset = baseOffset;
         _length = length >= 0 ? length : ProbeRemoteLength(httpClient, url, baseOffset);
+        _remoteFileLength = remoteFileLength > 0
+            ? remoteFileLength
+            : (baseOffset == 0 && _length > 0 ? _length : -1);
         _bufferSize = bufferSize;
+        _chunkCacheSize = chunkCacheSize;
         _s3Cache = s3Cache;
         _cacheVersion = cacheVersion;
         _cacheFileKey = cacheFileKey;
@@ -244,25 +255,20 @@ public sealed class HttpRangeStream : Stream
 
     private int FetchRangeSync(long remoteStart, Span<byte> destination)
     {
-        var requestedLength = destination.Length;
-        var remoteEnd = remoteStart + requestedLength - 1;
         if (IsRangeCacheEnabled)
         {
-            var rangeKey = $"{_cacheFileKey}/{remoteStart}-{remoteEnd}";
-            var cached = _s3Cache!.GetOrCreateBytesAsync(
-                _cacheVersion!,
-                category: "vfs/chk-range",
-                key: rangeKey,
-                contentType: "application/octet-stream",
-                factory: ct => FetchRangeBytesFromCdnAsync(remoteStart, requestedLength, ct),
-                cancellationToken: CancellationToken.None).GetAwaiter().GetResult();
-
-            if (cached is null || cached.Length == 0)
-                return 0;
-
-            var toCopy = Math.Min(requestedLength, cached.Length);
-            cached.AsSpan(0, toCopy).CopyTo(destination);
-            return toCopy;
+            var rented = ArrayPool<byte>.Shared.Rent(destination.Length);
+            try
+            {
+                var read = FetchAlignedChunksAsync(remoteStart, rented.AsMemory(0, destination.Length), CancellationToken.None)
+                    .AsTask().GetAwaiter().GetResult();
+                rented.AsSpan(0, read).CopyTo(destination);
+                return read;
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
         }
 
         return FetchRangeFromCdnSync(remoteStart, destination);
@@ -270,41 +276,143 @@ public sealed class HttpRangeStream : Stream
 
     private async ValueTask<int> FetchRangeAsync(long remoteStart, Memory<byte> destination, CancellationToken cancellationToken)
     {
-        var remoteEnd = remoteStart + destination.Length - 1;
         if (IsRangeCacheEnabled)
         {
-            var rangeKey = $"{_cacheFileKey}/{remoteStart}-{remoteEnd}";
-            var cached = await _s3Cache!.GetOrCreateBytesAsync(
-                _cacheVersion!,
-                category: "vfs/chk-range",
-                key: rangeKey,
-                contentType: "application/octet-stream",
-                factory: ct => FetchRangeBytesFromCdnAsync(remoteStart, destination.Length, ct),
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-
-            if (cached is null || cached.Length == 0)
-                return 0;
-
-            var toCopy = Math.Min(destination.Length, cached.Length);
-            cached.AsSpan(0, toCopy).CopyTo(destination.Span);
-            return toCopy;
+            return await FetchAlignedChunksAsync(remoteStart, destination, cancellationToken).ConfigureAwait(false);
         }
 
         return await FetchRangeFromCdnAsync(remoteStart, destination, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<byte[]?> FetchRangeBytesFromCdnAsync(long remoteStart, int requestedLength, CancellationToken cancellationToken)
+    /// <summary>
+    /// Serves <paramref name="destination"/> from fixed-size aligned <see cref="_chunkCacheSize"/> S3 chunks
+    /// (e.g. 256 MiB). When the backing <c>.chk</c> file is at most <see cref="_chunkCacheSize"/> bytes,
+    /// all reads across the entire file coalesce into a single complete CDN GET and a single S3 object,
+    /// with subsequent reads fetching only the needed byte slice via S3 ByteRange.
+    /// </summary>
+    private async ValueTask<int> FetchAlignedChunksAsync(long remoteStart, Memory<byte> destination, CancellationToken cancellationToken)
     {
-        var buffer = new byte[requestedLength];
-        var read = await FetchRangeFromCdnAsync(remoteStart, buffer, cancellationToken).ConfigureAwait(false);
-        if (read == 0)
-            return [];
-        if (read == requestedLength)
-            return buffer;
+        var totalCopied = 0;
+        var currentRemotePos = remoteStart;
+        var remaining = destination.Length;
 
-        var trimmed = new byte[read];
-        Buffer.BlockCopy(buffer, 0, trimmed, 0, read);
-        return trimmed;
+        while (remaining > 0)
+        {
+            var chunkIndex = currentRemotePos / _chunkCacheSize;
+            var chunkStart = chunkIndex * _chunkCacheSize;
+            var chunkEnd = _remoteFileLength > 0
+                ? Math.Min(chunkStart + _chunkCacheSize, _remoteFileLength) - 1
+                : chunkStart + _chunkCacheSize - 1;
+
+            if (chunkEnd < currentRemotePos)
+                break;
+
+            var sliceStart = currentRemotePos - chunkStart;
+            var availableInChunk = chunkEnd - currentRemotePos + 1;
+            var sliceLength = (int)Math.Min(remaining, availableInChunk);
+            var chunkLength = chunkEnd - chunkStart + 1;
+            var isFullFile = chunkStart == 0 && _remoteFileLength > 0 && chunkEnd == _remoteFileLength - 1;
+            var chunkKey = $"{_cacheFileKey}/{chunkStart}-{chunkEnd}";
+
+            var sliceBytes = await _s3Cache!.GetOrCreateBytesRangeAsync(
+                _cacheVersion!,
+                category: "vfs/chk-range",
+                key: chunkKey,
+                rangeStart: sliceStart,
+                rangeLength: sliceLength,
+                contentType: "application/octet-stream",
+                fullObjectFactory: ct => DownloadChunkToStreamAsync(chunkStart, chunkLength, isFullFile, ct),
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            if (sliceBytes is null || sliceBytes.Length == 0)
+                break;
+
+            var toCopy = Math.Min(sliceLength, sliceBytes.Length);
+            sliceBytes.AsSpan(0, toCopy).CopyTo(destination.Span.Slice(totalCopied, toCopy));
+            totalCopied += toCopy;
+            currentRemotePos += toCopy;
+            remaining -= toCopy;
+
+            if (toCopy < sliceLength)
+                break;
+        }
+
+        return totalCopied;
+    }
+
+    private async Task<Stream?> DownloadChunkToStreamAsync(
+        long chunkStart,
+        long chunkLength,
+        bool isFullFile,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, _url);
+        if (!isFullFile)
+        {
+            request.Headers.Range = new RangeHeaderValue(chunkStart, chunkStart + chunkLength - 1);
+        }
+
+        using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+            return new MemoryStream([], writable: false);
+
+        response.EnsureSuccessStatusCode();
+        await using var responseStream = await response.Content.ReadAsStreamAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (response.StatusCode == HttpStatusCode.OK && chunkStart > 0)
+        {
+            await SkipBytesAsync(responseStream, chunkStart, cancellationToken).ConfigureAwait(false);
+        }
+
+        Stream output = chunkLength <= ChunkMemorySpillThreshold
+            ? new MemoryStream((int)chunkLength)
+            : new FileStream(
+                Path.Combine(Path.GetTempPath(), $"tianshi-chk-{Guid.NewGuid():N}.tmp"),
+                FileMode.CreateNew,
+                FileAccess.ReadWrite,
+                FileShare.None,
+                bufferSize: 128 * 1024,
+                options: FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+
+        try
+        {
+            if (isFullFile)
+            {
+                await responseStream.CopyToAsync(output, 128 * 1024, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                var copyBuf = ArrayPool<byte>.Shared.Rent(128 * 1024);
+                try
+                {
+                    var left = chunkLength;
+                    while (left > 0)
+                    {
+                        var toRead = (int)Math.Min(copyBuf.Length, left);
+                        var read = await responseStream.ReadAsync(copyBuf.AsMemory(0, toRead), cancellationToken)
+                            .ConfigureAwait(false);
+                        if (read == 0)
+                            break;
+                        await output.WriteAsync(copyBuf.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                        left -= read;
+                    }
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(copyBuf);
+                }
+            }
+
+            output.Position = 0;
+            return output;
+        }
+        catch
+        {
+            await output.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 
     private int FetchRangeFromCdnSync(long remoteStart, Span<byte> destination)

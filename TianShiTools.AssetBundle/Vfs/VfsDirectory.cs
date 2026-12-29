@@ -10,7 +10,7 @@ namespace TianShiTools.AssetBundle.Vfs;
 public partial class VfsDirectory(ILogger<VfsDirectory> logger, IServiceProvider serviceProvider)
 {
     private const string BundleManifestFilePath = "Data/Bundles/Windows/manifest.hgmmap";
-    private const int DefaultLazyBlockLoadConcurrency = 8;
+    private const int DefaultLazyBlockLoadConcurrency = 16;
 
     private sealed class LazySourceState(
         IVfsFileSource fileSource,

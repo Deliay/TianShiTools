@@ -13,7 +13,7 @@ public sealed class S3CacheOptions
     public bool ForcePathStyle { get; set; } = true;
     public string KeyPrefix { get; set; } = "endfield-direct";
     public bool PreloadTables { get; set; }
-    public int PreloadTablesConcurrency { get; set; } = 8;
+    public int PreloadTablesConcurrency { get; set; } = 16;
 
     public bool IsActive => Enabled && !string.IsNullOrWhiteSpace(BucketName);
 }
