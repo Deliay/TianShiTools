@@ -123,6 +123,7 @@ public sealed partial class CdnVfsBootstrapService(
                     factory: async ct =>
                     {
                         logger.LogInformation("Fetching raw manifest.hgmmap from CDN for version {version}...", state.Version);
+                        using var _ = CdnVfsFileSource.BeginIndexChunkCacheScope();
                         return await vfs.ReadRawBundleManifestBytesAsync(ct).ConfigureAwait(false);
                     },
                     cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -183,6 +184,7 @@ public sealed partial class CdnVfsBootstrapService(
                     factory: async ct =>
                     {
                         logger.LogInformation("Building Audio PCK index from CDN for version {version}...", state.Version);
+                        using var _ = CdnVfsFileSource.BeginIndexChunkCacheScope();
                         await audio.InitializeAsync(ct).ConfigureAwait(false);
                         hydratedFromFactory = true;
                         return s3Cache.IsEnabled ? audio.SerializeIndex() : [];
@@ -194,6 +196,7 @@ public sealed partial class CdnVfsBootstrapService(
                     if (indexBytes is null || !audio.TryHydrateFromJson(indexBytes))
                     {
                         logger.LogWarning("Cached audio PCK index for version {version} was invalid; rebuilding from CDN.", state.Version);
+                        using var _ = CdnVfsFileSource.BeginIndexChunkCacheScope();
                         await audio.InitializeAsync(cancellationToken).ConfigureAwait(false);
                     }
                 }
@@ -379,6 +382,7 @@ public sealed partial class CdnVfsBootstrapService(
                 contentType: "application/json",
                 factory: async ct =>
                 {
+                    using var _ = CdnVfsFileSource.BeginIndexChunkCacheScope();
                     var list = await audio.GetMapBgmSummariesAsync(defaultLocale, ct).ConfigureAwait(false);
                     return JsonSerializer.SerializeToUtf8Bytes(list);
                 },

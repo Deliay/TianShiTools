@@ -190,6 +190,7 @@ public static class DirectAudioRouter
                         {
                             await bootstrapper.EnsureAudioReadyAsync(ct).ConfigureAwait(false);
                             await bootstrapper.EnsureTableReadyAsync(ct).ConfigureAwait(false);
+                            using var _ = CdnVfsFileSource.BeginIndexChunkCacheScope();
                             var list = await audioManager.GetSpaceshipMusicListAsync(normalizedLocale, ct).ConfigureAwait(false);
                             var bytes = JsonSerializer.SerializeToUtf8Bytes(list);
                             return new S3CachePayload(bytes, "application/json");
@@ -297,6 +298,7 @@ public static class DirectAudioRouter
                         {
                             await bootstrapper.EnsureAudioReadyAsync(ct).ConfigureAwait(false);
                             await bootstrapper.EnsureTableReadyAsync(ct).ConfigureAwait(false);
+                            using var _ = CdnVfsFileSource.BeginIndexChunkCacheScope();
                             var list = await audioManager.GetMapBgmSummariesAsync(normalizedLocale, ct).ConfigureAwait(false);
                             var bytes = JsonSerializer.SerializeToUtf8Bytes(list);
                             return new S3CachePayload(bytes, "application/json");
