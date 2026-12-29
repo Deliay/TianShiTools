@@ -203,6 +203,7 @@ public sealed class S3CacheService : IDisposable
         var config = new AmazonS3Config
         {
             ForcePathStyle = options.ForcePathStyle,
+            Timeout = TimeSpan.FromMinutes(5),
         };
 
         if (!string.IsNullOrWhiteSpace(options.ServiceUrl))
@@ -554,6 +555,158 @@ public sealed class S3CacheService : IDisposable
         finally
         {
             ReleaseLock(objectKey, keyLock);
+        }
+    }
+
+    /// <summary>
+    /// Reads a byte slice <c>[rangeStart, rangeStart + rangeLength)</c> from a cached S3 object.
+    /// On cache hit, downloads only the requested byte range from S3 (avoiding fetching the full object).
+    /// On cache miss, executes <paramref name="fullObjectFactory"/> under a per-key single-flight lock,
+    /// uploads the full seekable stream to S3, and returns only the requested byte slice.
+    /// </summary>
+    public async Task<byte[]?> GetOrCreateBytesRangeAsync(
+        string version,
+        string category,
+        string key,
+        long rangeStart,
+        int rangeLength,
+        string contentType,
+        Func<CancellationToken, Task<Stream?>> fullObjectFactory,
+        CancellationToken cancellationToken = default,
+        S3CacheTrack track = S3CacheTrack.Versioned)
+    {
+        if (rangeLength <= 0)
+            return [];
+
+        var objectKey = BuildObjectKey(version, category, key, track);
+        var rangeEnd = rangeStart + rangeLength - 1;
+
+        // Fast path: check S3 with ByteRange before acquiring per-key lock
+        if (_s3Client is not null)
+        {
+            var hit = await TryGetBytesRangeFromS3Async(objectKey, rangeStart, rangeEnd, cancellationToken)
+                .ConfigureAwait(false);
+            if (hit is not null)
+                return hit;
+        }
+
+        var keyLock = AcquireLock(objectKey);
+        try
+        {
+            await keyLock.Semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (_s3Client is not null)
+                {
+                    var hit = await TryGetBytesRangeFromS3Async(objectKey, rangeStart, rangeEnd, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (hit is not null)
+                        return hit;
+                }
+
+                await using var stream = await fullObjectFactory(cancellationToken).ConfigureAwait(false);
+                if (stream is null)
+                    return null;
+
+                if (_s3Client is not null && stream.CanSeek)
+                {
+                    stream.Position = 0;
+                    await TryPutStreamToS3Async(objectKey, stream, contentType, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                return await ReadSliceFromStreamAsync(stream, rangeStart, rangeLength, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                keyLock.Semaphore.Release();
+            }
+        }
+        finally
+        {
+            ReleaseLock(objectKey, keyLock);
+        }
+    }
+
+    private static async Task<byte[]> ReadSliceFromStreamAsync(
+        Stream stream,
+        long rangeStart,
+        int rangeLength,
+        CancellationToken cancellationToken)
+    {
+        if (!stream.CanSeek)
+            throw new NotSupportedException("Cached chunk stream must be seekable.");
+
+        if (rangeStart >= stream.Length)
+            return [];
+
+        var toRead = (int)Math.Min(rangeLength, stream.Length - rangeStart);
+        stream.Position = rangeStart;
+
+        var buffer = new byte[toRead];
+        var totalRead = 0;
+        while (totalRead < toRead)
+        {
+            var read = await stream.ReadAsync(buffer.AsMemory(totalRead, toRead - totalRead), cancellationToken)
+                .ConfigureAwait(false);
+            if (read == 0)
+                break;
+            totalRead += read;
+        }
+
+        if (totalRead == toRead)
+            return buffer;
+
+        var trimmed = new byte[totalRead];
+        Buffer.BlockCopy(buffer, 0, trimmed, 0, totalRead);
+        return trimmed;
+    }
+
+    private async Task<byte[]?> TryGetBytesRangeFromS3Async(
+        string objectKey,
+        long rangeStart,
+        long rangeEnd,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await _s3Client!.GetObjectAsync(new GetObjectRequest
+            {
+                BucketName = _options.BucketName,
+                Key = objectKey,
+                ByteRange = new ByteRange(rangeStart, rangeEnd),
+            }, cancellationToken).ConfigureAwait(false);
+
+            var capacity = response.ContentLength is > 0 and <= int.MaxValue
+                ? (int)response.ContentLength
+                : 0;
+            using var ms = capacity > 0 ? new MemoryStream(capacity) : new MemoryStream();
+            await response.ResponseStream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
+
+            if (ms.TryGetBuffer(out var seg) && seg.Offset == 0 && seg.Array is not null && seg.Count == seg.Array.Length)
+                return seg.Array;
+
+            return ms.ToArray();
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.NotFound
+                                           || string.Equals(ex.ErrorCode, "NoSuchKey", StringComparison.Ordinal))
+        {
+            return null;
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable
+                                           || string.Equals(ex.ErrorCode, "InvalidRange", StringComparison.Ordinal))
+        {
+            return [];
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "S3 cache range GET (bytes) failed for key '{objectKey}'; falling back to factory.", objectKey);
+            return null;
         }
     }
 

@@ -170,7 +170,8 @@ public sealed class CdnVfsFileSource : IVfsFileSource
             length: entry.Size > 0 ? entry.Size : -1,
             s3Cache: cacheFileKey is not null ? _s3Cache : null,
             cacheVersion: cacheFileKey is not null ? _version : null,
-            cacheFileKey: cacheFileKey);
+            cacheFileKey: cacheFileKey,
+            remoteFileLength: entry.Size > 0 ? entry.Size : -1);
     }
 
     public Stream? TryOpenReadSlice(string blockHash, string fileName, long offset, long length)
@@ -191,7 +192,8 @@ public sealed class CdnVfsFileSource : IVfsFileSource
             length: length,
             s3Cache: cacheFileKey is not null ? _s3Cache : null,
             cacheVersion: cacheFileKey is not null ? _version : null,
-            cacheFileKey: cacheFileKey);
+            cacheFileKey: cacheFileKey,
+            remoteFileLength: entry.Size > 0 ? entry.Size : -1);
     }
 
     public async Task<Stream?> TryOpenSequentialSliceAsync(
