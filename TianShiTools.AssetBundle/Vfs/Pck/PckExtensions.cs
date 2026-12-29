@@ -66,7 +66,7 @@ public static class PckExtensions
         }
     }
 
-    private const int DefaultPckParseParallelism = 8;
+    private const int DefaultPckParseParallelism = 16;
 
     private static async Task<(string, PckContent)?> ParseSingleAudioPckAsync(
         VfsBlock block,

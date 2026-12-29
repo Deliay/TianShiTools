@@ -24,7 +24,7 @@ public static class DirectApiServiceExtensions
                 {
                     AutomaticDecompression = DecompressionMethods.None,
                     PooledConnectionLifetime = TimeSpan.FromMinutes(10),
-                    MaxConnectionsPerServer = 32,
+                    MaxConnectionsPerServer = 64,
                 });
 
             services.Configure<S3CacheOptions>(configuration.GetSection(S3CacheOptions.SectionName));
